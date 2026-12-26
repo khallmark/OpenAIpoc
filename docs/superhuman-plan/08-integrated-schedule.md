@@ -49,7 +49,7 @@ Totals: 20 Cult raids, 23 sweeps, 24 hulls sold, 45 soldiers and 40 technicians 
 | Other rows | AP grenade 23 a week, medi-kit 5.5, Hoverbike 6.8 (min 4), Janitor missile 86 (min 50) | [DERIVED] |
 | Starters' weapons | 2 Auto Cannons, 2 Laser Snipers, 2 M4000, 2 Stun Grapples, 2 Lawpistols: two lethal kits | [ENGINE gamestate.xml `initial_agent_equipment`] |
 | Applicants | New each midnight whatever the relations: 1.5 on average per class (human soldiers and each technical class), plus 0.5 Hybrids and 0.5 Androids while the Mutant Alliance and S.E.L.F. are at 0 or better; each day 0 to a third plus one of each class leave | [ENGINE game/state/gamestate.cpp `updateApplicants`] |
-| Healing | 0.8 health an hour at the home base while its Medical Bay is not over capacity; none on the day of a battle | [ENGINE game/state/shared/agent.cpp `updateHourly`] |
+| Healing | 20 health at midnight after a full day at the home base, for up to ten wounded per Medical Bay | [ENGINE game/state/shared/agent.cpp `updateHourly`, `updateDaily`] |
 | Craft seats | Valkyrie 8 + 4 (Passenger Module), with a Cargo Module; Wolfhound APC 14, Cargo Module, road only; Bio-Transport 4, so three Passenger Modules for 16 | [ENGINE vehicle_types.xml, vehicle_equipment.xml, gamestate.xml `initial_vehicles`] |
 | Hull sale | 34,000. A craft sale pays the current price and writes no stock, so the weekly price rule never lowers it | [ENGINE economy.xml; game/ui/base/buyandsellscreen.cpp `executeOrders`] |
 | Start site | One of eight buildings at random, 22 to 32 cells. The two smallest (22 cells) have six free 1x1 cells once the Psi-Gym is gone | [ENGINE base_layouts.xml; data/difficulty4_patch buildings.xml] |

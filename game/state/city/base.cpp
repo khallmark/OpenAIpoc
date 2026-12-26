@@ -556,8 +556,8 @@ int Base::getCapacityUsed(GameState &state, FacilityType::Capacity type) const
 		case FacilityType::Capacity::Medical:
 			for (const auto &a : state.agents)
 			{
-				if (a.second->homeBuilding == building &&
-				    a.second->modified_stats.health < a.second->current_stats.health)
+				if (a.second->homeBuilding == building && a.second->isAtHome() &&
+				    a.second->isWounded())
 				{
 					total++;
 				}
@@ -566,7 +566,8 @@ int Base::getCapacityUsed(GameState &state, FacilityType::Capacity type) const
 		case FacilityType::Capacity::Training:
 			for (const auto &a : state.agents)
 			{
-				if (a.second->homeBuilding == building &&
+				if (a.second->homeBuilding == building && a.second->isAtHome() &&
+				    !a.second->isWounded() &&
 				    a.second->trainingAssignment == TrainingAssignment::Physical)
 				{
 					total++;
@@ -576,7 +577,8 @@ int Base::getCapacityUsed(GameState &state, FacilityType::Capacity type) const
 		case FacilityType::Capacity::Psi:
 			for (const auto &a : state.agents)
 			{
-				if (a.second->homeBuilding == building &&
+				if (a.second->homeBuilding == building && a.second->isAtHome() &&
+				    !a.second->isWounded() &&
 				    a.second->trainingAssignment == TrainingAssignment::Psi)
 				{
 					total++;

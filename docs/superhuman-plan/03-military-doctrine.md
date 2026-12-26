@@ -374,8 +374,8 @@ Yield and risk are **not measured**: 08 books 30,000 gross, 3,000 in clips and r
 ## 8. Agents
 
 - **ML-33. Hire to the roster of 08** (peak 45 soldiers: garrisons of 10 and 17, squad A 10, squad B 8) in 01's order (EC-6). A hire needs an applicant, a finished bed, cash and a full armour set on sale; the recruit gets armour, 2 AP grenades, a medi-kit and a Lawpistol that day, a lethal primary when the market has one. Pick by accuracy, then reactions. **Engine today** (RR-09+RR-10; softer early, harsher after takeovers): applicants scale with each organisation's relation, a hostile or taken-over one supplies none, and the original's caps (100 agents, 50 per class) are absent [ENGINE organisation.cpp `updateHirableAgents`].
-- **ML-34. Training.** One Training Area per ten soldiers living at the base. Original: one roll set per soldier per midnight `[EXE V-AG-01]`. **Engine today** (softer): six a day [ENGINE game/state/shared/agent.cpp], so skills grow up to six times too fast.
-- **ML-35. Healing.** 0.8 health an hour at the home base while its Medical Bay has room, none on the day of a battle [ENGINE agent.cpp]. Fly the healthy first; count only healthy soldiers toward a garrison.
+- **ML-34. Training.** One Training Area per ten soldiers living at the base. Original: one roll set per soldier per midnight `[EXE V-AG-01]`. The engine matches.
+- **ML-35. Healing.** 20 health at midnight after a full day at the home base, for up to ten wounded per Medical Bay [ENGINE agent.cpp]. Fly the healthy first; count only healthy soldiers toward a garrison.
 - **ML-36. Androids** cannot be brainsucked, resist psi and never train. Take every one offered while S.E.L.F. is not hostile; put them in front. Hybrids only for a declared psi cadre (01 demolishes the Psi-Gym otherwise).
 - **Readiness** is checked on the equip screen after delivery: a loaded lethal primary, two spare clips, armour by value, a medi-kit. In December 86% of loadout orders bought nothing, nearly all because one line came from a taken-over maker (H-1): no kit rule is in force until step B of 05 is done.
 

@@ -2868,7 +2868,6 @@ void Battle::finishBattle(GameState &state)
 	// Process player agents
 	// - strip them of bio items and artifacts
 	// - strip dead ones
-	// - mark as fought
 	// - give mission to return if need to
 	for (auto &u : state.current_battle->units)
 	{
@@ -2876,7 +2875,6 @@ void Battle::finishBattle(GameState &state)
 		{
 			continue;
 		}
-		u.second->agent->recentlyFought = true;
 		std::list<sp<AEquipment>> itemsToStrip;
 		for (auto &e : u.second->agent->equipment)
 		{
