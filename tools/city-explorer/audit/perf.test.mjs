@@ -98,11 +98,11 @@ test('a tour behind the Back button goes on, and still knows where it began', ()
     await city(page, url, 1);
     await until(page, "!document.getElementById('demo').hidden", 'Demo');
     await page.run("perf.pose([1234,987,40,.5,.6,3],12);document.getElementById('demo').click()");
-    await until(page, "document.body.classList.contains('touring')", 'Tour');
+    await until(page, "document.body.classList.contains('touring')&&window.tour?.player.ready", 'Tour');
     await city(page, url, 2);
     await page.run('void setTimeout(()=>history.back())');
     const back = {errors: page.errors, run: test => page.run(test).catch(() => false)};
-    const touring = "document.body.classList.contains('touring')&&window.tour&&new URL(location.href).searchParams.get('map')==='1'";
+    const touring = "document.body.classList.contains('touring')&&window.tour?.player.ready&&new URL(location.href).searchParams.get('map')==='1'";
     await until(back, touring, 'Tour after Back');
     // Browsers may drop a hidden page at any time and load it again on Back.
     await page.run('window.old=true;void setTimeout(()=>location.reload())');
