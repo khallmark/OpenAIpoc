@@ -14,8 +14,8 @@ def turn(x, y, k):
 
 
 def shaft():
-    # CITY 177 shares its L-shaped collision mask with the clean shaft. Revolve the fluted
-    # inner lining and extend the four lips to the pavement.
+    # CITY 177 shares its L-shaped collision mask with the clean shaft. Extend the four lips
+    # to the pavement.
     part = Part("shaft-177")
     radius = 14
 
@@ -27,7 +27,15 @@ def shaft():
         a = i * math.pi / 16
         return ring(i, 16 / max(abs(math.cos(a)), abs(math.sin(a))), z)
 
-    lining = "tile", lambda x, y, z: (32 + (x - y) * 1.04, 8 + (16 - z) * .77)
+    def flutes(x, y, z):
+        # The sprite shows the half of the wall that is far from its camera. Wrap that round by
+        # angle, so that the flutes keep their width, and mirror it on the near half. The
+        # chosen rows and columns are clear of the lip.
+        angle = (math.degrees(math.atan2(y, x)) - 225 + 540) % 360 - 180
+        across = angle if abs(angle) <= 90 else math.copysign(180, angle) - angle
+        return 32 + 19.4 * across / 90, 11.4 + (15 - z) * .62
+
+    lining = "tile", flutes
     stone = "tile", lambda x, y, z: (32 + x - y, 32 + abs(x + y) / 2 - z)
     lip = "ground", lambda x, y, z: (32 + x - y, 16 + (x + y) / 2)
     for i in range(32):
@@ -46,29 +54,34 @@ def shaft():
 
 def scaffold():
     part = Part("scaffold-211")
+    # The original is lit from the left. Its posts are bright on the left and slate on the right.
+    post, brace = (147, 147, 143, 144), (145,) * 4
+    shade = .86, .83, 1, .97
 
-    def beam(x, y, w, X, Y, cap=None):
-        lower, upper = ([(a + i * w, b + j * w, z) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-                        for a, b, z in ((x, y, 0), (X, Y, 16)))
-        for i, (ink, light) in enumerate(zip((147, 145, 143, 144), (.86, .83, 1, .97), strict=True)):
+    def beam(low, high, w, inks, cap=None):
+        lower, upper = ([(x + i * w, y + j * w, z) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+                        for x, y, z in (low, high))
+        for i, ink in enumerate(inks):
             j = (i + 1) % 4
-            part.quad(lower[i], lower[j], upper[j], upper[i], ink, light)
+            part.quad(lower[i], lower[j], upper[j], upper[i], ink, shade[i])
         if cap:
             part.quad(*upper, cap)
 
-    # The corner posts remain continuous across a stack. The crossing braces meet halfway
-    # along each face, not in the centre of the volume.
+    # The corner posts remain continuous across a stack. On each face two braces rise from the
+    # feet of the posts and cross the top rail in its middle. Shorter ones hold them to the heads
+    # of the posts.
     for k in range(4):
         def at(u, v, z):
             return *turn(u, v, k), z
 
-        post = turn(11, 11, k)
-        beam(*post, .78, *post, 144)
-        for edge in (-11, 11):
-            beam(*turn(edge, 11, k), .32, *turn(0, 11, k))
-        for v in (10.65, 11.35):
-            part.quad(at(-11, v, 15.2), at(11, v, 15.2), at(11, v, 16), at(-11, v, 16), 145)
-        part.quad(at(-11, 10.65, 16), at(11, 10.65, 16), at(11, 11.35, 16), at(-11, 11.35, 16), 144)
+        beam(at(11, 11, 0), at(11, 11, 16), .78, post, 144)
+        for s in (-1, 1):
+            beam(at(s * 11, 11, 0), at(0, 11, 18.4), .32, brace, 145)
+            beam(at(s * 5.8, 11, 8.7), at(s * 11, 11, 16), .32, brace)
+        for v, side in ((10.65, k), (11.35, k + 2)):
+            part.quad(at(-11, v, 15.2), at(11, v, 15.2), at(11, v, 16), at(-11, v, 16), 144, shade[side % 4])
+        for z, light in ((16, 1), (15.2, .8)):
+            part.quad(at(-11, 10.65, z), at(11, 10.65, z), at(11, 11.35, z), at(-11, 11.35, z), 144, light)
     return part
 
 
