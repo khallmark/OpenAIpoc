@@ -285,9 +285,9 @@ function flames(c, {radius, life, count = Math.round(10+radius*.9)}) {
             sprite(out, add(s.at, [0, 0, 1.5]), s.size*1.05*left, [1,.3,.05], .34*born*left*heat, 'fire', {...bed, burnCell: s.wide, heat: 0});
             sprite(out, s.at, s.size*(.68+.8*noise(s.seed, source+7))*born*left*heat, [1,.5,.1], Math.min(1, left*3), 'flame', {...bed, seed: Math.floor(seed*96)+clock*3.9/256});
             // The floor chars into coals. They brighten as the flames over them sink, then cool.
-            const coal = smooth((age-s.wait-.5)/2)*smooth((life-age)/(life*.06));
+            const coal = smooth((age-s.wait-1.1)/1.6)*smooth((life-age)/(life*.06));
             sprite(out, s.at, s.size*1.45, [1,1,1], coal, 'spot',
-                {add: false, inside: true, heat: (.7+.45*(1-left))*smooth((life-age)/(life*.14))*(.75+.25*surge), room: s.room, burnCell: s.wide, cover: Math.min(1, coal*1.8), seed: age+source*40});
+                {add: false, inside: true, heat: (.7+.45*(1-left))*smooth((life-age)/(life*.14))*(.75+.25*surge), room: s.room, burnCell: s.wide, cover: Math.min(1, coal*12), seed: age+source*40});
             // An ember rides the draught up, circles in it and cools from yellow to red.
             const turn = clock*(.26+.2*seed)+seed*7, k = turn%1, n = noise(s.seed+Math.floor(turn)*17, source+3);
             const spin = n*TAU+k*(5+5*n), wide = (2+9*n)*k, climb = (10+44*n)*k**.8;
