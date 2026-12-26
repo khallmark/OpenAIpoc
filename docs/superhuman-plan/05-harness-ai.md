@@ -291,6 +291,6 @@ H-34 to H-41 are the hidden reads of section 5.
 
 **Engine today:**
 
-- Nearby-craft loot pickup and crashing at gates are on by default and are not original rules (TD19, VC-8); 06 leaves both on for the first baseline (04 section 7). Provenance records the argv either way.
+- Crashing at gates is on by default and is not an original rule (VC-8); 06 leaves it on for the first baseline (04 section 7). Provenance records the argv either way.
 
 **Open measurements.** Game hours per wall second at each speed (A timeline rows); the probes of D7, F1, F2 and F3; sweeps per week and their losses under the ladder (D timeline). 07 lists them with their owners.

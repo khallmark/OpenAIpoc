@@ -457,7 +457,7 @@ ConfigOptionBool optionEnforceCargoLimits("OpenApoc.NewFeature", "EnforceCargoLi
 ConfigOptionBool optionAllowNearbyVehicleLootPickup("OpenApoc.NewFeature",
                                                     "AllowNearbyVehicleLootPickup",
                                                     tr("Allow nearby vehicles to pick up loot"),
-                                                    true);
+                                                    false);
 ConfigOptionBool optionAllowBuildingLootDeposit("OpenApoc.NewFeature", "AllowBuildingLootDeposit",
                                                 tr("Allow loot to be stashed in the building"),
                                                 true);

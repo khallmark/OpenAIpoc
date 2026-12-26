@@ -428,6 +428,42 @@ static bool test_only_a_won_recovery_unlocks()
 	return true;
 }
 
+// UFO2P.EXE file 0x11484C: only the craft sent to a crash carries loot away, but any craft docked
+// at a mission building does
+static bool test_only_the_craft_sent_salvages_a_ufo()
+{
+	auto &state = *g_state;
+	StateRef<City> city{&state, "CITYMAP_HUMAN"};
+	StateRef<VehicleType> carrier{&state, "VEHICLETYPE_VALKYRIE_INTERCEPTOR"};
+	const auto craft = [&](StateRef<Organisation> owner)
+	{
+		auto v = city->createVehicle(state, carrier, owner);
+		v->position = {50, 50, 5};
+		return StateRef<Vehicle>{&state, Vehicle::getId(state, v)};
+	};
+	const auto sent = craft(state.getPlayer());
+	const auto second = craft(state.getPlayer());
+	auto battle = makeBattle(state, Battle::MissionType::UfoRecovery);
+	battle->player_craft = sent;
+	battle->mission_location_vehicle = craft(state.getAliens());
+	auto salvagers = Battle::getPlayerVehicles(state);
+	TEST_CHECK(salvagers.size() == 1 && salvagers.front() == sent,
+	           "{0} craft salvage one crashed UFO", salvagers.size());
+
+	auto site = mksp<Building>();
+	site->owner = state.getAliens();
+	site->currentVehicles.insert(sent);
+	site->currentVehicles.insert(second);
+	state.buildings["BUILDING_TEST_SALVAGE"] = site;
+	battle->mission_type = Battle::MissionType::AlienExtermination;
+	battle->mission_location_building = {&state, "BUILDING_TEST_SALVAGE"};
+	salvagers = Battle::getPlayerVehicles(state);
+	TEST_CHECK(salvagers.size() == 2, "{0} of 2 craft at the building take loot home",
+	           salvagers.size());
+	state.current_battle = nullptr;
+	return true;
+}
+
 static bool test_building_battle_aliens_do_not_return()
 {
 	auto &state = *g_state;
@@ -1299,6 +1335,7 @@ int main(int argc, char **argv)
 	    {"spawn_objectives_can_recover", test_spawn_objectives_can_recover},
 	    {"stunned_objective_unit_is_neutralised", test_stunned_objective_unit_is_neutralised},
 	    {"only_a_won_recovery_unlocks", test_only_a_won_recovery_unlocks},
+	    {"only_the_craft_sent_salvages_a_ufo", test_only_the_craft_sent_salvages_a_ufo},
 	    {"building_battle_aliens_do_not_return", test_building_battle_aliens_do_not_return},
 	    {"battle_units_scale_with_difficulty", test_battle_units_scale_with_difficulty},
 	    {"natural_armour_is_on_the_right_part", test_natural_armour_is_on_the_right_part},
