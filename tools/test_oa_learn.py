@@ -195,7 +195,7 @@ def test_garrison_reaches_crew_transport():
 
 HELPERS = ("raid_alien_building", "goto_portal", "manufacture", "crew_transport",
            "recover_crash_sites", "raid_infiltrated_building", "build_second_base",
-           "hire_scientists", "hire_engineers", "assign_research", "build_facility",
+           "hire_technicians", "assign_research", "build_facility",
            "arm_squad", "hire_soldiers", "buy_interceptor",
            "buy_vehicles", "sell_surplus_loot", "equip_craft", "intercept_ufos", "set_speed",
            "clear_attack_orders")
@@ -366,9 +366,9 @@ def test_min_lab_skill_gates_scientist_hiring():
     data = base_data(research={"assignable": "0", "assignable_busy": "0", "complete": "7",
                                "labs_detail": "a:skill=1500", "startable": "0"})
     m, _ = turn({}, data)
-    assert not m["hire_scientists"].called, "skill 1500 >= default 1100"
+    assert not m["hire_technicians"].called, "skill 1500 >= default 1100"
     m, said = turn({"min_lab_skill": 1600}, data)
-    assert m["hire_scientists"].called and any("min_lab_skill 1600" in s for s in said), said
+    assert m["hire_technicians"].called and any("min_lab_skill 1600" in s for s in said), said
 
 
 def test_a_small_squad_still_flies_to_clear_a_building():
@@ -969,7 +969,7 @@ def test_empty_lab_still_recruits_above_the_gene_threshold():
                                "labs_detail": "A:built:staff=0:skill=0|B:built:staff=10:skill=5000",
                                "startable": "0"})
     m, _ = turn({"min_lab_skill": 700}, data)
-    assert m["hire_scientists"].called and m["hire_engineers"].called
+    assert m["hire_technicians"].called
     assert m["assign_research"].called
 
 
