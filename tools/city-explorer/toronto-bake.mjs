@@ -5,7 +5,8 @@
 //   node toronto-bake.mjs BLOCKS TORONTO_BIN
 //
 // BLOCKS holds blocks-1.bin to blocks-5.bin: the exact quads that the game's Live3D view draws
-// around each map, one group after another (see Toronto::Block). TORONTO_BIN is the scene file
+// around each map, one group after another (see Toronto::Block), each with its level, left and top at
+// the end. They become `block` in the extras of its mesh, beside `area`. TORONTO_BIN is the scene file
 // that the game reads. Neither is in this repository until the game's own scenery is.
 // Corners shared by two groups never move, so the groups still meet.
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
@@ -29,7 +30,8 @@ function load(file){
  const b=readFileSync(file),out=[];let at=4;
  for(let i=0;i<b.readUInt32LE(0);i++){
   const walls=[0,1,2,3,4].map(k=>b.readInt32LE(at+32+4*k)),n=b.readUInt32LE(at+52),data=b.subarray(at+56,at+56+12*n);
-  at+=56+12*n;out.push({walls,quads:n/4,data});
+  const block=[0,4,8].map(k=>b.readInt32LE(at+56+12*n+k));
+  at+=68+12*n;out.push({walls,quads:n/4,data,block});
  }
  return out;
 }
@@ -58,7 +60,7 @@ maps.forEach((list,m)=>{
   if(!ruins.length)return;
   const hash=createHash('md5');for(const [quad] of ruins)hash.update(quad);
   const key=hash.digest('hex');
-  (groups.get(key)??groups.set(key,{ruins,maps:new Set()}).get(key)).maps.add(m);
+  (groups.get(key)??groups.set(key,{ruins,maps:new Set(),block:block.block}).get(key)).maps.add(m);
  });
 });
 
@@ -141,7 +143,7 @@ async function save(name,list,quads,image){
     accessors.push({bufferView:t,byteOffset:4*(start+from),componentType:5125,count:to-from,type:'SCALAR'});
     primitives.push({attributes:{POSITION:0,_LAND:1},indices:accessors.length-1,material,extras:{part}});
    }
-   meshes.push({primitives,extras:{area:g.area}});
+   meshes.push({primitives,extras:{area:g.area,block:g.block}});
   }
  }
  // Roads, tracks and trains carry the distance across and along them.
@@ -183,7 +185,7 @@ async function save(name,list,quads,image){
 }
 
 mkdirSync(new URL('models/toronto/',import.meta.url),{recursive:true});
-const meshes=[...groups.values()].map(g=>({maps:g.maps,...simplify(g)})).filter(g=>g.index.length);
+const meshes=[...groups.values()].map(g=>({maps:g.maps,block:g.block,...simplify(g)})).filter(g=>g.index.length);
 const everywhere=g=>g.maps.size===5;
 await save('shared',meshes.filter(everywhere),[...lines.values()].filter(everywhere).map(l=>l.quad),await picture());
 for(let m=0;m<5;m++){
