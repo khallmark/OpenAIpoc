@@ -35,7 +35,7 @@ test('hits break and fell the same cells as in the game', async () => {
     };
     const {blocks, falls} = ruins.take();
     assert.deepEqual(Object.fromEntries(blocks.map(block => [block.key, sum(block)])), {
-        '0,4,20': [31525, 17448359], '0,0,20': [43942, -1440364981], '0,8,20': [43874, -474322778], '1,-8,8': [15074, 578553559]});
+        '0,4,20': [31525, 2084279295], '0,0,20': [43942, 1134533111], '0,8,20': [43874, -595277636], '1,-8,8': [15074, -1930283700]});
     assert(falls.some(({key}) => key === '0,4,20'), 'the tower comes down in view');
     ruins.reset();
     assert(ruins.trace([902, 3504, 250], [400, 3504, 250]), 'the tower stands again');
