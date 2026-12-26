@@ -2088,7 +2088,7 @@ void Vehicle::die(GameState &state, bool silent, StateRef<Vehicle> attacker)
 	}
 
 	// Adjust relationships
-	if (attacker && !crashed)
+	if (attacker)
 	{
 		adjustRelationshipOnDowned(state, attacker);
 	}
@@ -2113,7 +2113,7 @@ void Vehicle::crash(GameState &state, StateRef<Vehicle> attacker)
 	// Dislike attacker
 	if (attacker)
 	{
-		adjustRelationshipOnDowned(state, attacker);
+		adjustRelationshipOnDowned(state, attacker, true);
 	}
 	// Drop carried vehicle
 	if (carriedVehicle)
@@ -2185,7 +2185,8 @@ void Vehicle::startFalling(GameState &state, StateRef<Vehicle> attacker)
 	}
 }
 
-void Vehicle::adjustRelationshipOnDowned(GameState &state, StateRef<Vehicle> attacker)
+void Vehicle::adjustRelationshipOnDowned(GameState &state, StateRef<Vehicle> attacker,
+                                         bool crashLanding)
 {
 	// Each craft scores once (UFO2P.EXE file 0xFAA90), when it starts to fall or crashes
 	const bool scored = falling || crashed;
@@ -2201,15 +2202,25 @@ void Vehicle::adjustRelationshipOnDowned(GameState &state, StateRef<Vehicle> att
 		state.totalScore.craftShotDownXCom -= type->score;
 		state.weekScore.craftShotDownXCom -= type->score;
 	}
-	// If we're hostile to attacker - lose 5 points
-	if (owner->isRelatedTo(attacker->owner) == Organisation::Relation::Hostile)
+	if (owner == attacker->owner)
 	{
-		owner->adjustRelationTo(state, attacker->owner, -5.0f, true);
+		return;
 	}
-	// If we're not hostile to attacker - lose 30 points
-	else
+	const bool isUFO = type && type->type == VehicleType::Type::UFO;
+	if (crashLanding && isUFO)
 	{
-		owner->adjustRelationTo(state, attacker->owner, -30.0f, true);
+		// UFO2P.EXE file 0xBA913: only UFOs have a crash threshold
+		owner->adjustRelationTo(state, attacker->owner, -20.0f, true);
+	}
+	else if (!falling && (!crashed || isUFO))
+	{
+		// File 0xB8141: a destroyed craft, including a crashed UFO that is finished off. Our
+		// falling craft are already destroyed in the original.
+		owner->adjustRelationTo(state, attacker->owner, -10.0f, true);
+		if (attacker->owner != state.getPlayer())
+		{
+			attacker->owner->adjustRelationTo(state, owner, 2.0f, true);
+		}
 	}
 }
 
@@ -2833,7 +2844,7 @@ bool Vehicle::applyDamage(GameState &state, int damage, float armour, bool &soun
 		damage -= (int)armour;
 		if (damage > 0)
 		{
-			bool wasBelowCrashThreshold = health <= type->crash_health;
+			bool wasBelowCrashThreshold = health < type->crash_health;
 			this->health -= damage;
 			if (this->health <= 0)
 			{
@@ -2841,7 +2852,7 @@ bool Vehicle::applyDamage(GameState &state, int damage, float armour, bool &soun
 				soundHandled = true;
 				return true;
 			}
-			else if (!wasBelowCrashThreshold && health <= type->crash_health && !crashed)
+			else if (!wasBelowCrashThreshold && health < type->crash_health && !crashed)
 			{
 				if (type->type == VehicleType::Type::UFO)
 				{
