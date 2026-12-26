@@ -804,7 +804,7 @@ void BattleTileView::render()
 			bool drawWaypoints = config().getBool("OpenApoc.NewFeature.DisplayUnitPaths");
 			bool darkenWaypoints = false;
 			std::list<StateRef<BattleUnit>> allUnits;
-			if (revealWholeMap)
+			if (revealWholeMap && !Tour::running())
 			{
 				for (auto &entry : battle.units)
 				{
