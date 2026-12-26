@@ -27,6 +27,8 @@
 #include "game/state/tilemap/tileobject_shadow.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "game/ui/tileview/citymesh.h"
+#include "game/ui/tileview/film.h"
+#include "game/ui/tileview/flying.h"
 #include "library/strings_format.h"
 #include <SDL_loadso.h>
 #include <algorithm>
@@ -532,8 +534,10 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	{
 		auto at = (position - border) * tile;
 		// A generous margin: the largest craft and its shadow, or a whole picture.
-		auto screen = camera.project(at);
+		auto screen = flying() ? Vec2<double>{0, 0} : camera.project(at);
 		double margin = 160 * camera.scale;
+		if (flying() && std::hypot(at.x - camera.center.x, at.y - camera.center.y) > 2600)
+			margin = -1e9;
 		if (std::abs(screen.x) > size.x / 2 + margin || std::abs(screen.y) > size.y / 2 + margin)
 			return nullptr;
 		OASceneObject object{};
@@ -698,7 +702,13 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		{
 			const auto at = object->position;
 			const float x = -std::sin(v->facing) * tile.x, y = std::cos(v->facing) * tile.y,
-			            power = object->burner * (1 + 2 * object->burner) * object->tint[3] / 255;
+			            away = flying() ? float(std::hypot(at[0] - camera.center.x,
+			                                               at[1] - camera.center.y))
+			                            : 1e9f,
+			            power = (away < 260 ? .14f : 1.f) * object->burner *
+			                    (1 + 2 * object->burner) * object->tint[3] / 255;
+			if (away < 26)
+				continue; // the pilot does not see by his own flame
 			flames.push_back({{at[0] + x * .5f, at[1] + y * .5f, at[2]},
 			                  {x * .7f, y * .7f, 0},
 			                  {1.8f * power, .8f * power, .18f * power},
@@ -741,6 +751,8 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	watchGates(state);
 	for (size_t i = 0; i < city.portals.size(); i++)
 	{
+		if (Film::on && city.portals[i]->position.z > 25)
+			continue;
 		const auto before = objects.size();
 		effect(city.portals[i]);
 		if (objects.size() == before)
@@ -851,6 +863,8 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	{
 		const Vec3<double> at{light.position[0], light.position[1], light.position[2]},
 		    tail{light.tail[0], light.tail[1], light.tail[2]};
+		if (flying())
+			return std::hypot(at.x - camera.center.x, at.y - camera.center.y) > 1500;
 		const auto a = camera.project(at), b = camera.project(at + tail);
 		const double x = size.x * .5 + light.radius * camera.scale + 1,
 		             y = size.y * .5 + light.radius * camera.scale + 1;
@@ -916,7 +930,7 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	                   int(objects.size()),
 	                   look.dynamic,
 	                   dimension ? int(OA_CLEAR) : look.weather,
-	                   hour + late,
+	                   Film::hour >= 0 ? Film::hour : hour + late,
 	                   bytes(look.day),
 	                   bytes(look.dusk),
 	                   lights.data(),
@@ -935,6 +949,11 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	{
 		reportFailure(library);
 		return false;
+	}
+	if (Film::sink)
+	{
+		Film::sink(result.rgba, size.x, size.y);
+		return true;
 	}
 	for (const auto &object : objects)
 		if (object.id)

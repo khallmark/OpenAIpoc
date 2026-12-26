@@ -4,6 +4,7 @@
 #include "game/ui/tileview/citygl.h"
 #include "game/ui/tileview/cityinput.h"
 #include "game/ui/tileview/explorergl.h"
+#include "game/ui/tileview/flying.h"
 #include <algorithm>
 #include <chrono>
 #include <climits>
@@ -256,8 +257,11 @@ bool Murk::draw(const CityCamera &camera, Vec2<int> size, float night)
 	const double yaw = camera.yaw * City3D::pi / 180, pitch = camera.pitch * City3D::pi / 180;
 	const auto at = [this](const char *name) { return glGetUniformLocation(program, name); };
 	glUseProgram(program);
-	glUniform1f(at("time"), duration<float>(steady_clock::now() - start).count());
+	glUniform1f(at("time"), std::getenv("OA_CLOCK")
+	                            ? float(std::atof(std::getenv("OA_CLOCK")))
+	                            : duration<float>(steady_clock::now() - start).count());
 	glUniform1f(at("night"), night);
+	glUniform1i(at("flight"), flying());
 	glUniform1i(at("steps"), 18);
 	glUniform3f(at("camera"), camera.center.x, camera.center.y, camera.center.z);
 	glUniform4f(at("basis"), std::cos(yaw), std::sin(yaw), std::sin(pitch), std::cos(pitch));

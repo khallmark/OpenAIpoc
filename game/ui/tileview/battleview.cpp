@@ -1394,6 +1394,7 @@ void BattleView::resume()
 
 void BattleView::render()
 {
+	film();
 	BattleTileView::render();
 	if (hideDisplay)
 	{

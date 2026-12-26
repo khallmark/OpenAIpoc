@@ -57,6 +57,7 @@ class CityTileView : public TileView
 	             TileViewMode initialMode, Vec3<float> screenCenterTile, GameState &gameState);
 	~CityTileView() override;
 
+	bool film();
 	void eventOccurred(Event *e) override;
 	void render() override;
 	void update() override;

@@ -1,5 +1,6 @@
 #include "game/ui/tileview/live3d/air.h"
 #include "game/ui/tileview/explorergl.h"
+#include "game/ui/tileview/flying.h"
 #include "modelshaders.h"
 #include <chrono>
 #include <cmath>
@@ -274,6 +275,13 @@ bool Air::draw(const std::array<unsigned, 3> &targets, const CityCamera &camera,
 	glUseProgram(mirrors);
 	glUniform3f(at(mirrors, "camera"), camera.center.x, camera.center.y, camera.center.z);
 	glUniform3f(at(mirrors, "impact"), impact.x, impact.y, impact.z);
+	glUniform1i(at(mirrors, "flight"), flying());
+	glUniform1f(at(mirrors, "night"), light.night);
+	{
+		const auto way = glm::normalize(light.sun);
+		glUniform3f(at(mirrors, "sunWay"), way.x, way.y, way.z);
+		glUniform3f(at(mirrors, "sunTint"), light.sunColor.x, light.sunColor.y, light.sunColor.z);
+	}
 	glUniform1f(at(mirrors, "flash"), flash);
 	glUniform1f(at(mirrors, "waterTime"), light.wet ? float(time) : -1);
 	glUniform4f(at(mirrors, "basis"), std::cos(yaw), std::sin(yaw), std::sin(pitch),

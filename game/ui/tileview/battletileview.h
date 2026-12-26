@@ -189,6 +189,7 @@ class BattleTileView : public TileView
 
 	void setSelectedTilePosition(Vec3<int> newPosition) override;
 
+	bool film();
 	void eventOccurred(Event *e) override;
 	void render() override;
 	void update() override;

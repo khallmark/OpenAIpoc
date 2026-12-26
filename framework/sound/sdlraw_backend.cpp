@@ -1,3 +1,4 @@
+#include "framework/filmsound.h"
 #include "framework/framework.h"
 #include "framework/logger.h"
 #include "framework/sound_interface.h"
@@ -329,6 +330,11 @@ class SDLRawBackend : public SoundBackend
 	{
 		// Clamp to 0..1
 		gain = std::min(1.0f, std::max(0.0f, gain));
+		if (Film::heard)
+		{
+			Film::heard(sample, gain);
+			return;
+		}
 		if (!sample->backendData)
 		{
 			sample->backendData.reset(new SDLSampleData(sample, this->output_spec));
