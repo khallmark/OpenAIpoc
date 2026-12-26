@@ -269,7 +269,7 @@ void main() {
         vec2 base=q+vec2(0.,.55);
         float glow=max(0.,1.-dot(base,base))*smoothstep(-1.,-.69,q.y);
         a=gas.a*visibility;
-        result=vec4(gas.rgb*a+vec3(.37,.065,.006)*glow*visibility,a*(.21+.65*gas.g));
+        result=vec4(gas.rgb*a+vec3(.3,.07,.008)*glow*glow*visibility,a*(.21+.65*gas.g));
         return;
     }
     vec3 rgb=col.rgb;
