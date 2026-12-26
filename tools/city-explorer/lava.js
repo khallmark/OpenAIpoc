@@ -106,18 +106,18 @@ vec3 magma(vec3 p,vec3 n,float pixel){
  float squeeze=length(flow.du)/mix(1.,1.6,pool); // over 1 the crust piles up, under 1 it tears
  float pile=smoothstep(1.02,1.4,squeeze)*(1.-wall),tear=max(.8*wall,smoothstep(.98,.7,squeeze));
  float fresh=exp(-flow.age/260.),hot=surge(flow.at);
- float melt=.55+.38*fresh+.36*(hot-.5)+.16*wall;
+ float melt=.63+.31*fresh+.36*(hot-.5)+.07*wall;
  vec3 rough=slope(at*.31),grain=slope(at*1.3+3.);
  // Keep each bend gentler than its length, or the plates would fold into rings.
  vec2 bent=at+11.*(vec2(slag(at*.045+30.),slag(at.yx*.045+70.))-.5)+1.9*(vec2(rough.x,slag(at.yx*.33+9.))-.5)+.45*(vec2(grain.x,slag(at.yx*1.2))-.5);
  // Rafts as wide as the channel, and the shards they crack into.
  Plate raft=plates(bent*vec2(.8,1.),26.),shard=plates(bent*vec2(.75,1.)+40.,8.5);
  float gape=slag(at*.08+lavaTime*.03),split=clamp(.25+tear+.9*(slag(at*.055+60.)-.5)+.45*(1.-pool)-.5*pile,0.,1.);
- float w1=(.1+2.6*gape*gape*gape)*(1.+tear)*(1.-.7*pile)*mix(.6,1.,pool);
+ float w1=(mix(.35,.1,pool)+2.6*gape*gape*gape)*(1.+tear)*(1.-.7*pile);
  // Some cracks have healed, so plates join into larger rafts of every shape.
  float heal=smoothstep(.52,.34,slag(at*.05+130.))*(1.-tear);
  w1-=1.3*heal;
- float w2=mix(-1.6,.32*(1.+1.5*tear),split);
+ float w2=mix(-1.6,mix(.5,.32,pool)*(1.+1.5*tear),split);
  float soft=.3+.7*pixel;
  float rift=(1.-smoothstep(w1-.2,w1+soft,raft.edge))*smoothstep(-.7,.1,w1),crack=1.-smoothstep(w2-.2,w2+soft,shard.edge);
  float open=max(rift,crack*smoothstep(-1.,.2,w2));
@@ -134,10 +134,10 @@ vec3 magma(vec3 p,vec3 n,float pixel){
  float strand=slag(vec2(at.x*.09,at.y*1.5));
  skin+=wall*.34*smoothstep(.4,.8,strand);
  // A narrow crack has cooled. A wide one bares the yellow melt.
- float bare=mix(melt-.26*exp(-1.6*max(0.,max(w1*rift,w2*crack))),melt+.32*(strand-.55),wall)+.16*(rough.x-.5);
+ float bare=mix(melt-.2*exp(-1.6*max(0.,max(w1*rift,w2*crack))),melt+.32*(strand-.55),wall)+.16*(rough.x-.5);
  float heat=mix(skin+.1*(grain.x-.5)*(1.4-lid),bare,open);
  // Levees: crust that has stopped, and the bright seam where the raft shears past it.
- float shear=flow.depth-1.3-1.1*rough.x-.5*grain.x;
+ float shear=flow.depth-.5-.9*rough.x-.4*grain.x;
  vec3 still=slope(flow.at*.7);
  float levee=1.-smoothstep(-.25,.25,shear);
  heat=mix(max(heat,(melt-.02)*exp(-abs(shear)/(.35+.5*pixel))),.12+.3*still.x*still.x+.2*exp(shear/.5),levee);
