@@ -301,7 +301,12 @@ void TileView::showStrategyMap(bool show)
 
 bool TileView::isTransition() { return false; }
 
-void TileView::setViewMode(TileViewMode newMode) { this->viewMode = newMode; }
+void TileView::setViewMode(TileViewMode newMode)
+{
+	if (newMode != TileViewMode::Isometric)
+		orbitKeys = {0, 0};
+	viewMode = newMode;
+}
 
 TileViewMode TileView::getViewMode() const { return this->viewMode; }
 

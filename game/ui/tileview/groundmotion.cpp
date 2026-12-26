@@ -78,8 +78,11 @@ void GroundMesh::drawMotion(const GroundCamera &c, Vec2<int> size, Colour *pixel
 			Point normal{v[3], v[4], v[5]};
 			if (dot(normal, eye) <= 0)
 				continue;
+			// Sides that the original never drew add 1024 to U, see BACK in backs.js. Their
+			// own paint is not worth a lookup while the camera moves, so they show the front.
+			double mark = v[6] >= 1024 && v[7] < 127.5 ? 1024 : 0;
 			auto vertex = [&](const float *p)
-			{ return Vertex{project({p[0], p[1], p[2]}), {p[6], p[7]}}; };
+			{ return Vertex{project({p[0], p[1], p[2]}), {p[6] - mark, p[7]}}; };
 			double light = .74 + .3 * std::max(0., dot(normal, normalize(Point{-.72, .46, 1.633})));
 			faces.push_back({vertex(v), vertex(v + 8), vertex(v + 16), light, v[6] <= -1});
 		}

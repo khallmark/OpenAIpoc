@@ -43,6 +43,7 @@ class BattleTiles
 			GroundMesh::Motion motion;
 			float alpha;
 			GroundMesh::Level shape;
+			GroundMesh::Turn turn = {};
 		};
 		std::vector<GroundMesh::Level> levels;
 		std::vector<float> errors;
@@ -66,6 +67,7 @@ class BattleTiles
 	std::vector<Whole> wholes;
 	std::unordered_map<std::string, int> singles;
 	std::unordered_map<std::string, int> fixtures; // what hangs on a wall, which stays
+	std::unordered_map<std::string, int> standIns; // what is drawn instead of a wall
 	int piece(const boost::property_tree::ptree &levels, const boost::property_tree::ptree &moving,
 	          int shared);
 	void loadProps(const boost::property_tree::ptree &props, const std::string &pictures);
@@ -75,7 +77,9 @@ class BattleTiles
 	{
 		int start, count;
 		bool glass, field;
-		int texture, group, loose, underColumn, onPad;
+		bool cut; // Its sprite cuts it out.
+		bool rim; // The field has the rim of a lift.
+		int texture, group, loose, underColumn, onPad, square, collar;
 		std::string effect;
 	};
 	struct Part
@@ -86,7 +90,7 @@ class BattleTiles
 	};
 	std::vector<Shape> shapes;
 	std::array<Part, 1024> parts;
-	int tube = -1, joined = -1;
+	int tube = -1, mouth = -1, joined = -1;
 	std::array<int, 3> faces{-1, -1, -1};
 	bool office = false;
 	// The walls at rest, as tile * 4 + kind.

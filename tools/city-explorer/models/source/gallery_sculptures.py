@@ -4,6 +4,7 @@ pose; only the plinths differ. Limbs lie across the diagonal the art looks
 along: (right, down, nearer, radius) in sprite pixels."""
 
 from flesh_parts import *
+from sculpture_parts import *
 from statue_parts import *
 
 ROOT2 = math.sqrt(2)
@@ -14,7 +15,7 @@ LOVERS = [(-4, -3.5, 1, 3.4), (-7, -9, 2, 5.8), (-8, -15.5, 2, 6.3), (-7.8, -22,
 
 def sculpture(R, plinth, limb, size, at):
     def build():
-        black = coat(f"{R}.figure.trim", 0x5E5E68, 0.13, 1.0, bevel=0)
+        black = black_polish(f"{R}.figure.trim")
         base = stone(f"{R}.plinth.plate", 0x2E3A30, 0x181C18, 0.3)
         m = Prop()
         x, y, h = plinth
@@ -31,7 +32,7 @@ def sculpture(R, plinth, limb, size, at):
     return build
 
 
-USES = ["statue_parts.py", "flesh_parts.py", "creature_parts.py"]
+USES = ["statue_parts.py", "sculpture_parts.py", "flesh_parts.py", "creature_parts.py"]
 MODELS = {
     "gallery-crook": prop(sculpture("gallery-crook", (5.3, 5.3, 2.5), CROOK, 1, (12, 13)), ["35F87"], ["back"]),
     "gallery-lovers": prop(sculpture("gallery-lovers", (7.6, 7.6, 2.8), LOVERS, 0.86, (12.9, 14.9)), ["35F88"], ["back"]),

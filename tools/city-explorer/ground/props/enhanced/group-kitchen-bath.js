@@ -90,9 +90,9 @@ export default {
             one('15F124',[14.5,13.5],270,'blue-sink-unit-dark'),
         ]},
         {name:'Wet floor sign',placed:129,model:'wet-floor-sign',copies:[
-            one('02F115',[13,15]),
-            one('10F109',[9,11]),
-            one('35F16',[13.5,15.5],0,'wet-floor-sign-amber'),
+            one('02F115',[14.6,15]),
+            one('10F109',[11.4,11.4]),
+            one('35F16',[14.6,15.5],0,'wet-floor-sign-amber'),
         ]},
         {name:'Mop and bucket',placed:43,model:'mop-and-bucket',copies:[
             one('04F39',[16,13.5],0,'mop-and-red-bucket'),

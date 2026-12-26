@@ -1,19 +1,14 @@
 """Alien Assault Ship: a blunt head with a row of windows on a folded,
-muscular neck. One shape was fitted to the outlines of the 07UFO-F plate and
-the city sprites. The colours follow the sprites, and all twelve frames share
-them; the plate gives the detail they are too small to show. The plate cuts off
-the foot, so its end follows the sprite."""
+muscular neck. The shape follows both the 08UFO-F plate and the city sprites;
+the grey dome, purple neck and chartreuse lights follow the plate."""
 
 from saucer_parts import *
+from saucer_ring_parts import RingMesh
 
 R = "alien-assault-ship"
-USES = ["saucer_parts.py"]
-RINGS = [(0, 7.29), (3.79, 6.55), (7.83, 5.13), (11.12, 3.13), (12.31, 0.95), (12.07, -1.71), (11.39, -3.94), (9.38, -5.75), (9.01, -8.62), (7.95, -11.56), (6.07, -14.51), (4.27, -16.39), (3.84, -19.48), (0, -19.69)]
+USES = ["saucer_parts.py", "saucer_ring_parts.py"]
+RINGS = [(0, 7.29), (3.79, 6.55), (7.83, 5.13), (11.12, 3.13), (12.31, 0.95), (12.07, -1.71), (11.39, -3.94), (9.38, -5.75), (9.01, -8.62), (7.95, -11.56), (6.07, -14.51), (4.27, -16.39), (3.45, -19.25), (0, -20.65)]
 LOBES = (0.0723, -0.0193, 0.0294, -0.0304)
-# Read from the city sprites. They stand here and not in COLOURS, which has the
-# plate's grey and purple.
-TONES = {"hide": (0x74342A, 0x9C4A2C, 0x625A2E, 0xB47C4A), "under": (0x42241E, 0x5E3026), "neck": (0x0E2A20, 0x40443C, 0x1A3026, 0x5E4238), "plum": 0x54284E, "flesh": 0x542E26,
-         "vein": (0x5E0A08, 0xA81A10), "sac": (0x4E0606, 0xB01810), "collar": (0x544828, 0xA8986A), "window": 0x7C6A1C, "frame": (0x34120E, 0x6A2A1C)}
 K = 1 / 13  # places below count the rings of the fit
 
 
@@ -26,13 +21,13 @@ def cords(d, v):
 
 
 def build():
-    c = TONES
+    c = COLOURS[R]
     head, neck, red, bag, dark, pale, lamp, rim, ring = (f"{R}.{k}" for k in ("hide", "neck.hide", "vein", "sac.gill", "gill", "claw", "window.glow", "frame.gill", "trim"))
     height = lambda n: n.math("ADD", n.new("SeparateXYZ", {0: n.pos}).outputs[2], n.math("MULTIPLY", n.math("SUBTRACT", n.noise(0.5, 4), 0.5), 3.0))
 
     def brow(n, col, r):
-        """The orange dome ends in a dark brow; everything below is red-brown."""
-        low = n.mix(n.ramp(n.noise(0.7, 5, rough=0.65), 0.35, 0.65), rgb(c["under"][0]), rgb(c["under"][1]))
+        """The grey dome darkens to plum below the brow."""
+        low = n.mix(n.ramp(n.noise(0.7, 5, rough=0.65), 0.35, 0.65), rgb(c["hide"][0]), rgb(c["hide"][2]))
         return n.mix(n.ramp(height(n), 10.8, 9.0), col, low), r
 
     hide(head, c["hide"], relief=lambda n: pebbles(n, 1.1), depth=0.2, rough=0.4, size=1.1, after=brow)
@@ -43,8 +38,7 @@ def build():
 
     def between(n, col, r):
         z = height(n)
-        col = n.mix(n.math("MULTIPLY", n.ramp(z, -3.0, 0.5), 0.85), col, rgb(c["flesh"]))
-        col = n.mix(n.math("MULTIPLY", n.math("MULTIPLY", n.ramp(z, -2.5, -5.0), n.ramp(n.noise(0.35, 3), 0.46, 0.58)), 0.85), col, rgb(c["plum"]))
+        col = n.mix(n.math("MULTIPLY", n.ramp(z, -3.0, 0.5), 0.85), col, rgb(c["vein"][0]))
         return n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, n.ramp(n.attr(), 0.1, 0.6)), 0.75), col, rgb(c["neck"][0])), r
 
     hide(neck, c["neck"], relief=strands, depth=0.7, rough=0.2, size=0.7, after=between)
@@ -58,7 +52,7 @@ def build():
     material(ring, c["collar"][1], 0.45, 0.0, vary=(c["collar"][0], 1.8, 0.9), grime=(0x140D10, 0.8), bevel=0)
 
     hull = turned(RINGS, LOBES, lambda d, v: 1 + 0.10 * (cords(d, v) - 0.6) * smoothstep(6.6 * K, 8.2 * K, v) * smoothstep(12 * K, 10.6 * K, v))
-    m = Mesh(R)
+    m = RingMesh(R)
     skin(m, hull, [(head, 0, 7 * K, 26), (neck, 7 * K, 11.2 * K, 16), (ring, 11.2 * K, 1, 7)], sides=90, mask=cords)
 
     # Windows, traced on the plate and continued round the back.
@@ -71,7 +65,8 @@ def build():
             edge.append((at + half * u, (4.38 + tilt * u + 0.21 * w) * K))
         mid = [m.v(hull(at, 4.38 * K, 0.14))] * 18
         inner = [m.v(hull(lerp(at, d, 0.55), lerp(4.38 * K, v, 0.55), 0.14)) for d, v in edge]
-        m.grid([mid, inner, [m.v(hull(d, v, 0.05)) for d, v in edge]], lamp, wrap=True)
+        back = [m.v(hull(at, 4.38 * K, -0.45))] * 18
+        m.grid([mid, inner, [m.v(hull(d, v, 0.05)) for d, v in edge], back], lamp, wrap=True)
         m.tube([hull(d, v, 0.05) for d, v in [*edge, edge[0]]], 0.23, rim, sides=5, caps=False)
 
     for d, v, size, turn in ((-26, 7.0, (2.6, 1.7, 1.1), -25), (43, 6.75, (1.7, 1.6, 0.9), 0), (165, 6.9, (2.2, 1.6, 0.9), 15)):

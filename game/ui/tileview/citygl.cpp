@@ -270,6 +270,7 @@ struct CityGL::State : ExplorerGL
 	GLuint backdrop = 0, screen = 0, upright = 0, uprightColor = 0;
 	Vec2<int> uprightSize{};
 	const CityLightMap *lightMap = nullptr;
+	unsigned lampRevision = 0;
 	struct Area
 	{
 		double left, top, right, bottom;
@@ -754,7 +755,14 @@ struct CityGL::State : ExplorerGL
 	bool prepareLight(const CityLightMap &map)
 	{
 		if (lightMap)
+		{
+			if (lampRevision != map.lampRevision)
+			{
+				fillLamps(map);
+				glActiveTexture(GL_TEXTURE0);
+			}
 			return true;
+		}
 		const char *vertex = cityVertex, *holes = cellFragment;
 #ifdef CITY_DEPTH
 		if (alien)
@@ -797,7 +805,7 @@ struct CityGL::State : ExplorerGL
 	}
 
 	// Upload what fills the space between the buildings.
-	static void fill(const CityLightMap &map)
+	void fill(const CityLightMap &map)
 	{
 		glActiveTexture(GL_TEXTURE6);
 		std::vector<uint8_t> cells(map.occupancy.size() * 2);
@@ -809,6 +817,12 @@ struct CityGL::State : ExplorerGL
 		glTexImage3D(GL_TEXTURE_3D, 0, GL_RG8, 400, 400, 24, 0, GL_RG, GL_UNSIGNED_BYTE,
 		             cells.data());
 		glGenerateMipmap(GL_TEXTURE_3D);
+		fillLamps(map);
+	}
+
+	void fillLamps(const CityLightMap &map)
+	{
+		lampRevision = map.lampRevision;
 		glActiveTexture(GL_TEXTURE7);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 400 * CityLightMap::lampSlots, 400, 0, GL_RGBA,
 		             GL_UNSIGNED_BYTE, map.lamps.data());
@@ -1030,6 +1044,10 @@ void main(){
 		glBindFramebuffer(GL_FRAMEBUFFER, lit);
 		if (litSize != size)
 		{
+#ifdef CITY_DEPTH
+			// The fade pass can skip a resize and return to the same size with a new targets[0].
+			hazeSize = {};
+#endif
 			glDeleteTextures(3, targets.data());
 			for (int i = 0; i < 3; i++)
 			{

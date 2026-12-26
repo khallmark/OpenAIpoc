@@ -2,9 +2,11 @@
 //   node audit/evidence.mjs            -> build/audit/evidence/NN.jpg + faults.json
 import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {launch, out, serve, settle} from './browser.mjs';
+import {launch, lookIn, out, serve, settle} from './browser.mjs';
 import {tags} from './tags.mjs';
 
+// In the look of the capture that the findings are about.
+const address = `/audit/?look=${lookIn(out)}`;
 const review = join(out, 'review');
 const models = Map.groupBy(JSON.parse(readFileSync(join(out, 'tiles.json'))), c => c.tag);
 const covered = new Set(), faults = [];
@@ -29,7 +31,7 @@ for (let i = 0; i < faults.length; i += 4) queue.push(faults.slice(i, i+4));
 await settle(Array.from({length: 5}, async () => {
     const page = await launch();
     try {
-        await page.go(`${server.url}/audit/`);
+        await page.go(server.url+address);
         for (let rows; (rows = queue.shift());) {
             const sheet = `evidence/${String(Math.ceil(rows[0].n/4)).padStart(2, '0')}.jpg`;
             for (const f of rows) f.sheet = sheet;

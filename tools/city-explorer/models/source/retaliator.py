@@ -19,11 +19,17 @@ def build():
     nose.skin(m, PALE, F(8.0), F(0.0), 16)
     for s in (-1, 1):
         nose.pane(m, lambda a, t: (F(lerp(1.0 + 1.3 * a, 5.5 - 0.3 * a, t)), s * (0.05 + 1.22 * a * (0.72 + 0.28 * sin(pi * t)))), VISOR, CHROME, 0.075, 10, 10)
+        nose.pane(m, lambda a, t: (F(lerp(1.25, 2.15, t)), s * (1.48 + 0.22 * a)), DARK, nu=5, nv=6)
     spine = Hull([(F(6.0), 3.0, -2.55, 3.7), (F(7.4), 2.95, -2.75, 4.5), (F(9.5), 2.6, -2.75, 4.95), (F(13), 2.4, -2.5, 4.75), (F(16.5), 2.25, -2.1, 4.1), (F(19.2), 2.1, -1.8, 3.3)])
     spine.skin(m, RED, F(19.2), F(6.0), 18)
     loft(m, [[spine.at(F(u), (i + 0.5) * TAU / 32, o) for i in range(32)] for u, o in ((6.5, -0.1), (6.3, 0.14), (5.75, 0.10), (5.6, -0.12))], RED, (False, False))
     # Slatted chin, pale like the nose above it.
-    mouth(m, R, 0, -2.25, 1.75, 1.15, F(2.9), F(9.5), lean=-0.35, bars=6, grow=0.75, hood="white.paint")
+    mouth(m, R, 0, -2.25, 1.75, 1.15, F(2.9), F(9.5), lean=-0.35, bars=0, grow=0.75, hood="white.paint")
+    for k in range(6):
+        h = -0.82 + 0.27 * k
+        w = 1.58 * (1 - abs(h / 1.15) ** 2.8) ** (1 / 2.8)
+        f = F(3.05) + 0.35 * h
+        m.box((-w, -f, h - 2.29), (w, -f + 0.45, h - 2.21), CHROME, 0.015)
 
     # Tail: chrome nozzle between two pipes, and a low fin.
     turned(m, [(F(18.9), 1.75), (F(19.6), 1.7), (F(20.1), 1.45), (F(20.1), 1.2), (F(19.5), 1.05)], CHROME, (0, 0, 0.6), 24, caps=False, flow=1)
@@ -37,6 +43,10 @@ def build():
         # Two nacelles, one above the other, in a common red cheek.
         for z in (1.5, -1.5):
             nacelle(m, R, s * 5.0, z, F(5.6), F(10.6), 1.42, 2.9, 1.0)
+            # The plate's chrome cuffs seat the domes inside the red lips.
+            at = (s * 5.0, 0, z)
+            turned(m, [(F(5.68), 1.37), (F(5.55), 1.37), (F(4.60), 1.29), (F(4.56), 1.20)], CHROME, at, caps=False, flow=-1)
+            turned(m, [(F(10.52), 1.01), (F(10.58), 1.04), (F(10.64), 0.94)], RED, at, caps=False, flow=1)
         cheek = [(s * 2.0, 2.5), (s * 5.0, 2.2), (s * 5.5, 0.0), (s * 5.0, -2.2), (s * 2.0, -2.0)]
         m.prism([(a, b) for a, b in cheek], -F(6.4), -F(10.4), RED, axis="y", bevel=0.35)
         # Pale tank beside the spine.

@@ -17,7 +17,7 @@ const tank=([d,c,b,a])=>[copy({159:[0,0,1],157:[1,0,1],[c]:[0,1,1],[d]:[1,1,1],1
 
 export default {
     breaks:'frame',
-    runs:{37:'276:37F1-2 278:37F4-5 280:37F7-10 292:37F19-20 318:37F47-48 321:37F53-60 333:37F65-68 337:37F73-74 354:37F100-113 368:37F115-116 370:37F118 371:37F120-127 379:37F132-144 392:37F146-147 394:37F150 399:37F156-191 437:37F194-202 459:37F229 460:37F232 461:37F234'},
+    runs:{37:'276:37F1-2 278:37F4-5 280:37F7-10 292:37F19-20 294:37F23-30 318:37F47-48 321:37F53-60 333:37F65-68 337:37F73-74 354:37F100-113 368:37F115-116 370:37F118 371:37F120-127 379:37F132-144 392:37F146-147 394:37F150 399:37F156-191 437:37F194-202 459:37F229 460:37F232 461:37F234'},
     kinds:[
         // The maps also use the machine's front nozzle and one arm alone.
         {name:'Base great machine',placed:1,model:'base-great-machine',copies:[copy(machine)]},
@@ -27,6 +27,10 @@ export default {
         {name:'Base wall gun',placed:4,model:'base-wall-gun',copies:[copy({2:[0,0,0],1:[0,0,1]}),copy({7:[0,0,0],8:[0,0,1]},-90)]},
         {name:'Base rocket',placed:4,model:'base-rocket',copies:[copy({4:[0,0,0],5:[0,0,1]}),copy({48:[0,0,0],47:[0,0,1]},90)]},
         {name:'Base twin lamp',placed:96,model:'base-twin-lamp',copies:singles({9:0,10:-90})},
+        // The frame around a wall fan. Under one floor the maps stand its right leg alone.
+        {name:'Base strut gantry',placed:13,model:'base-strut-gantry',copies:[
+            copy({30:[0,0,0],29:[3,0,0],28:[0,0,1],27:[3,0,1],26:[0,0,2],25:[1,0,2],24:[2,0,2],23:[3,0,2]}),
+            copy({29:[0,0,0],27:[0,0,1]},0,{tile:[3,0,0],size:[4,1,3],at:[-24,12,0]})]},
         {name:'Base wall buttress',placed:214,model:'base-wall-buttress',copies:singles({19:0,20:-90})},
         {name:'Base turret stand',placed:8,model:'base-turret-stand',copies:singles({229:0})},
         // Larger than the turret that the units use, as its sprites are.

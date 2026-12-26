@@ -3934,7 +3934,7 @@ void BattleView::eventOccurred(Event *e)
 	{
 		case EVENT_MOUSE_MOVE:
 		{
-			setSelectedTilePosition(tileAt({e->mouse().X, e->mouse().Y}));
+			selectAt({e->mouse().X, e->mouse().Y});
 			// do not return, pass on to allow scrolling
 			break;
 		}
@@ -4592,8 +4592,8 @@ bool BattleView::handleMouseDown(Event *e)
 
 		auto player = state->current_battle->currentPlayer;
 		// The 3D view can turn and move under a resting pointer.
-		if (scene3d)
-			setSelectedTilePosition(tileAt({e->mouse().X, e->mouse().Y}));
+		if (scene3d || viewMode == TileViewMode::Strategy)
+			selectAt({e->mouse().X, e->mouse().Y});
 		// If a click has not been handled by a form it's in the map.
 		auto t = getSelectedTilePosition();
 		auto objsPresent = map.getTile(t.x, t.y, t.z)->getUnits(true);

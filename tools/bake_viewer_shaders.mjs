@@ -11,6 +11,7 @@ import { hidingGLSL, outsidePaint, outsideVertex, wastelandGLSL } from './city-e
 import { flameGLSL } from './city-explorer/ground/burning.js';
 import { lensGLSL } from './city-explorer/ground/effects.js';
 import * as surfaceLight from './city-explorer/surface-light.js';
+import { BACK, backGLSL } from './city-explorer/ground/backs.js';
 import { GAME_CODES } from './city-explorer/ground/casino.js';
 import { cityMaterial, cityPictures } from './city-explorer/citysurfaces.mjs';
 import { partOf } from './city-explorer/alien/terrain.mjs';
@@ -50,6 +51,8 @@ if (ground) {
             'lensGLSL',
             'casinoGLSL',
             'GAME_CODES',
+            'BACK',
+            'backGLSL',
             ...Object.keys(surfaceLight),
             declarations +
                 `
@@ -59,7 +62,7 @@ if (ground) {
             surfaceHeader:typeof surfaceHeader==='undefined'?'':surfaceHeader,
             fluxVertex:typeof fluxVertex==='undefined'?'':fluxVertex,
             fluxFragment:typeof fluxFragment==='undefined'?'':fluxFragment}`,
-        )(window, window, sceneFx, nearbyGLSL, lampGLSL, lensGLSL, casinoGLSL, GAME_CODES, ...Object.values(surfaceLight)),
+        )(window, window, sceneFx, nearbyGLSL, lampGLSL, lensGLSL, casinoGLSL, GAME_CODES, BACK, backGLSL, ...Object.values(surfaceLight)),
         {haloVertex, haloFragment},
         passes,
     );
@@ -69,7 +72,7 @@ if (ground) {
         extra += `constexpr float fxCube[]={${cube}};\n`;
     }
     if (shaders.compositeFragment) {
-        const {lights, windowSprites, carpetSprites, shells, curvedShell} = Function(
+        const {lights, windowSprites, liningSprites, carpetSprites, shells, curvedShell} = Function(
             'window',
             'globalThis',
             'sceneFx',
@@ -78,14 +81,16 @@ if (ground) {
             'lensGLSL',
             'casinoGLSL',
             'GAME_CODES',
+            'BACK',
+            'backGLSL',
             ...Object.keys(surfaceLight),
-            declarations + '\nreturn {lights:profiles.map(name => rigs[name]),windowSprites,carpetSprites,shells,curvedShell}',
-        )(window, window, sceneFx, nearbyGLSL, lampGLSL, lensGLSL, casinoGLSL, GAME_CODES, ...Object.values(surfaceLight));
+            declarations + '\nreturn {lights:profiles.map(name => rigs[name]),windowSprites,liningSprites,carpetSprites,shells,curvedShell}',
+        )(window, window, sceneFx, nearbyGLSL, lampGLSL, lensGLSL, casinoGLSL, GAME_CODES, BACK, backGLSL, ...Object.values(surfaceLight));
         const sources = [];
         for (let id = 1; id <= 58; id++) {
             const set = String(id).padStart(2,'0'), table = glowTable(set);
             for (const [sprite, l] of lampSprites(set)) {
-                sources.push(`{${id},${sprite},${l.height},${l.reach*24},${l.power},${l.halo ?? .34},{${l.color}},{${l.at ?? [0,0]}},{${l.aim ?? [0,0,0]}},${l.aim ? Math.cos(l.cone*Math.PI/180) : -2},{${table.slice(sprite*4,sprite*4+4)}}}`);
+                sources.push(`{${id},${sprite},${l.height},${l.reach*24},${l.power},${l.halo ?? .34},{${l.color}},{${l.at ?? [0,0]}},{${l.aim ?? [0,0,0]}},${l.aim ? Math.cos(l.cone*Math.PI/180) : -2},{${table.slice(sprite*4,sprite*4+4)}},${!l.aside}}`);
             }
         }
         const curves = Object.keys(shells).flatMap(key => Array.from({length:shells[key].last+1}, (_,i) => {
@@ -94,8 +99,9 @@ if (ground) {
         }).filter(Boolean));
         extra += `constexpr struct Shell { int set,sprite; float shape[3]; } curves[]={${curves}};
             constexpr int haloSlices=${haloSlices};
-            constexpr struct LampType { int set,sprite; double height,radius,power,halo,color[3],at[2],aim[3],edge; unsigned char glow[4]; } lampTypes[]={${sources}};
+            constexpr struct LampType { int set,sprite; double height,radius,power,halo,color[3],at[2],aim[3],edge; unsigned char glow[4]; bool room; } lampTypes[]={${sources}};
             constexpr int paneIds[][2]={${Object.entries(windowSprites).flatMap(([key,ids])=>ids.map(i=>`{${parseInt(key)},${i}}`))}};
+            constexpr int liningIds[][2]={${Object.entries(liningSprites).flatMap(([key,ids])=>ids.map(i=>`{${parseInt(key)},${i}}`))}};
             constexpr int carpets[][5]={${Object.entries(carpetSprites).map(([key,ids])=>`{${parseInt(key)},${[0,1,2,3].map(i=>(ids[i]??-1)+1)}}`)}};\n`;
         const rows = lights.map(
             ({ sky, room, key, night, fog, haze, skyColor, bio = [0, 0, 0] }) =>

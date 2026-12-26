@@ -83,10 +83,10 @@ export default {
         ]},
         {name:'Copper pans',placed:1,model:'copper-pans',copies:[{cells:{'21F215':[0,0,0]},at:[17,11],yaw:315}]},
         {name:'Arch phone',placed:38,model:'arch-phone-brown',copies:[
-            {cells:{'21F216':[0,0,0]},at:[13.5,14.5],yaw:270},
-            {cells:{'21F217':[0,0,0]},at:[11.5,12.5],model:'arch-phone-cream'},
-            {cells:{'21F218':[0,0,0]},at:[13.5,12.5],yaw:80,model:'arch-phone-gray'},
-            {cells:{'21F219':[0,0,0]},at:[12,12],model:'arch-phone-tan'},
+            {cells:{'21F216':[0,0,0]},at:[15.5,16.5],yaw:270},
+            {cells:{'21F217':[0,0,0]},at:[13.5,14.5],model:'arch-phone-cream'},
+            {cells:{'21F218':[0,0,0]},at:[16,14.8],yaw:30,model:'arch-phone-gray'},
+            {cells:{'21F219':[0,0,0]},at:[13.5,13.5],model:'arch-phone-tan'},
         ]},
     ],
 };

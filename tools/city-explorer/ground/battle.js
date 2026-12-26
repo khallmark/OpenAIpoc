@@ -158,7 +158,8 @@ const program = [
 const stanceRadius = 3.2;
 // The highest contact lies on a clipped edge or uphill on the circle.
 function featureTop(vertices, {start, count, effect}, px, py) {
-    if (effect==='joined' || effect==='shaft') return -Infinity;
+    // People fall through the light of a lift, and a picture has no shape in the game's data.
+    if (effect==='joined' || effect==='shaft' || effect==='field' || effect==='picture') return -Infinity;
     let top = -Infinity;
     for (let j = start*8; j < (start+count)*8; j+=24) {
         const x = vertices[j], y = vertices[j+1];
@@ -559,7 +560,7 @@ export function sample(tl, t, cut, muzzles) {
         const dir = s.to.map((v, i) => v - from[i]), dl = Math.hypot(...dir) || 1;
         // A trail must not start behind the muzzle.
         const tail = len => head.map((v, i) => v - dir[i]/dl*Math.min(len, k*dl));
-        if (w.throw || w.ammo) out.items.push({icon: w.ammo ?? w.icon, at: head, dir, roll: w.throw ? age*13 : w.kind==='pod' ? age*7 : 0});
+        if (w.throw || w.ammo) out.items.push({icon: w.ammo ?? w.icon, key: w.ammo ? undefined : w.key, at: head, dir, roll: w.throw ? age*13 : w.kind==='pod' ? age*7 : 0});
         flying[w.kind](out, {w, s, t, k, from, to: s.to, head, tail, step: dir.map(v => v/dl)});
         // Every round lights what it passes, back along its trail.
         if (w.speed) out.lights.push({at: head, color: w.color, power: 1.2, tail: tail(w.tracer ?? 44).map((v, i) => v-head[i])});

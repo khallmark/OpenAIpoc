@@ -30,7 +30,23 @@ const sprites={
     'olive-column':'07F206 07F207 11F137 11F138',
 };
 
+// Tips that the maps stack on a taller plant rest on it at the storey's zero, two steps
+// lower than on a floor. 01F214 also moves over its column, and column 11F138 under 07F199.
+// 12F242 goes one step, because the Hydro-Farm plants it in deep beds as well.
+const places={
+    '01F212':[10.5,13.5,0],
+    '01F214':[9,11,0],
+    '04F108':[10.5,13.5,0],
+    '04F116':[11.5,13.5,0],
+    '07F191':[11,11,0],
+    '07F199':[10,12,0],
+    '11F138':[12,13,0],
+    '11F140':[11,13,0],
+    '12F242':[10.5,13.5,1],
+};
+
 export default {
     name:'Shrubs',
+    places,
     models:Object.fromEntries(Object.entries(sprites).flatMap(([id,tags])=>tags.split(' ').map(tag=>[tag,`shrub-${id}`]))),
 };

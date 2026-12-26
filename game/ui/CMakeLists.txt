@@ -258,7 +258,8 @@ if(CITY_RENDERER_JS)
 		set(shader_inputs "${shader_baker}" "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs"
 			"${city_dir}/scene-light.js" "${city_dir}/surface-light.js" "${city_dir}/fields.js"
 			"${city_dir}/wasteland.js" "${city_dir}/lava.js" "${city_dir}/citysurfaces.mjs"
-			"${city_dir}/ground/casino.js" "${city_dir}/ground/burning.js")
+			"${city_dir}/ground/casino.js" "${city_dir}/ground/burning.js"
+			"${city_dir}/ground/backs.js")
 		file(GLOB materials CONFIGURE_DEPENDS "${city_dir}/materials/*.js")
 		list(APPEND shader_inputs ${materials})
 		if(EXISTS "${city_dir}/study.js")
@@ -343,6 +344,7 @@ if(CITY_RENDERER_JS)
 					"${CMAKE_SOURCE_DIR}/tools/bake_battle_models.py"
 					${ground_inputs} ${stamp_inputs} VERBATIM)
 			target_sources(OpenApoc_Live3d PRIVATE tileview/live3d/battle.cpp
+				tileview/live3d/effects.cpp
 				tileview/live3d/battletiles.cpp tileview/live3d/debris.cpp tileview/live3d/people.cpp tileview/groundgl.cpp
 				tileview/groundmesh.cpp tileview/groundlighting.cpp
 				tileview/groundmotion.cpp "${battle_out}/groundshaders.h"

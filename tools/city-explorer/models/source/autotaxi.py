@@ -65,13 +65,14 @@ def build():
     solid(m, [oval(0, f, 0.42, a, b, 20, power=0.7) for f, a, b in ((5.2, 1.7, 0.26), (6.02, 1.62, 0.26), (6.04, 1.55, 0.20))], DARK)
     # Moustache bar, stacked corner ribs and the waved bumper.
     path = lambda z, o: spline([(0, 6.16 + o, z + 0.10), (0.75, 6.14 + o, z + 0.05), (1.45, 6.10 + o, z), (2.10, 6.16 + o, z - 0.06), (2.62, 5.72 + o, z - 0.02), (2.84, 4.95, z + 0.02)], 3)
-    for z, o, a, b in ((0.66, 0.02, 0.12, 0.10), (0.12, 0.14, 0.27, 0.17)):
-        half = path(z, o)
-        rail(m, [(-x, f, h) for x, f, h in reversed(half[1:])] + half, a, b, TRIM, 8)
+    half = path(0.12, 0.14)
+    rail(m, [(-x, f, h) for x, f, h in reversed(half[1:])] + half, 0.27, 0.17, TRIM, 8)
 
     for s in (-1, 1):
+        # Stop at the rim so the bar does not cross the recessed dish.
+        rail(m, [(s * 0.66, 6.16, 0.72)] + [(s * x, f, h) for x, f, h in path(0.66, 0.02)[3:]], 0.12, 0.10, TRIM, 8)
         for k in range(4):
-            rail(m, [(s * x, f, 0.24 + k * 0.105) for x, f in ((1.52, 6.12), (2.10, 6.16), (2.60, 5.76), (2.80, 5.05))], 0.10, 0.045, TRIM, 6)
+            rail(m, [(s * x, f, 0.24 + k * 0.105) for x, f in ((1.40, 5.98), (1.52, 6.12), (2.10, 6.16), (2.60, 5.76), (2.80, 5.05))], 0.10, 0.045, TRIM, 6)
         # Round lamp in the end of the fender.
         rows = [oval(s * x, f, z, a, a, 20) for f, x, z, a in ((4.3, 2.12, 1.24, 0.34), (5.2, 2.08, 1.14, 0.50), (5.9, 2.05, 1.06, 0.54), (6.10, 2.05, 1.04, 0.52))]
         solid(m, rows, PAINT_)

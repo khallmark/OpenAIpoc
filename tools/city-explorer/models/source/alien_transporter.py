@@ -1,5 +1,5 @@
 """Alien Transporter: a low, dimpled dome with glossy bubbles of several sizes.
-Follows the 04UFO-F plate and the city sprites; one hull was fitted to both
+Follows the 05UFO-F plate and the city sprites; one hull was fitted to both
 outlines."""
 
 from saucer_parts import *
@@ -26,7 +26,17 @@ def build():
         (-62, 0.39, (2.3, 2.1, 1.3), 25), (-48, 0.57, (1.7, 1.9, 1.1), 0), (-21, 0.59, (2.0, 1.9, 1.2), 10), (-106, 0.70, (1.4, 1.1, 0.8), 20),
         (92, 0.74, (1.6, 1.4, 0.9), 0), (150, 0.44, (1.3, 1.1, 0.8), 0),
     ):
-        bubble(m, hull, d, v, size, dome, skin, turn)
+        m.xf = frame(hull, d, v, turn - d)
+        n = 20 if size[0] > 2.5 else 14
+        m.ball((0, 0, 0), size, dome, sides=n, rings=n // 2 + 1)
+        # A continuous rolled collar. Sink its outer wall into the curved hide.
+        width = 0.09 * (size[0] + size[1]) ** 0.7 + 0.08
+        rows = []
+        for offset, height in ((1, 0), (0.5, 0.87), (-0.5, 0.87), (-1, 0), (-0.5, -2), (0.5, -2)):
+            x, y = (r * 1.03 + width * offset for r in size[:2])
+            rows.append([m.v((x * cos(i * TAU / n), y * sin(i * TAU / n), 0.05 + height * width)) for i in range(n)])
+        m.grid([*rows, rows[0]], skin, wrap=True)
+        m.xf = Matrix()
     for d, v, turn in ((45, 0.62, -30), (-112, 0.53, 0), (-71, 0.60, 10)):
         slits(m, hull, d, v, 0.95, dark, 3, turn)
     for d, v in ((-3, 0.67), (2, 0.66)):
