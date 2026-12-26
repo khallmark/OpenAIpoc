@@ -436,6 +436,8 @@ void Builder::district(Model &m, const Rows &rows, int t)
 			break;
 		case 400:
 		case 409:
+			m = *authored("cross-link-" + std::to_string(t));
+			break;
 		case 481:
 		case 483:
 		case 489:

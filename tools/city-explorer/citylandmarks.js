@@ -220,7 +220,7 @@ function approach(rows){
 }
 // The two cross-links are suspended between adjacent works at different
 // heights. Never fill the air between them with a solid foundation.
-const crossLink=blueVault;
+function crossLink([[t]]){return authored(`cross-link-${t}`)}
 function plinth(rows){return authored('plinth-'+(rows[0][0]===590?590:rows.length))}
 function roofSlats(){return authored('roof-slats-655')}
 function plainBlock(){return authored('plain-block-357')}

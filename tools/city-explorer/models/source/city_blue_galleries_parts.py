@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.dont_write_bytecode = True
-from city_parts import Part, export  # noqa: E402
+from city_parts import export  # noqa: E402
 from city_landmarks_parts import Landmark  # noqa: E402
 
 
@@ -61,22 +61,5 @@ def vault(t):
     return part
 
 
-def link(t):
-    part = Part(f"gallery-{t}")
-    z = 2 if t == 400 else 0
-    # Preserve both clearance planes. Only the lower link reflects the sky.
-    base = [(x, y, z) for x, y in ((-6, -16), (6, -16), (6, 16), (-6, 16))]
-    top = [(x, y, z+5) for x, y, _ in base]
-    part.quad(*base, 27 if t == 400 else 229, .68)
-    for i, ink in enumerate((25, 27, 26, 27) if t == 400 else (227, 229, 226, 228)):
-        j = (i+1) % 4
-        part.quad(base[i], base[j], top[j], top[i], ink, .67 if ink == 27 else 1)
-    if t == 400:
-        part.quad(*top, 23)
-    else:
-        part.quad(*top, ("tile", lambda x, y, z: (30 + x*.67 - y*.29, 24 + y*.4)))
-    return part
-
-
 if __name__ == "__main__":
-    export("city-blue-galleries.glb", [vault(481), vault(483), vault(489), vault(491), link(400), link(409)])
+    export("city-blue-galleries.glb", [vault(t) for t in (481, 483, 489, 491)])
