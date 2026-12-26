@@ -283,10 +283,10 @@ def sleep_point(a, t):
     r = limit * (1 - 0.012 * wander + 0.12 * np.minimum(0, swell) * smooth(24, 34, y))
     hem = 27.6 + 1.1 * np.sin(4 * a + 0.5) + 0.6 * np.sin(10 * a)
     r = r * (1 - 0.07 * (1 - smooth(hem - 1.3, hem, y)) * smooth(8, 16, y))
-    r = r * np.where(fan, 1 - 0.20 * smooth(-0.1, 0.4, tilt), 1 - 0.01 * smooth(57, FAN, y))
+    r = r * np.where(fan, 1 - 0.22 * smooth(-0.1, 0.4, tilt), 1 - 0.01 * smooth(57, FAN, y))
     husk, first, second = r.copy(), np.zeros_like(r), np.zeros_like(r)
     for right, towards, high, wide, tall in BULBS:
-        wide, tall = 1.12 * wide, 1.12 * tall
+        wide, tall = 1.18 * wide, 1.18 * tall
         c = np.array([(right + towards) / math.sqrt(2), high, (towards - right) / math.sqrt(2)]) * (1.04, 1, 1.04)
         o = np.stack([0 * y, y, 0 * y], -1) - c
         k = 1 / np.array([wide, tall, wide])
@@ -296,7 +296,7 @@ def sleep_point(a, t):
         second = np.where(far > first, first, np.maximum(second, far))
         first = np.maximum(first, far)
     # Each bulb is round, and its top reaches the outline.
-    first = first / np.maximum(limit, 0.1)
+    first = first * 1.05 / np.maximum(limit, 0.1)
     first = limit * np.where(first > 1.12, 1, first - np.maximum(first - 0.88, 0) ** 2 / 0.48)
     r = np.minimum(np.maximum(husk, first), limit)
     bulb = smooth(-0.1, 0.7, first - husk)
