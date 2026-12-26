@@ -22,8 +22,8 @@ State on 26 December, 12:26 UTC.
 
 | Group | Commit | Who checks it |
 | --- | --- | --- |
-| tubes | 707a4ee6 | checker |
-| control | 217ef24c | checker, after the tubes |
+| tubes | 707a4ee6 passed; the merge thread has PR #538 and waits for green CI | done |
+| control | 217ef24c | checker |
 | pillars-craters | 8201b3bd, no defects so far, native done | incubator orb |
 | organic | 8652e234 failed on shape; author is reshaping it | pillars orb |
 | gate-mushrooms | a5771ba7 | flora orb |
