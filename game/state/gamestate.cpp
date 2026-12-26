@@ -2129,13 +2129,14 @@ void GameState::updateEndOfFiveMinutes()
 	}
 	// FUN_0006f964 searches the next five buildings, or up to the first where it finds aliens. It
 	// does nothing while the player is in the alien dimension.
-	if (current_city.id == "CITYMAP_HUMAN")
+	if (current_city.id == "CITYMAP_HUMAN" && !current_city->buildings.empty())
 	{
+		auto &buildings = current_city->buildings;
 		for (int i = 0; i < 5; i++)
 		{
-			auto &building = current_city->buildings[nextBuildingToSearch];
-			nextBuildingToSearch = (nextBuildingToSearch + 1) % current_city->buildings.size();
-			if (building->detect(*this))
+			const auto next = nextBuildingToSearch % buildings.size();
+			nextBuildingToSearch = (next + 1) % buildings.size();
+			if (buildings[next]->detect(*this))
 			{
 				break;
 			}
