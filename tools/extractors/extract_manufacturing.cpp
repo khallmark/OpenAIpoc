@@ -102,13 +102,20 @@ void InitialGameStateExtractor::extractManufacturing(GameState &state) const
 				continue;
 		}
 
-		if (mdata.techRequired != 0xffff && mdata.techRequired < data.research_names->count())
+		// UFO2P.EXE file 0x10CCC7 wants every topic listed
+		ResearchDependency dependency;
+		dependency.type = ResearchDependency::Type::All;
+		for (const auto tech : mdata.techRequired)
 		{
-			ResearchDependency dependency;
-			dependency.type = ResearchDependency::Type::All;
-			const auto prereqId = ResearchTopic::getPrefix() +
-			                      canon_string(data.research_names->get(mdata.techRequired));
-			dependency.topics.emplace(StateRef<ResearchTopic>{&state, prereqId});
+			if (tech < data.research_names->count())
+			{
+				dependency.topics.emplace(StateRef<ResearchTopic>{
+				    &state,
+				    ResearchTopic::getPrefix() + canon_string(data.research_names->get(tech))});
+			}
+		}
+		if (!dependency.topics.empty())
+		{
 			r->dependencies.research.push_back(dependency);
 		}
 

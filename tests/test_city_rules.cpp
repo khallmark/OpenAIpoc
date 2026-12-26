@@ -1396,6 +1396,23 @@ static bool test_manufacture_type02_ammo_ids()
 	return true;
 }
 
+// UFO2P non-4 manufacturing_data records 31 and 32 at 0x140342: topics 54 and 55
+static bool test_dimension_missiles_need_both_topics()
+{
+	auto &state = *g_state;
+	for (const auto *id :
+	     {"MANUFACTURE_DIMENSION_MISSILE_LAUNCHER", "MANUFACTURE_DIMENSION_MISSILE"})
+	{
+		auto it = state.research.topics.find(id);
+		TEST_REQUIRE(it != state.research.topics.end(), "{0} missing", id);
+		TEST_CHECK(
+		    hasExactDep(*it->second, ResearchDependency::Type::All,
+		                {"RESEARCH_DIMENSION_MISSILE_LAUNCHER", "RESEARCH_DIMENSION_MISSILE"}),
+		    "{0} does not need both topics", id);
+	}
+	return true;
+}
+
 static bool test_manufacture_disruptor_armor_ids()
 {
 	auto &state = *g_state;
@@ -3900,6 +3917,7 @@ int main(int argc, char **argv)
 	    {"alien_raid_research_chain", test_alien_raid_research_chain},
 	    {"alien_building_exe_rows", test_alien_building_exe_rows},
 	    {"manufacture_type02_ammo_ids", test_manufacture_type02_ammo_ids},
+	    {"dimension_missiles_need_both_topics", test_dimension_missiles_need_both_topics},
 	    {"manufacture_disruptor_armor_ids", test_manufacture_disruptor_armor_ids},
 	    {"craft_ammo_manufacturers", test_craft_ammo_manufacturers},
 	    {"craft_ammo_economy_ids", test_craft_ammo_economy_ids},
