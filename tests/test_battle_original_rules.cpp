@@ -1604,6 +1604,43 @@ static bool test_ai_does_not_reuse_a_thrown_grenade()
 	return true;
 }
 
+// TACP 0x76EC8: a cloaking field works in either hand, whatever the unit does. 0x64960: it adds
+// 2000 / (2 x tiles + 3) to the spread of shots at the unit, 87 thousandths at 10 tiles.
+static bool test_cloaking_field()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	const StateRef<AEquipmentType> field = {&state, "AEQUIPMENTTYPE_PERSONAL_CLOAKING_FIELD"};
+	for (auto slot :
+	     {EquipmentSlotType::LeftHand, EquipmentSlotType::RightHand, EquipmentSlotType::General})
+	{
+		auto unit = makeSturdyUnit(state, battle, state.getAliens(), findSoldierType(state), 80);
+		unit->agent->equipment.clear();
+		unit->updateCloak(state);
+		TEST_REQUIRE(!unit->isCloaked(), "cloaked by nothing");
+		TEST_REQUIRE((bool)unit->agent->addEquipmentByType(state, field, slot, false),
+		             "no room for the field");
+		unit->updateCloak(state);
+		TEST_REQUIRE(unit->isCloaked() == (slot != EquipmentSlotType::General),
+		             "slot {0}: cloaked is {1}", (int)slot, unit->isCloaked());
+	}
+	const auto from = Vec3<float>{5.5f, 5.5f, 1.5f} * VELOCITY_SCALE_BATTLE;
+	const auto aim = Vec3<float>{15.5f, 5.5f, 1.5f} * VELOCITY_SCALE_BATTLE;
+	const int shots = 4000;
+	double sum = 0;
+	for (int i = 0; i < shots; i++)
+	{
+		auto target = aim;
+		Battle::accuracyAlgorithmBattle(state, from, target, 100, true);
+		const double aside = (target.y - aim.y) / VELOCITY_SCALE_BATTLE.y;
+		sum += aside * aside;
+	}
+	const double spread = std::sqrt(sum / shots);
+	TEST_CHECK(spread > 0.82 && spread < 0.92, "shots stray {0} tiles, want 0.87", spread);
+	state.current_battle = nullptr;
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -1661,6 +1698,7 @@ int main(int argc, char **argv)
 	    {"older_saves_get_real_turrets", test_older_saves_get_real_turrets},
 	    {"reinforcement_items_can_be_drawn", test_reinforcement_items_can_be_drawn},
 	    {"ai_does_not_reuse_a_thrown_grenade", test_ai_does_not_reuse_a_thrown_grenade},
+	    {"cloaking_field", test_cloaking_field},
 	});
 	// The synthetic battles carry no mission location; ~GameState() would exit them.
 	g_state->current_battle = nullptr;

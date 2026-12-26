@@ -1362,7 +1362,6 @@ sp<BattleUnit> Battle::placeUnit(GameState &state, StateRef<Agent> agent)
 	unit->strategyImages = state.battle_common_image_list->strategyImages;
 	unit->genericHitSounds = state.battle_common_sample_list->genericHitSounds;
 	unit->squadNumber = -1;
-	unit->cloakTicksAccumulated = CLOAK_TICKS_REQUIRED_UNIT;
 	unit->initCryTimer(state);
 	unit->position = {-1.0, -1.0, -1.0};
 	units[id] = unit;
@@ -2699,8 +2698,11 @@ void Battle::accuracyAlgorithmBattle(GameState &state, Vec3<float> firePosition,
 	if (cloaked)
 	{
 		dispersion *= dispersion;
+		// TACP 0x64960 counts whole tiles
+		const Vec3<int> from = firePosition / VELOCITY_SCALE_BATTLE;
+		const Vec3<int> to = target / VELOCITY_SCALE_BATTLE;
 		float cloakDispersion =
-		    2000.0f / (BattleUnitTileHelper::getDistanceStatic(firePosition, target) / 4.0f + 3.0f);
+		    2000.0f / (BattleUnitTileHelper::getDistanceStatic(from, to) / 2.0f + 3.0f);
 		dispersion += cloakDispersion * cloakDispersion;
 		dispersion = sqrtf(dispersion);
 	}

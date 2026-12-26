@@ -49,8 +49,7 @@ R&D and implementation run of 2026-08-24. Raw verdicts in [findings/](findings/)
 | **G1 · Dimension Force Field (0x0b)** | **NOT BOUND** | UI-picker fallback only, no effect consumer. |
 | **B3** wounded legs | **IMPLEMENTED** | The wound counters are unit bytes `+0x52` to `+0x56`, in the order legs, body, left arm, right arm, head. For kinds 0 and 1 (people and human-shaped aliens) wounded legs cost 1 point of real time speed, down to 1 (`FUN_0005b4dc`, VA `0x5B556`), and 10 time units at the start of a turn (`FUN_000bb7ac`, VA `0xBB819`). Every unit starts its turn with at least 10. Several wounds cost no more than one. Engine: `BattleUnit::getMovementSpeed`, `beginTurn`. Arms and accuracy are still open. |
 | **B3** wounded penalty *(superseded for the legs)* | **NOT BOUND — closed** | Five independent methods exhausted, including a cross-check against the pointer table discovered *after* the first pass. Wound-counter struct offset not established. No magnitude, split or body-part specificity invented. |
-| **K1** cloak | **NOT BOUND — closed negative** *(was OPEN LEAD; the 20 unexamined functions have now been examined)* | All 19 functions reading `agent_general_data`'s `type` field enumerated and characterised. Three recognize type `0x0a` — a UI status-icon picker, the AI equip-priority `×0xc` scoring case, and a previously undocumented AI order-preference check whose downstream handler traces to a plain per-unit decay counter with no cloak-specific behaviour. **None implements concealment.** No accumulator, threshold-compare, is-concealed flag, detection-radius modifier or break-on-fire logic exists. Decisive: `FUN_00066474`, the per-unit tick dispatcher hosting Mind Shield's `+30/cap 200` and the Disruptor Shield's regen, has **no `0x0a` case at either hand slot** — the one function that would host a cloak tick threshold does not have one. The cloak is structurally identical to the G1 dead gadgets: catalogued, inventoriable, consulted by UI/AI bookkeeping, zero runtime effect. OpenApoc's `CLOAK_TICKS_REQUIRED_UNIT` is forum prior art with no original-game basis, now labelled as such at the constant. *(An initial mid-session misreading of a decay counter as a dispatch key was caught in review and corrected in the finding rather than hidden.)* |
-| **K1** cloak | **NOT BOUND** | No reader of the `agent_general_data` type field found. Raised a separate audit item — see below. |
+| **K1** cloak | **BOUND, implemented** | `FUN_00076ec8`: a usable cloaking field in either hand halves the range at which the unit is seen and spreads shots at it, with no delay. See [K1-cloak.md](findings/K1-cloak.md). |
 | **O1** bribe / rift | **NOT BOUND** | The binary's one relation-adjustment primitive `FUN_0005faf0` was walked to its roots; none touch an org funds field. Stays prior-art. |
 | **O2** cargo seize | **PARTIAL** | Org `+8` **confirmed a funds field, not relation**. Event-type → cargo mapping still unbound; there is no path from `Building::updateCargo`'s seize check into any of the four event types. `Cargo::seize` still must not be wired from it. |
 | **M1** city music | **NOT BOUND** | A real `getnextmusic` consumer was found and a call edge traced from the UFO mission-arrival handler — but `FUN_000b523c` has **~49 call sites** across menus, base screens and mission code, so that edge is indistinguishable from routine per-screen polling. Not a city-combat trigger. *(Corrected: an earlier pass in the same session read a truncated log as 2 callers and reported BOUND.)* |
@@ -226,7 +225,7 @@ mission counter from base exposure) and two Class C items come from
 | Class | Items | IDs |
 |---|---|---|
 | **A — implementable now** | 4 | A1 multi-tile units · A2 psionics parity · A3 TU-reservation parity · A4 attack-priority parity |
-| **B — blocked on RE** | 15 | B1 cover · B2 evasive · B3 wounded penalty · B4 wounded medkit · B5 enzyme · F1 fire remainder · K1 cloak · G1 dead gadgets · V1 vehicle dodge · V2 ground engagement · O1 bribe/rift · O2 cargo seize · M1 city music · U1 mission counter · U2 base exposure |
+| **B — blocked on RE** | 15 | B1 cover · B2 evasive · B3 wounded penalty · B4 wounded medkit · B5 enzyme · F1 fire remainder · G1 dead gadgets · V1 vehicle dodge · V2 ground engagement · O1 bribe/rift · O2 cargo seize · M1 city music · U1 mission counter · U2 base exposure |
 | **C — no evidence** | 4 | C1 umbilical · C2 mushroom feedback · C3 late bombing · C4 Apocalypse attack |
 
 Class B dominates, and that is the honest shape of the remaining work: **this is a reverse-
@@ -622,37 +621,6 @@ Hazards are one byte per tile at `0x1D3738`, a type in the top two bits (0 smoke
 `unused01` at catalog `+0xF` allocates a **type-4 doodad** on burn-out (`FUN_000598d4` @ file
 `0xB4378`). It is a visual slot with no damage reader, so do not wire damage from it.
 
-### K1 · Personal Cloaking Field
-
-*Gap matrix: missing (prior-art only), **high**.*
-
-**Current behaviour.** `CLOAK_TICKS_REQUIRED_UNIT = TICKS_PER_SECOND * 2`
-([battleunit.h:64](../../game/state/battle/battleunit.h#L64)) — the comment cites *"Yataka Shimaoka
-on forums"*, i.e. **community folklore, not the binary**. The accumulator is at
-[battleunit.cpp:2114](../../game/state/battle/battleunit.cpp#L2114): it increments while a
-`CloakingField` is in either hand and resets to zero otherwise.
-`BattleUnit::useItem` returns `false` for `Type::CloakingField`
-([battleunit.cpp:5144](../../game/state/battle/battleunit.cpp#L5144)) — the item is passive.
-
-**Blocker.** Cloak tick thresholds unbound. TACP type `0x0a` is extracted; the *timing* is not.
-
-**RE steps**
-
-1. Xref `Personal Cloaking Field` in TACP. Note the gap matrix already records this string as
-   having **empty bound function xrefs** — expect to work from the equipment type instead.
-2. Find readers of equipment type `0x0a` on the unit-update path. The target is the comparison
-   against an accumulator — the original's equivalent of `CLOAK_TICKS_REQUIRED_UNIT`.
-3. Capture both edges: how long inaction takes to *gain* concealment, and what *breaks* it.
-   OpenApoc currently breaks it only on unequip; the original very likely breaks it on firing.
-
-**Implementation, once bound**
-
-1. Replace the constant, and delete the forum attribution comment.
-2. If firing breaks cloak, reset the accumulator in the fire path, not in `updateStateAndStats`.
-
-**Lock test** — `tests/test_battle_cloak.cpp`: `cloak_engages_after_recovered_delay`,
-`cloak_breaks_on_fire`, `cloak_resets_on_unequip`.
-
 ### G1 · Dead gadgets — MultiTracker, Vortex Analyzer, Disruptor Shield
 
 *Gap matrix: "implemented (Mind Shield locked; other gadgets prior-art only), high."
@@ -847,7 +815,6 @@ Dependency-ordered, not value-ordered. Value is in the notes.
 | 3 | **B1 cover metric** | B | **Highest value in the guide.** Gates B2 and B4, and re-tunes every tactical difficulty judgement. Do this before any balance work. |
 | 4 | B5 + F1 hazard RNG | B | One binding session closes both; deletes `HAZARD_SPREAD_CHANCE`. |
 | 5 | A1 multi-tile units | A | Self-contained engine work, no binding. Good parallel task. |
-| 6 | K1 cloak | B | Small, isolated, replaces a forum-sourced constant. |
 | 7 | B3 → B4 wounded | B | B4 needs B1 and B3. |
 | 8 | U1, U2, O1, O2, G1, M1, V1 | B | Long-tail bindings; several may end as recorded negative results. |
 | 9 | C1, C3, C4 | C | Confirmed absent from both binaries — close them. **C2 is no longer Class C**; it moves into the Class B queue with a real TACP string behind it. |

@@ -37,8 +37,8 @@ const Vec3<int> CENTRE{2, 2, 1};
 const std::vector<Vec3<int>> NEIGHBOURS = {{3, 2, 1}, {1, 2, 1}, {2, 3, 1},
                                            {2, 1, 1}, {2, 2, 2}, {2, 2, 0}};
 
-// An empty space of 5 x 5 tiles on 4 levels
-sp<Battle> makeRoom(GameState &state)
+// An empty space on 4 levels
+sp<Battle> makeRoom(GameState &state, int width = 5)
 {
 	auto battle = mksp<Battle>();
 	battle->mode = Battle::Mode::RealTime;
@@ -46,8 +46,8 @@ sp<Battle> makeRoom(GameState &state)
 	battle->currentActiveOrganisation = battle->currentPlayer = state.getPlayer();
 	battle->locationOwner = state.getAliens();
 	battle->participants = {state.getPlayer(), state.getAliens()};
-	battle->size = {5, 5, 4};
-	battle->tileToLosBlock.assign(5 * 5 * 4, 0);
+	battle->size = {width, width, 4};
+	battle->tileToLosBlock.assign(width * width * 4, 0);
 	battle->blockNeedsUpdate.assign(1, false);
 	state.current_battle = battle;
 	battle->initMap();
@@ -497,6 +497,88 @@ static bool test_smoke_shortens_sight()
 	return true;
 }
 
+// TACP 0x73224: sight costs 48 a tile, half as much again on the diagonal, out of 1200, or 1800 for
+// a Psimorph. Cloaking takes 600 of it. 0x63A44 lets everyone see 3 of 16 bearings to either side.
+// 0x733D0: a Spitter senses anyone in front of it within 16 tiles, past walls and cloaks.
+static bool test_sight_range_and_width()
+{
+	auto &state = *g_state;
+	const Vec3<int> middle{40, 40, 1};
+	const UString human = "AGENTTYPE_X-COM_AGENT_HUMAN";
+	const UString psimorph = "AGENTTYPE_PSIMORPH";
+	const UString egg = "AGENTTYPE_MULTIWORM_EGG";
+	const UString spitter = "AGENTTYPE_SPITTER";
+	struct Case
+	{
+		UString viewer;
+		Vec2<int> facing;
+		Vec2<int> offset;
+		bool cloaked;
+		bool seen;
+	};
+	const std::vector<Case> cases = {// How far
+	                                 {human, {1, 0}, {25, 0}, false, true},
+	                                 {human, {1, 0}, {26, 0}, false, false},
+	                                 {human, {1, 1}, {16, 16}, false, true},
+	                                 {human, {1, 1}, {17, 17}, false, false},
+	                                 {human, {1, 0}, {20, 10}, false, true},
+	                                 {human, {1, 0}, {21, 10}, false, false},
+	                                 {human, {1, 0}, {12, 0}, true, true},
+	                                 {human, {1, 0}, {13, 0}, true, false},
+	                                 // It is taller than its target, which costs a little
+	                                 {psimorph, {1, 0}, {35, 0}, false, true},
+	                                 {psimorph, {1, 0}, {38, 0}, false, false},
+	                                 {spitter, {1, 0}, {16, 0}, true, true},
+	                                 {spitter, {1, 0}, {17, 0}, true, false},
+	                                 {spitter, {1, 1}, {10, 10}, true, true},
+	                                 {spitter, {1, 1}, {11, 11}, true, false},
+	                                 {spitter, {1, 0}, {25, 0}, false, true},
+	                                 {spitter, {1, 0}, {-3, 0}, false, false},
+	                                 // How wide
+	                                 {human, {1, 0}, {2, 7}, false, true},
+	                                 {human, {1, 0}, {2, -9}, false, false},
+	                                 {human, {0, -1}, {-7, -2}, false, true},
+	                                 {human, {0, -1}, {0, 3}, false, false},
+	                                 {human, {1, 1}, {8, -5}, false, true},
+	                                 {human, {1, 1}, {8, -6}, false, false},
+	                                 {human, {-1, 1}, {5, 8}, false, true},
+	                                 {human, {-1, 1}, {5, -8}, false, false},
+	                                 {egg, {0, 1}, {3, 5}, false, true},
+	                                 {egg, {0, 1}, {3, -5}, false, false}};
+	// The images of a Psimorph's shadow are only loaded for a real battle
+	const auto shadow = state.agent_types.at(psimorph)->shadow_pack.id;
+	state.battle_unit_image_packs[shadow] = mksp<BattleUnitImagePack>();
+	for (const auto &c : cases)
+	{
+		auto battle = makeRoom(state, 80);
+		auto place = [&](const UString &type, Vec2<int> offset, StateRef<Organisation> owner)
+		{
+			auto unit = mksp<BattleUnit>();
+			unit->id = BattleUnit::generateObjectID(state);
+			unit->agent = state.agent_generator.createAgent(state, owner, {&state, type});
+			unit->agent->unit = {&state, unit->id};
+			unit->owner = owner;
+			unit->position = Vec3<float>{middle} + Vec3<float>{offset.x + 0.5f, offset.y + 0.5f, 0};
+			if (type == psimorph)
+			{
+				unit->current_body_state = unit->target_body_state = BodyState::Flying;
+			}
+			battle->units[unit->id] = unit;
+			battle->map->addObjectToMap(unit);
+			return unit;
+		};
+		auto viewer = place(c.viewer, {0, 0}, state.getAliens());
+		auto target = place(human, c.offset, state.getPlayer());
+		viewer->facing = c.facing;
+		target->cloaked = c.cloaked;
+		TEST_CHECK(viewer->calculateVisionToUnit(state, *target) == c.seen,
+		           "{0} facing {1},{2}, target at {3},{4}, cloaked {5}: want seen {6}", c.viewer,
+		           c.facing.x, c.facing.y, c.offset.x, c.offset.y, c.cloaked, c.seen);
+	}
+	state.battle_unit_image_packs.erase(shadow);
+	return true;
+}
+
 static bool test_fire_scheduler_state_machine()
 {
 	unsigned accumulatedTicks = 0;
@@ -616,6 +698,7 @@ int main(int argc, char **argv)
 	    {"turn_based_contact_follows_time_units", test_turn_based_contact_follows_time_units},
 	    {"blasts_leave_hazards", test_blasts_leave_hazards},
 	    {"smoke_shortens_sight", test_smoke_shortens_sight},
+	    {"sight_range_and_width", test_sight_range_and_width},
 	});
 	g_state->current_battle = nullptr;
 	g_state.reset();
