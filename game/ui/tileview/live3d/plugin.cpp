@@ -267,7 +267,7 @@ struct View
 				               {
 					               if (!alien)
 						               alien = mkup<AlienCity>(this->directory + "/city-alien.bin",
-						                                       tiles.data(), day, untouched);
+						                                       tiles.data(), untouched);
 					               mesh = alien->build(layout);
 					               next->owner = alien->owner;
 					               const auto cleared = alien->cleared(layout);

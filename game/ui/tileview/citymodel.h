@@ -134,6 +134,13 @@ struct Scene
 	std::vector<uint32_t> swatches;
 	// The lava currents of the Alien Dimension as hexadecimal digits, see alien/flow.mjs.
 	std::string flow;
+	// What that map is made of inside: places on the sheet of swatches, see alien/source/cuts.py.
+	struct Cut
+	{
+		static constexpr int width = 336, height = 208;
+		int left, top, material;
+	};
+	std::vector<Cut> cuts;
 	std::vector<uint16_t> sun;
 	std::vector<Print> prints; // the sheets beside the tiles' own pictures
 	std::vector<int> decks;    // The paved cells of the Space Port's lot.

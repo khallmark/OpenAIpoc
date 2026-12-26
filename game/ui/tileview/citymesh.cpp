@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
-#include <set>
 #include <tuple>
 
 namespace OpenApoc
@@ -383,49 +382,23 @@ void City3D::Instance::visit(std::vector<int> &cells) const
 	cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
 }
 
-void CityMesh::expose(int cell, int direction, int neighbour)
+void CityMesh::expose(int cell, int direction, int neighbour, const City3D::Scene::Cut &cut)
 {
-	const int id = layout[cell];
+	const auto &tile = tiles[layout[cell]];
 	for (int d = 0; d < 5; d++)
 	{
 		if (neighbour >= 0 && d != direction)
 			continue;
-		for (const auto &r : patches(tiles[id], d, neighbour < 0 ? nullptr : &tiles[neighbour]))
-			// Sides that the sprite never showed repeat those opposite.
+		for (const auto &r : patches(tile, d, neighbour < 0 ? nullptr : &tiles[neighbour]))
 			faces.push_back({{cell % 100, cell / 100 % 100, cell / 10000},
-			                 id,
+			                 4096 * cut.material + cut.left,
 			                 d,
 			                 r.plane,
 			                 r.u,
 			                 r.v,
 			                 r.width,
 			                 r.height,
-			                 d % 2 ? id + 1024 * 31 : id});
+			                 cut.top});
 	}
-}
-
-void CityMesh::unroll(const std::vector<Colour> &palette)
-{
-	const int rows = int(tiles.size()) / 32 * 64;
-	std::vector<uint32_t> sheet(size_t(rows) * City3D::atlasWidth);
-	for (size_t i = 1; i < tiles.size(); i++)
-	{
-		paintTile(tiles[i], tiles[0], tiles[0]);
-		for (int y = 0; y < 64; y++)
-			for (int x = 0; x < 80; x++)
-			{
-				const auto c =
-				    palette[tiles[i].paint[clamp(y - 8, 0, 48) * 65 + clamp(x - 8, 0, 64)]];
-				const uint32_t rgb = (c.r + 8) / 17 << 8 | (c.g + 8) / 17 << 4 | (c.b + 8) / 17;
-				sheet[(i / 32 * 64 + y) * City3D::atlasWidth + i % 32 * 80 + x] = rgb << 12 | rgb;
-			}
-	}
-	scene.swatches.insert(scene.swatches.begin(), sheet.begin(), sheet.end());
-	std::set<City3D::Model *> moved;
-	for (const auto &item : scene.instances)
-		if (moved.insert(item.model.get()).second)
-			for (auto &quad : item.model->quads)
-				for (auto &uv : quad.uv)
-					uv.y += rows;
 }
 } // namespace OpenApoc
