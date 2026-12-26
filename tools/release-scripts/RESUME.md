@@ -18,3 +18,25 @@ State: release page https://ampcode.com/artifacts/new-year-release-5dc35af7-b11b
 ## Battle rules stack (26 Dec 11:52 UTC)
 Merge order: #511, #514, #519, then a fourth PR (bleeding, medi-kits, turn-based recovery; touches battle.cpp updateTBBegin/endTurn, aequipment.cpp, equipment extractor).
 HOLD #519 until thread T-01a2b1d9-2472-74d9-9a62-27e6ab1bd558 reports the full suite over all three. Never add stacked PRs to merge-list.txt before their base is develop.
+
+## City models (26 Dec 11:56 UTC)
+Merge in this order, each stacked on the one before: #501@8deddb3e5 (in merge-list.txt), then #517, then #520. If GitHub refuses the rebase, rebase the branch on develop; only duplicate commits should drop. Thread T-01a2b1e4-0f5a-73ea-86ca-0bb03028e618 merges them itself while it is alive. A fourth batch is on khallmark/city-ground-heaps, under review, no PR.
+Order: #511 before #510 (conflict in tests/test_battle_original_rules.cpp) and before #512 (conflict in 04-engine-fidelity.md and evidence/resolved-facts.md); rebase those two after it.
+
+## 11:58 UTC
+#509 is ready, its thread asked for it on merge-list.txt. #495 (demo tour) rebases after #509 (mainmenu.form) and #505 (playground/controls.js). #505 (web Toronto ruins) is merged by its thread; khallmark/toronto-traffic follows it.
+Release note: after a player turns on the 3D mod, the city opens in Classic while 3D prepares, then changes by itself (up to 90 s without a graphics card).
+
+## 12:02 UTC
+City order #501, #517, #520, #526. Merge only #501 and #517 until T-01a2b1e4-0f5a-73ea-86ca-0bb03028e618 writes again (#520 failed Lint, both heads will change).
+#495 at 2c25a022d: DO NOT MERGE. Rebase after #509 and #505. In mainmenu.form keep both buttons (BUTTON_DEMO is the tour's). Its thread asked Kevin for permission to force-push. Unproven: the "battles are skipped" test, native CI, all 66 native shots, 99 of 108 web shots, comparison with develop.
+#521 landed (validate.mjs crash fixed; merged before its CI, approved by the Space).
+
+## 12:04 UTC
+#504 (surfaces, draft): the Space asked me to watch, mark ready and merge it when every check passes; it is on merge-list.txt. AFTER IT LANDS rebuild battle packs and the 3D module together.
+Raid crash fixes: branch fix/battle-crashes-after-511 (on #511's head 4e71a2e61): f97afe0ba = #510 rebased, 61b9af261 = #525 (AI uses an item it no longer holds). After #511 lands: cherry-pick both onto develop through one PR, run ctest, merge, close #510 and #525 as replaced. #514 matters: with it, raid rehearsals disabled alien buildings for the first time.
+Campaign driver: campaign/battle-command at cc7463c3f, no PR.
+
+## 12:07 UTC
+Battle order: #511, #514, #519, #524. HOLD #519 and #524 until T-01a2b1d9-2472-74d9-9a62-27e6ab1bd558 sends its combined test result. The raid fixes (#510, #525) conflict only in tests/test_battle_original_rules.cpp; keep both sets of tests.
+#517 conflicts with develop since #501 landed; rebase in worktree /home/user/workspace/city517.
