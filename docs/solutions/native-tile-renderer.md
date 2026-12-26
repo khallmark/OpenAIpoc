@@ -108,7 +108,8 @@ their surfaces, and `wasteland.js` paints them, the lake and the city's own bare
 `toronto.bin` the module logs a message and leaves the surroundings empty.
 
 Ruins near the wall stay below 1/1.45 of their distance to it, so at the classic angle they do
-not cover the city. From other angles the parts of a ruin that hide the city or the shield on its
+not cover the city. The slum's lift shafts and the ground under its catwalks (parts 175 to 177)
+count as city, so no ruin stands there and those beside them stay low. From other angles the parts of a ruin that hide the city or the shield on its
 wall fade to about a fifth: `hiding()` in `wasteland.js` follows the line of sight over the height
 of each city tile. Scrolling stops when the edge of the city is in the middle of the picture.
 
