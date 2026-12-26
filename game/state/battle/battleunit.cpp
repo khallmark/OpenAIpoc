@@ -52,7 +52,7 @@ int BattleUnit::getPsiCost(PsiStatus status, bool isAttack)
 
 int BattleUnit::getPsiAttackChance(int psiAttack, int psiDefense, PsiStatus status, bool isAttack)
 {
-	// Psi chance as per Wong's Guide, confirmed by Mell
+	// TACP 0x88F50
 	/*
 	                     100*attack*(100-defense)
 	success rate = --------------------------------------
@@ -62,17 +62,17 @@ int BattleUnit::getPsiAttackChance(int psiAttack, int psiDefense, PsiStatus stat
 	attack = ---------------------------
 	          initiation cost of action
 
-	Note: As tested by Mell, Probe is min 20%
+	A Probe never falls below 20%
 	*/
 	int cost = getPsiCost(status, isAttack);
 	int attack = psiAttack * 40 / cost;
 	int defense = psiDefense;
 	int chance = 0;
-	if (attack != 0 || defense != 0)
+	if (defense < 100 && (attack != 0 || defense != 0))
 	{
 		chance = (100 * attack * (100 - defense)) / (attack * (100 - defense) + 100 * defense);
 	}
-	if (status == PsiStatus::Probe && attack != 0)
+	if (status == PsiStatus::Probe && (psiAttack != 0 || defense != 0))
 	{
 		chance = std::max(20, chance);
 	}
@@ -119,16 +119,7 @@ BattleUnit::DisruptorShieldHitResult BattleUnit::resolveDisruptorShieldHit(int c
 
 int BattleUnit::getEffectivePsiDefence() const
 {
-	if (!agent)
-	{
-		return 0;
-	}
-	int defense = mindShieldPsiDefence(agent->modified_stats.psi_defence, hasMindShieldInHand());
-	if (defense > 99)
-	{
-		defense = 99;
-	}
-	return defense;
+	return agent ? agent->modified_stats.psi_defence + mindShieldBonus : 0;
 }
 
 namespace
@@ -1124,7 +1115,9 @@ int BattleUnit::getPsiChanceForEquipment(StateRef<BattleUnit> target, PsiStatus 
 	auto bender = e1 ? e1 : e2;
 
 	auto cost = getPsiCost(status);
-	if (!bender || agent->modified_stats.psi_energy < cost || !hasLineToUnit(target, true))
+	// TACP 0x89023: the attacker has to see the target itself
+	if (!bender || agent->modified_stats.psi_energy < cost ||
+	    visibleUnits.find(target) == visibleUnits.end())
 	{
 		return 0;
 	}
@@ -1136,31 +1129,50 @@ int BattleUnit::getPsiChanceForEquipment(StateRef<BattleUnit> target, PsiStatus 
 bool BattleUnit::startAttackPsi(GameState &state, StateRef<BattleUnit> target, PsiStatus status,
                                 StateRef<AEquipmentType> item)
 {
-	bool realTime = state.current_battle->mode == Battle::Mode::RealTime;
-	if (agent->modified_stats.psi_energy < getPsiCost(status))
+	const bool realTime = state.current_battle->mode == Battle::Mode::RealTime;
+	const int cost = getPsiCost(status);
+	if (agent->modified_stats.psi_energy < cost || !spendTU(state, getPsiAttackTUCost()))
 	{
 		return false;
 	}
-	bool success = startAttackPsiInternal(state, target, status, item);
-	agent->modified_stats.psi_energy -= getPsiCost(status);
-	if (success)
+	// Even a failed attempt ends the previous attack
+	stopAttackPsi(state);
+	const bool success = startAttackPsiInternal(state, target, status, item);
+	agent->modified_stats.psi_energy -= cost;
+	fw().soundBackend->playSample(
+	    pickRandom(state.rng, success ? *psiSuccessSounds : *psiFailSounds), position);
+	if (!success)
 	{
-		fw().soundBackend->playSample(pickRandom(state.rng, *psiSuccessSounds), position);
-		if (!realTime)
+		return false;
+	}
+	if (realTime)
+	{
+		if (!sustainPsiAttack(state, PSI_EFFECT))
 		{
-			psiTarget->applyPsiAttack(state, *this, psiStatus, psiItem, false);
-			if (psiStatus != PsiStatus::Control)
-			{
-				stopAttackPsi(state);
-			}
+			stopAttackPsi(state);
 		}
-		return true;
 	}
-	else
+	else if (status != PsiStatus::Probe)
 	{
-		fw().soundBackend->playSample(pickRandom(state.rng, *psiFailSounds), position);
-		return false;
+		// TACP 0x8A092: the whole attack plays out at once, at half strength
+		int spent = PSI_TURN_FIRST_STEP;
+		while (spent < TIME_IN_TURN && sustainPsiAttack(state, PSI_EFFECT / 2))
+		{
+			spent += PSI_TURN_STEP;
+		}
+		if (status == PsiStatus::Control)
+		{
+			// The victim can act for as long as the attacker held out
+			target->restoreTU();
+			target->agent->modified_stats.time_units =
+			    target->initialTU * std::min(spent, TIME_IN_TURN) / TIME_IN_TURN;
+		}
+		else if (spent < TIME_IN_TURN)
+		{
+			stopAttackPsi(state);
+		}
 	}
+	return true;
 }
 
 bool BattleUnit::startAttackPsiInternal(GameState &state, StateRef<BattleUnit> target,
@@ -1170,134 +1182,101 @@ bool BattleUnit::startAttackPsiInternal(GameState &state, StateRef<BattleUnit> t
 	{
 		setHandState(HandState::Firing);
 	}
-	int chance = getPsiChanceForEquipment(target, status, item);
-	int roll = randBoundsExclusive(state.rng, 0, 100);
-	LogWarning("Psi Attack #{0} Roll {1} Chance {2} {3} Attacker {4} Target {5}", (int)status, roll,
-	           chance, roll < chance ? (UString) "SUCCESS" : (UString) "FAILURE", id, target->id);
+	const int chance = getPsiChanceForEquipment(target, status, item);
+	const int roll = randBoundsExclusive(state.rng, 0, 100);
+	LogInfo("Psi Attack #{0} Roll {1} Chance {2} Attacker {3} Target {4}", (int)status, roll,
+	        chance, id, target->id);
 	if (roll >= chance)
 	{
 		return false;
 	}
 
-	// Attack hit, apply effects
-
-	if (psiTarget)
+	target->sendAgentEvent(state,
+	                       status == PsiStatus::Control ? GameEventType::AgentPsiControlled
+	                                                    : GameEventType::AgentPsiAttacked,
+	                       true);
+	if (status == PsiStatus::Control)
 	{
-		stopAttackPsi(state);
+		target->changeOwner(state, owner);
+	}
+	else if (status == PsiStatus::Probe && owner == state.current_battle->currentPlayer &&
+	         agent->type->allowsDirectControl)
+	{
+		target->sendAgentEvent(state, GameEventType::AgentPsiProbed);
 	}
 	psiTarget = target;
 	psiStatus = status;
 	psiItem = item;
 	target->psiAttackers[id] = status;
 	ticksAccumulatedToNextPsiCheck = 0;
-	target->applyPsiAttack(state, *this, status, item, true);
-
 	return true;
 }
 
-void BattleUnit::applyPsiAttack(GameState &state, BattleUnit &attacker, PsiStatus status,
-                                StateRef<AEquipmentType> item, bool impact)
+// TACP 0x88E79 and 0x8A097
+bool BattleUnit::sustainPsiAttack(GameState &state, int effect)
 {
-	std::ignore = item;
-	bool realTime = state.current_battle->mode == Battle::Mode::RealTime;
-	if (impact)
+	const int cost = getPsiCost(psiStatus, false);
+	if (agent->modified_stats.psi_energy < cost)
 	{
-		sendAgentEvent(state,
-		               status == PsiStatus::Control ? GameEventType::AgentPsiControlled
-		                                            : GameEventType::AgentPsiAttacked,
-		               true);
+		return false;
 	}
-	bool finished = false;
-	do
+	agent->modified_stats.psi_energy -= cost;
+	switch (psiStatus)
 	{
-		// In turn based, you attack over an over until you're done, and each attack costs extra
-		if (!realTime && !impact && status != PsiStatus::Probe)
-		{
-			int cost = getPsiCost(status, true);
-			if (attacker.agent->modified_stats.psi_energy < cost)
+		case PsiStatus::Panic:
+			if (psiTarget->agent->modified_stats.morale >= effect)
 			{
-				finished = true;
-				continue;
+				psiTarget->agent->modified_stats.loseMorale(effect);
 			}
-			attacker.agent->modified_stats.psi_energy -= cost;
-		}
-		// Actually apply attack
-		switch (status)
-		{
-			case PsiStatus::Panic:
-				if (!impact)
-				{
-					agent->modified_stats.loseMorale(realTime ? 8 : 4);
-					if (agent->modified_stats.morale == 0)
-					{
-						std::set<UString> panickers;
-						for (auto attacker : psiAttackers)
-						{
-							if (attacker.second == PsiStatus::Panic)
-							{
-								panickers.emplace(attacker.first);
-							}
-						}
-						for (auto s : panickers)
-						{
-							StateRef<BattleUnit>(&state, s)->stopAttackPsi(state);
-						}
-					}
-				}
-			case PsiStatus::Stun:
-				if (!impact)
-				{
-					applyDamageDirect(state, realTime ? 7 : 4, false, BodyPart::Body, 9001);
-				}
-				break;
-			case PsiStatus::Control:
-				if (impact)
-				{
-					changeOwner(state, attacker.owner);
-				}
-				break;
-			case PsiStatus::Probe:
-				if (impact)
-				{
-					if (attacker.owner == state.current_battle->currentPlayer &&
-					    attacker.agent->type->allowsDirectControl)
-					{
-						sendAgentEvent(state, GameEventType::AgentPsiProbed);
-					}
-				}
-				break;
-			case PsiStatus::NotEngaged:
-				LogError("Invalid value NotEngaged for psiStatus in applyPsiAttack()");
-				return;
-		}
-	} while (!finished && !realTime && !impact && status != PsiStatus::Probe);
+			else
+			{
+				// There is too little morale left to take, so it costs nothing
+				agent->modified_stats.psi_energy += cost;
+			}
+			break;
+		case PsiStatus::Stun:
+			psiTarget->applyDamageDirect(state, effect, false, BodyPart::Body, 9001);
+			break;
+		default:
+			break;
+	}
+	return true;
 }
 
 void BattleUnit::stopAttackPsi(GameState &state)
 {
-	switch (psiStatus)
+	if (psiStatus == PsiStatus::NotEngaged)
 	{
-		case PsiStatus::Control:
-			if (psiTarget->owner == psiTarget->agent->owner)
-			{
-				break;
-			}
-			psiTarget->changeOwner(state, psiTarget->agent->owner);
-			psiTarget->sendAgentEvent(state, GameEventType::AgentPsiOver, true);
-			break;
-		case PsiStatus::Probe:
-		case PsiStatus::Panic:
-		case PsiStatus::Stun:
-			// Nothing immediate to be done
-			break;
-		case PsiStatus::NotEngaged:
-			return;
+		return;
 	}
-	psiTarget->psiAttackers.erase(id);
+	auto target = psiTarget;
+	const bool controlled = psiStatus == PsiStatus::Control;
+	target->psiAttackers.erase(id);
 	psiStatus = PsiStatus::NotEngaged;
 	psiTarget.clear();
 	psiItem.clear();
 	ticksAccumulatedToNextPsiCheck = 0;
+	if (!controlled || target->owner == target->agent->owner)
+	{
+		return;
+	}
+	if (target->isDead())
+	{
+		target->owner = target->agent->owner;
+	}
+	else
+	{
+		target->changeOwner(state, target->agent->owner);
+		target->sendAgentEvent(state, GameEventType::AgentPsiOver, true);
+	}
+}
+
+void BattleUnit::endPsiAttacksOnThis(GameState &state)
+{
+	while (!psiAttackers.empty())
+	{
+		StateRef<BattleUnit>(&state, psiAttackers.begin()->first)->stopAttackPsi(state);
+	}
 }
 
 void BattleUnit::changeOwner(GameState &state, StateRef<Organisation> newOwner)
@@ -1308,7 +1287,9 @@ void BattleUnit::changeOwner(GameState &state, StateRef<Organisation> newOwner)
 	}
 	refreshUnitVision(state, true);
 	stopAttacking();
+	// TACP 0x6D201: every psionic attack by or on this unit ends
 	stopAttackPsi(state);
+	endPsiAttacksOnThis(state);
 	cancelMissions(state);
 	removeFromSquad(*state.current_battle);
 	owner = newOwner;
@@ -1415,6 +1396,9 @@ void BattleUnit::spendRemainingTU(GameState &state, bool allowInterrupt)
 	}
 }
 
+// TACP 0x3F23B
+int BattleUnit::getPsiAttackTUCost() const { return std::max(1, initialTU * 40 / 400); }
+
 int BattleUnit::getPickupCost() const { return initialTU * 10 / 100; }
 
 int BattleUnit::getThrowCost() const { return initialTU * 18 / 100; }
@@ -1484,11 +1468,7 @@ void BattleUnit::beginTurn(GameState &state)
 		agent->modified_stats.stamina = std::min(
 		    agent->modified_stats.stamina + perSecond * seconds, agent->current_stats.stamina);
 	}
-	agent->modified_stats.restoreTU();
-	// TACP 0xBB80E
-	agent->modified_stats.time_units =
-	    std::max(10, agent->modified_stats.time_units - (hasWoundedLegs() ? 10 : 0));
-	initialTU = agent->modified_stats.time_units;
+	restoreTU();
 	if (!missions.empty() && missions.front()->type == BattleUnitMission::Type::AcquireTU)
 	{
 		missions.front()->allowContinue = true;
@@ -1504,6 +1484,15 @@ void BattleUnit::beginTurn(GameState &state)
 			agent->modified_stats.morale += 10;
 		}
 	}
+}
+
+void BattleUnit::restoreTU()
+{
+	agent->modified_stats.restoreTU();
+	// TACP 0xBB80E
+	agent->modified_stats.time_units =
+	    std::max(10, agent->modified_stats.time_units - (hasWoundedLegs() ? 10 : 0));
+	initialTU = agent->modified_stats.time_units;
 }
 
 bool BattleUnit::hasWoundedLegs() const
@@ -2300,8 +2289,11 @@ void BattleUnit::update(GameState &state, unsigned int ticks)
 	}
 	// Unit's attacking state
 	updateAttacking(state, ticks);
-	// Unit's psi attack state
-	updatePsi(state, ticks);
+	// Unit's psi attack state. Between turn based rounds updateTB does this.
+	if (state.current_battle->mode == Battle::Mode::RealTime)
+	{
+		updatePsi(state, ticks);
+	}
 	// AI
 	updateAI(state, ticks);
 	// Who else? :)
@@ -2334,6 +2326,7 @@ void BattleUnit::updateTB(GameState &state)
 
 	// Miscellaneous state updates, as well as unit's stats
 	updateDisruptorShield(state, TICKS_PER_ROUND);
+	updatePsi(state, TICKS_PER_ROUND);
 	updateStateAndStats(state, TICKS_PER_ROUND);
 	updateRegen(state, TICKS_PER_ROUND);
 }
@@ -2613,6 +2606,10 @@ void BattleUnit::updateRegen(GameState &state, unsigned int ticks)
 		{
 			agent->modified_stats.psi_energy++;
 		}
+		// TACP 0x66598: the shield's protection fades once it leaves the hands
+		const int base = agent->modified_stats.psi_defence;
+		mindShieldBonus = hasMindShieldInHand() ? mindShieldPsiDefence(base, true) - base
+		                                        : std::max(0, mindShieldBonus - 1);
 		// Sta regen or expenditure RT
 		if (realTime)
 		{
@@ -4047,41 +4044,25 @@ void BattleUnit::updateFiring(GameState &state, sp<AEquipment> &weaponLeft,
 }
 void BattleUnit::updatePsi(GameState &state, unsigned int ticks)
 {
-	bool realTime = state.current_battle->mode == Battle::Mode::RealTime;
-	if (psiStatus != PsiStatus::NotEngaged)
+	if (psiStatus == PsiStatus::NotEngaged)
 	{
-		auto e1 = agent->getFirstItemInSlot(EquipmentSlotType::RightHand);
-		auto e2 = agent->getFirstItemInSlot(EquipmentSlotType::LeftHand);
-		if (e1 && e1->type != psiItem)
-		{
-			e1 = nullptr;
-		}
-		if (e2 && e2->type != psiItem)
-		{
-			e2 = nullptr;
-		}
-		auto bender = e1 ? e1 : e2;
-		if (!bender)
+		return;
+	}
+	const auto e1 = agent->getFirstItemInSlot(EquipmentSlotType::RightHand);
+	const auto e2 = agent->getFirstItemInSlot(EquipmentSlotType::LeftHand);
+	if (!(e1 && e1->type == psiItem) && !(e2 && e2->type == psiItem))
+	{
+		stopAttackPsi(state);
+		return;
+	}
+	ticksAccumulatedToNextPsiCheck += ticks;
+	while (psiStatus != PsiStatus::NotEngaged &&
+	       ticksAccumulatedToNextPsiCheck >= TICKS_PER_PSI_CHECK)
+	{
+		ticksAccumulatedToNextPsiCheck -= TICKS_PER_PSI_CHECK;
+		if (!sustainPsiAttack(state, PSI_EFFECT))
 		{
 			stopAttackPsi(state);
-		}
-		else if (realTime)
-		{
-			ticksAccumulatedToNextPsiCheck += ticks;
-			while (ticksAccumulatedToNextPsiCheck >= TICKS_PER_PSI_CHECK)
-			{
-				ticksAccumulatedToNextPsiCheck -= TICKS_PER_PSI_CHECK;
-				auto cost = getPsiCost(psiStatus, false);
-				if (cost > agent->modified_stats.psi_energy)
-				{
-					stopAttackPsi(state);
-				}
-				else
-				{
-					agent->modified_stats.psi_energy -= cost;
-					psiTarget->applyPsiAttack(state, *this, psiStatus, psiItem, false);
-				}
-			}
 		}
 	}
 }
@@ -5288,6 +5269,9 @@ void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool viole
 	// Agent also dies
 	agent->die(state);
 	spreadMoraleForLoss(state);
+	// TACP 0x60816
+	stopAttackPsi(state);
+	endPsiAttacksOnThis(state);
 	if (!destroy)
 	{
 		// Animate body

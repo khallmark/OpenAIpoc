@@ -45,7 +45,14 @@ namespace OpenApoc
 
 // TACP FUN_000B8C50: turn based mode runs this long once every side has had its turn
 static const unsigned TICKS_PER_ROUND = vanillaTicks(400);
-static const unsigned TICKS_PER_PSI_CHECK = TICKS_PER_SECOND / 2;
+// TACP 0x8885D: the counter runs from 18 down to 0
+static const unsigned TICKS_PER_PSI_CHECK = vanillaTicks(19);
+// Morale or stun that each check takes or deals
+static const int PSI_EFFECT = 8;
+// TACP 0x8A092: a turn is 400 units of time, of which a psionic attack spends 18 on each step
+static const int TIME_IN_TURN = 400;
+static const int PSI_TURN_FIRST_STEP = 17;
+static const int PSI_TURN_STEP = 18;
 // TACP 0x662A8 and 0xB8E2C
 static const unsigned TICKS_PER_WOUND_EFFECT = vanillaTicks(100);
 // TACP FUN_000A5498: real time to close one wound
@@ -239,6 +246,8 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	unsigned int ticksAccumulatedToNextPsiCheck = 0;
 	// Map of units and attacks in progress against this unit
 	std::map<UString, PsiStatus> psiAttackers;
+	// Psi defence that a mind shield adds, or still adds after it left the hands
+	int mindShieldBonus = 0;
 
 	// Brainsucking
 
@@ -446,8 +455,8 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 
 	// Psi
 	// Mind Shield, TACP FUN_00066474 (B3-G1-wounds-gadgets.md): while a shield is held in either
-	// hand the unit's psi defence is min(base + 30, 200), re-applied every tick; it falls back to
-	// base once the shield leaves the hand. Passive and non-stacking.
+	// hand the unit's psi defence is min(base + 30, 200), set once a second; it falls back to base
+	// by one a second once the shield leaves the hand. Passive and non-stacking.
 	static int mindShieldPsiDefence(int base, bool shieldInHand);
 	bool hasMindShieldInHand() const;
 
@@ -485,10 +494,6 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	                    StateRef<AEquipmentType> item);
 	// Stop / break psi attack
 	void stopAttackPsi(GameState &state);
-	// Applies psi attack effects to this unit, returns false if attack must be terminated because
-	// of some failure
-	void applyPsiAttack(GameState &state, BattleUnit &attacker, PsiStatus status,
-	                    StateRef<AEquipmentType> item, bool impact);
 	// Change unit's owner (mind control)
 	void changeOwner(GameState &state, StateRef<Organisation> newOwner);
 
@@ -652,6 +657,7 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	// TU costs
 
 	// Get cost to pick up item from ground
+	int getPsiAttackTUCost() const;
 	int getPickupCost() const;
 	// Get cost to throw item
 	int getThrowCost() const;
@@ -693,6 +699,8 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	// Unit state queries
 
 	bool hasWoundedLegs() const;
+	// Time units for a new turn
+	void restoreTU();
 	// Speed on the map, before running or crawling
 	int getMovementSpeed() const;
 	// Returns true if the unit is dead
@@ -903,6 +911,9 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	// Start psi (internal function which actually does the attack)
 	bool startAttackPsiInternal(GameState &state, StateRef<BattleUnit> target, PsiStatus status,
 	                            StateRef<AEquipmentType> item);
+	// Pays the upkeep and applies the effect once. Returns false when there is no energy left.
+	bool sustainPsiAttack(GameState &state, int effect);
+	void endPsiAttacksOnThis(GameState &state);
 
 	// Calculate unit's vision to terrain
 	void calculateVisionToTerrain(GameState &state);

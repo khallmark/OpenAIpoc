@@ -867,6 +867,7 @@
     <member>psiItem</member>
     <member>ticksAccumulatedToNextPsiCheck</member>
     <member>psiAttackers</member>
+    <member>mindShieldBonus</member>
     <member>brainSucker</member>
     <member>experience</member>
     <member>combatRating</member>
