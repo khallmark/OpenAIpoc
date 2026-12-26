@@ -76,6 +76,30 @@ Touches gamestate.cpp, vehicle.cpp, vehiclemission.cpp, gamestate_serialize.xml,
 - Round 6 (355ff2771) passed. Round 7 is develop with #551, #557, #544, #545; out /tmp/play7.
 - The Alien Dimension crash was a copy of tiles.so over a running game. overwrite.sh proves it (inplace crashes, rename does not).
 - Mac: 72 views without a crash. Memory grows only with screenshots, about 10 MB each (~/ac/mem2.sh).
-- #567 replaces #494 (downloads), #564 replaces #555. No need to replace pull requests only for signing.
+- #567 (downloads) and #564 (slider test) merged.
 - After #567's packages build: check that the .command and .sh files in them are executable.
 - Extraction and packs are fresh in every round (build.sh) and in every Downloads run.
+- Alien Dimension: #561 landed (f07b74468), after round 7's revision. #573 is next (city-alien.bin 9.72 to 11.43 MB), then one last PR. Look at the Alien Dimension in 3D once they are in; fly.save in aliencrash/x opens it.
+- #570 changes the save format. Round 8 must include it and load all saves in saves/r1 to r7. Release notes collect in RELEASE_NOTES_DRAFT.md.
+- #574 (city collapse) adds save fields. After it lands: load all older saves, and shoot down a city building in 3D and in Classic, with OriginalCollapse on and off.
+- Build downloads of develop: gh workflow run downloads.yml --ref develop. Then play all three packages.
+- #578 (enemy craft and alien attacks fire from the right place) needs both live3d models.dat packs baked after it. The game does not warn about an old craft pack. After it lands, compare the craft pack in the final packages with a fresh `uv run tools/bake_live3d.py` from the same commit (sha256).
+- City buildings: draft #546 (never merge it) becomes new PRs after #556, from T-01a2b1e4-0f5a-73ea-86ca-0bb03028e618. Tell that thread if another PR changes toronto.bin, models/toronto or scenes/city-*.bin before then; it must export them again. At 13:42 no other mergeable PR did, except #556 itself.
+- Before the final downloads: change tools/downloads/README.txt from 'Run "Prepare 3D battles" once' to say it must run again after every update. The prepared packs live in the player's settings folder and stay there from an older build; the game then says "3D battle packs are outdated". Put it in one pull request with any other README changes, because each change there builds all three packages.
+- Materials: #504 and #550 merged; #553 is the last, after #556.
+- #579 replaces #572. Merger guards the city files for the joined PRs.
+- Round 7 (64069639e) passed. Round 8 is out /tmp/play8. Linux package of run 51955188295 (67767468c) plays into /tmp/lin8.
+
+## City collapse step (asked for by the Space, 13:50 UTC)
+Nobody has watched #574's city collapse in native live 3D. Once on a build with #574 (round 8, 8b99c24b5), and again on the
+first build that also has #553: damage a city building in live 3D until part of it falls. Look at the falling columns, the
+rubble and the walls behind, and check that the game keeps running. Take pictures before, during and after, and compare with
+Classic. Saving in the middle of a collapse is already tested on #574. Do not hold the downloads for it.
+- Round 9 (first with #575, d73d6575d): also open a 3D battle on 40SPAWN, the Spawning Chamber, and look at the fence of energy bars. Paler than the sprites is known.
+- #553, #556, #575 and #578 are in c6abdcfff. Round 9 must be at least that: collapse step with #553, 40SPAWN energy bars, both model packs fresh.
+- Craft pack check after #578: `grep -ac '^port ' models.dat` is 30 (0 before #578). Expected for c6abdcfff: craft sha256 896bb66ae4791dac5065a2bdde92737f953d919f2522c9c125d949c910144161, battle 10e6d06cea8e3fda93d57067765a649443e0db7de9f9f71396c9df18f6880674. Check the packs inside the final packages the same way. build.sh stops on an old craft pack.
+- Linux and Mac packages of run 51955188295 (67767468c) passed 3D and Classic. Windows run 51957006012.
+- Untested by the materials thread: real graphics card, frame times, fresh city damage with #553.
+- On the Mac the collapse click did not reach the building (nothing fell). Find out why (Retina scale?) before relying on it there.
+- #571 merged (a38a37dfa). Round 9 should include it, and #585 if it has landed.
+- Round 8 (8b99c24b5) passed. Collapse step FAILED in live 3D: falling columns are not drawn, because tileplugin.cpp reads City::activeScenery and #574 keeps them in City::fallingColumns. Sent to the destruction thread T-01a2b1d9-e0ea-73d2-bc3d-0303b6ba47fb with pictures. Repeat collapse.sh when the fix lands; "3D view saw falling parts" must pass.

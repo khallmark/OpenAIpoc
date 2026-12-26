@@ -17,6 +17,7 @@ M=build/mods/live3d; mkdir -p $M/battle
 uv run tools/bake_live3d.py $M/models.dat
 uv run tools/bake_battle_models.py $M/battle/models.dat
 uv run tools/bake_battle3d.py data/cd.iso $M/battle
+p=$(grep -ac "^port " $M/models.dat || true); if grep -q "port " tools/bake_live3d.py; then [ "$p" -ge 30 ] || { echo "OLD CRAFT PACK: $p ports"; exit 1; }; fi; echo "craft pack ports: $p"; sha256sum $M/models.dat $M/battle/models.dat
 echo $REV > build/REVISION
 ls -la $M $M/battle | head -60
 echo BUILD_OK $REV
