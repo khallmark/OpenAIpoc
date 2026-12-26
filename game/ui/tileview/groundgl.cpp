@@ -219,13 +219,7 @@ struct GroundGL::State : ExplorerGL
 		glVertexAttribPointer(2, 4, GL_UNSIGNED_SHORT, false, 0, reinterpret_cast<void *>(offset));
 	}
 
-	enum class GlassPass
-	{
-		Frames,
-		Depth,
-		Under,
-		Front
-	};
+	enum class GlassPass{Frames, Depth, Under, Front};
 	void drawPanes(GLuint pass, const GroundCamera &camera, GlassPass stage)
 	{
 		bool frames = stage == GlassPass::Frames;
@@ -359,7 +353,8 @@ struct GroundGL::State : ExplorerGL
 			double target = leaf ? 90 : metal ? 176 : glass ? 134 : 141;
 			double gain = pow(target / (mean + 15), glass ? .22 : leaf ? .32 : metal ? .4 : .54);
 			pixels[i] = {byte(128 + slope * (l - r)), byte(128 + slope * (u - d)),
-			             byte(128 * std::clamp(gain, .72, 1.65)), named ? map.materials[i] : uint8_t(0)};
+			             byte(128 * std::clamp(gain, .72, 1.65)),
+			             named ? map.materials[i] : uint8_t(0)};
 		}
 		GLuint texture;
 		glGenTextures(1, &texture);
@@ -395,8 +390,7 @@ struct GroundGL::State : ExplorerGL
 			for (int i = 0; i <= outputs(); ++i)
 			{
 				glBindRenderbuffer(GL_RENDERBUFFER, targets[i]);
-				glFramebufferRenderbuffer(GL_FRAMEBUFFER, place(i),
-				                          GL_RENDERBUFFER, targets[i]);
+				glFramebufferRenderbuffer(GL_FRAMEBUFFER, place(i), GL_RENDERBUFFER, targets[i]);
 			}
 			glDrawBuffers(outputs(), colors);
 			glGenFramebuffers(1, &sceneResolve);
@@ -843,12 +837,12 @@ struct GroundGL::State : ExplorerGL
 #ifdef GROUND_FX
 		constexpr float quad[] = {-1, -1, 1, -1, -1, 1, 1, 1}, strip[] = {0, -1, 1, -1, 0, 1, 1, 1};
 		// Boxes carry paint per instance, while fitted suits carry it per vertex.
-		Layout corners = {{0, 3}, {1, 3}}, painted = {{0, 3}, {1, 3}, {6, 4}};
-		Layout transform = {{2, 3}, {3, 3}, {4, 3}, {5, 3}};
-		Layout blocks = {{2, 3}, {3, 3}, {4, 3}, {5, 3}, {6, 4}};
-		Layout plane = {{0, 2}};
-		Layout dots = {{1, 4}, {2, 4}, {3, 3}, {4, 3}, {5, 4}, {6, 4}};
-		Layout rays = {{1, 4}, {2, 4}, {3, 4}};
+		Layout corners = {{0, 3}, { 1, 3 }}, painted = {{0, 3}, {1, 3}, { 6, 4 }};
+		Layout transform = {{2, 3}, {3, 3}, {4, 3}, { 5, 3 }};
+		Layout blocks = {{2, 3}, {3, 3}, {4, 3}, {5, 3}, { 6, 4 }};
+		Layout plane = {{ 0, 2 }};
+		Layout dots = {{1, 4}, {2, 4}, {3, 3}, {4, 3}, {5, 4}, { 6, 4 }};
+		Layout rays = {{1, 4}, {2, 4}, { 3, 4 }};
 		if (!prepare(boxes, link(boxVertex, boxFragment), fxCube, corners, blocks) ||
 		    !prepare(particles, link(spriteVertex, spriteFragment), quad, plane, dots) ||
 		    !prepare(beams, link(beamVertex, beamFragment), strip, plane, rays))
