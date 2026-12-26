@@ -12,13 +12,16 @@ One campaign on Novice must go from New Game to the alien defeat and the winning
 
 | | |
 | --- | --- |
-| Seed | 2030 |
-| Revision | `796420841`, branch `campaign/ufo-patrol` |
-| Started | 26 December 2026, 12:50 UTC |
-| Last checked | 12:51 UTC, day 1 |
-| Output | `~/runs/rec-2030` in the orb of the campaign thread: `victory.log`, `saves/`, `video/` |
+| Seed | 2032 |
+| Revision | `23bdaa67a`, branch `campaign/recover-ufos` |
+| Started | 26 December 2026, 13:41 UTC |
+| Output | `~/runs/rec-2032` in the orb of the campaign thread: `REVISION`, `victory.log`, `saves/`, `video/` |
 
-An earlier recorded run, on seed 2029 at `9778ab996`, was lost on day 1. The driver left its craft hovering while time ran on, and they ran out of fuel. That is fixed in `3e60cbd89`.
+Three earlier recorded runs ended without a win:
+
+- Seed 2029 lost its craft on day 1. They hovered while time ran on, and ran out of fuel.
+- Seed 2030 shot down no UFO in a week, because its fighters waited too far from the gates.
+- Seed 2031 was stopped on day 2. Its driver could not give the gate craft enough seats for a raid.
 
 The output holds original game data, so it stays out of Git. To start a run like it:
 
@@ -28,19 +31,19 @@ tools/campaign/record.sh <out> &
 CAMPAIGN_DISPLAY=:98 tools/campaign/campaign.sh <checkout> <out> <seed> --port 17820
 ```
 
-Use a separate checkout and leave it at one commit. `tools/campaign/mon.sh <run> <port>` reads progress from `~/runs/<run>`.
+Use a separate checkout and leave it at one commit. After moving it to another commit, build `OpenApoc` and `extract-data`: the extracted game data must match the code. `tools/campaign/mon.sh <run> <port>` reads progress from `~/runs/<run>`.
 
 ## What works
 
 - **Building sweeps:** the squad is ordered with the battle paused. An exploratory campaign on seed 2028 won 20 of its first 21 battles.
-- **UFOs:** a visit lasts about 4,300 ticks, or 30 seconds of game time, so fighters wait in the building nearest the dimension gates. In a replay from a day 1 save they shot down a scout and the transport recovered it. Completed research went from 1 topic to 6.
-- **Alien buildings:** in skirmish rehearsals the squad disabled the Sleeping Chamber (map row 9) and the Food Chamber (row 10).
+- **UFOs:** a visit lasts about 4,300 ticks, or 30 seconds of game time, so fighters wait in the building nearest each dimension gate. Replayed from a day 3 save, they shot down two scouts and the transport recovered a wreck. Completed research went from 4 topics to 8.
+- **Alien buildings:** in skirmish rehearsals the squad disabled the Sleeping Chamber (map row 9), the Food Chamber (10), the Spawning Chamber (15) and the Dimension Gate (18), which ends the game. The Gate fell to squads of 18 and 24 and held against one of 14.
 
 ## What still blocks a win
 
-- **Wrecks are not certain.** A UFO crash-lands at low health, and shots already in flight can then destroy it.
-- **Six rehearsals have not beaten the Spawning Chamber (row 15) or the Dimension Gate (row 18).** One crashed and the others withdrew. In the best Gate attempt the squad cut the standing tiles it had found from 63 to 35. These rehearsals used starting equipment plus Marsec charges.
-- **Rows 11 and 12 ended in withdrawal, and rows 13, 14, 16 and 17 have not been tried.**
+- **Losing the government ends all funding.** In a replay of seed 2030 two sweeps of the Senate failed, a squad of five then stayed home, and the aliens had the government by day 11. The driver now sweeps government buildings first. Whether that is enough is not known yet.
+- **Soldiers run short.** A sweep costs about two soldiers, and few recruits are on offer.
+- **The Alien Farm (row 11), rows 12, 13, 14 and 17** beat a squad of 14 with starting guns. A squad of 20 also lost the Alien Farm.
 - **Crossing to the alien dimension has not been tried with this driver.**
 
-Rehearse a raid with `SEED=5 tools/campaign/raid.sh <row> <port> <seconds> <log> [alien=n ...]`. Add `queenspawn=1 egg=4` for row 15.
+Rehearse a raid with `SEED=5 tools/campaign/raid.sh <row> <port> <seconds> <log> [alien=n ...]`. Add `queenspawn=1 egg=4` for row 15. `KIT="NUM_HUMANS=16 LAUNCHERS=8"` sets the squad.
