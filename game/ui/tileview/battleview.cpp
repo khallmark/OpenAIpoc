@@ -3619,6 +3619,11 @@ void BattleView::orderHeal(BodyPart part)
 	unit->useMedikit(*state, part);
 }
 
+void BattleView::showStrategyMap(bool show)
+{
+	baseForm->findControlTyped<CheckBox>("BUTTON_TOGGLE_STRATMAP")->setChecked(show);
+}
+
 void BattleView::eventOccurred(Event *e)
 {
 	baseForm->eventOccured(e);
@@ -3637,8 +3642,10 @@ void BattleView::eventOccurred(Event *e)
 	// Exclude mouse down events that are over the form
 	if (eventWithin || activeTab->eventIsWithin(e) || baseForm->eventIsWithin(e))
 	{
-		// We pass this event so that scroll can work
-		if (e->type() != EVENT_MOUSE_MOVE)
+		// We pass this event so that scroll can work, and the fingers of a gesture that began on
+		// the map so that it does not stop or stick when one reaches the form
+		if (e->type() != EVENT_MOUSE_MOVE && e->type() != EVENT_FINGER_MOVE &&
+		    e->type() != EVENT_FINGER_UP)
 		{
 			return;
 		}
