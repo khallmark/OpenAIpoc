@@ -464,24 +464,52 @@ def beds():
     yield m
 
 
+def vault(m, x, X, y, r, eave, crown, paint, side):
+    """A round roof along x on straight walls, with a tall window in each end."""
+    arc = [(y-r*cos(i*pi/8), eave+(crown-eave)*sin(i*pi/8)) for i in range(9)]
+    m.span(x, X, [(y-r, 0), *arc, (y+r, 0)], [side, *[paint]*8, side], 147)
+    for s, a in ((-1, x-.15), (1, X+.15)):
+        def pane(b, c, z, h, ink, out=0):
+            m.quad((a+s*out, b, z), (a+s*out, c, z), (a+s*out, c, h), (a+s*out, b, h), ink)
+
+        pane(y-r*.6, y+r*.6, 2, crown-3, 229)
+        for t in (-.2, .2):
+            pane(y+r*t-.35, y+r*t+.35, 2, crown-3, 74, .1)
+        for z in range(9, int(crown)-4, 7):
+            pane(y-r*.6, y+r*.6, z, z+.7, 74, .1)
+
+
+def greenhouses(m, x, X):
+    # Two pairs of low vaults, with a violet gutter between the two and along each side.
+    for y in (-40, -20, 18, 38):
+        vault(m, x, X, y, 10, 20, 26, 106, 108)
+    for a, b in ((-50, 1), (-30, 0), (-10, -1), (8, 1), (28, 0), (48, -1)):
+        y, Y = (a-1, a+1) if not b else sorted((a-b*.6, a+b))
+        m.span(x-.3, X+.3, [(y, 15), (y, 21.5), (Y, 21.5), (Y, 15)], [97, 93, 97], 97)
+
+
+def violet_arch(m, x, X):
+    # The arch rises over the lantern. Its two buttresses climb from the ground, then fall to it.
+    vault(m, x, X, -1, 9.6, 60, 67, 151, 94)
+    for s in (-1, 1):
+        def at(a, y, z):
+            return a, s*y-1, z
+
+        for (y, z), (Y, Z), ink in [((63, 0), (39, 46), 93), ((39, 46), (9, 25), 150)]:
+            m.quad(at(x, y, z), at(X, y, z), at(X, Y, Z), at(x, Y, Z), ink)
+            for a in (x, X):
+                m.quad(at(a, y, 0), at(a, Y, 0), at(a, Y, Z), at(a, y, z), 147)
+        for a, b in ((x, -.2), (X, .2)):
+            for (y, z), (Y, Z) in [((63, 0), (39, 46)), ((39, 46), (9, 25))]:
+                m.quad(at(a+b, y, z-3 if z else 0), at(a+b, Y, Z-3), at(a+b, Y, Z), at(a+b, y, z), 157)
+
+
 def garden(arch):
     m = Landmark("garden-393" if arch else "garden-397")
-
-    def greenhouse(y, h, r, paint):
-        profile = [(y-r, 0), (y-r, h-5), (y-r*.75, h-2), (y, h), (y+r*.75, h-2), (y+r, h-5), (y+r, 0)]
-        m.span(-16, 16, profile, [108, paint, paint, paint, paint, 108], 26)
-        for x in (-16.08, 16.08):
-            for u in range(y-r+2, y+r-2, 6):
-                right = min(u+5, y+r-1)
-                for z in range(2, h-6, 10):
-                    high = min(z+9, h-6)
-                    m.quad((x, u, z), (x, right, z), (x, right, high), (x, u, high), 228 if x > 0 else 229)
-
-    for y in (-36, -12, 12, 36):
-        greenhouse(y, 24, 12, 106)
+    greenhouses(m, -16, 16)
+    vault(m, -16, 16 if arch else -5, -1, 9.5, 34, 41, 106, 108)
     if arch:
-        m.span(-11, 11, [(-64, 0), (-42, 34), (-12, 36), (12, 36), (42, 34), (64, 0)], 151, 156)
-    greenhouse(0, 63 if arch else 42, 11, 151 if arch else 106)
+        violet_arch(m, -10, 9)
     return m
 
 
@@ -566,23 +594,36 @@ def glass_plinth():
 
 
 def stepped_hall():
+    # Two yellow halls in three steps, each with a glass roof, on both sides of a tall brown spine.
     m = Landmark("stepped-hall")
-    glass = "view", lambda x, y, z: facade(112, 72)[1](-16+.7*(abs(x)-18), y*.68, 22)
     for s in (-1, 1):
         def p(x, y, z):
-            return x*s, y*s, z
+            return s*x, y-7, z
 
-        paint = facade(112, 72, s)
-        for z, Z, w, W in [(0, 9, 39, 35), (9, 17, 37, 33), (17, 25, 35, 31)]:
-            m.quad(p(w, -17, z), p(w, 17, z), p(W, 15, Z), p(W, -15, Z), paint)
-            m.quad(p(-w, 17, z), p(w, 17, z), p(W, 15, Z), p(-W, 15, Z), paint)
-            for y in (0, -17):
-                m.quad(p(0, y, Z), p(w, y, Z), p(w, y+17, Z), p(0, y+17, Z), glass if Z == 25 else 140)
-        m.quad(p(4, -28, 0), p(4, 28, 0), p(4, 28, 32), p(4, -28, 32), paint)
-        m.quad(p(-4, 28, 0), p(4, 28, 0), p(4, 28, 32), p(-4, 28, 32), paint)
-        for d in (-1, 1):
-            m.quad(p(6, d*14, 25.1), p(31, d*14, 25.1), p(31, d*12, 25.1), p(6, d*12, 25.1), 68)
-    m.quad((-4, -28, 32), (4, -28, 32), (4, 28, 32), (-4, 28, 32), facade(112, 72))
+        for i, (z, Z) in enumerate(((0, 9), (9, 17), (17, 25))):
+            d, D, e, E = 16-2*i, 14.8-2*i, 46-1.5*i, 45.2-1.5*i
+            for t in (-1, 1):
+                m.quad(p(4, t*d, z), p(e, t*d, z), p(E, t*D, Z), p(4, t*D, Z), 67, 1 if t > 0 else .86)
+                m.quad(p(4, t*D, Z), p(E, t*D, Z), p(E, t*(D-1), Z), p(4, t*(D-1), Z), 71)
+                # A strip of light under each ledge.
+                y, Y = t*(d-.2), t*(d-.75)
+                m.quad(p(17, y, z+3.5), p(39, y, z+3.5), p(39, Y, z+6.5), p(17, Y, z+6.5), 8)
+            m.quad(p(e, -d, z), p(e, d, z), p(E, D, Z), p(E, -D, Z), 73, .95)
+            m.quad(p(E, -D, Z), p(E, D, Z), p(E-1, D, Z), p(E-1, -D, Z), 71)
+        m.quad(p(4, -10.8, 25), p(42.2, -10.8, 25), p(42.2, 10.8, 25), p(4, 10.8, 25), 71)
+        m.quad(p(6, -8.3, 25.2), p(39.5, -8.3, 25.2), p(39.5, 8.3, 25.2), p(6, 8.3, 25.2), 58)
+        m.quad(p(7, -8, 25.4), p(7, 5, 25.4), p(32, -5, 25.4), p(7, -8, 25.4), 7)
+        for i, (z, Z) in enumerate(((0, 8), (8, 15), (15, 22), (22, 32))):
+            w, W = 13-3*i, 12.4-3*i
+            m.quad((s*w, -28, z), (s*w, 24, z), (s*W, 24, Z), (s*W, -28, Z), 75, 1 if s > 0 else .9)
+            m.quad((s*W, -28, Z), (s*W, 24, Z), (s*(W-3), 24, Z), (s*(W-3), -28, Z), 72)
+            for y in (-28, 24):
+                m.quad((0, y, z), (s*w, y, z), (s*W, y, Z), (0, y, Z), 74 if y > 0 else 75)
+    m.quad((-1, -26, 32.2), (1, -26, 32.2), (1, 22, 32.2), (-1, 22, 32.2), 10)
+    for s, y in ((-1, -28.15), (1, 24.15)):
+        m.quad((-3.4, y, 0), (3.4, y, 0), (3.4, y, 29), (-3.4, y, 29), 147)
+        m.quad((-3.2, y+s*.15, 0), (3.2, y+s*.15, 0), (3.2, y+s*.15, 11), (-3.2, y+s*.15, 11), 10)
+        m.quad((-3.2, y+s*.15, 11), (3.2, y+s*.15, 11), (3.2, y+s*.15, 15), (-3.2, y+s*.15, 15), 7)
     return m
 
 
@@ -930,13 +971,9 @@ def terminal(short):
 
 def arboretum():
     m = Landmark("arboretum")
-    for y in (-36, -12, 12, 36):
-        profile = [(y-12, 0), (y-12, 20), (y-8, 23), (y, 24), (y+8, 23), (y+12, 20), (y+12, 0)]
-        m.span(-48, 48, profile, [108, 106, 106, 106, 106, 108], ("view", lambda x, v, h: (160-v, 144+v/2-h)))
-        m.quad((-48, y-12, 20), (-48, y-11, 21), (48, y-11, 21), (48, y-12, 20), 97)
-    m.span(-10, 10, [(-64, 0), (-32, 35), (-12, 36), (12, 36), (32, 35), (64, 0)], 151, 156)
-    m.span(-11, 11, [(-12, 35), (-12, 54), (-10, 59), (-6, 62), (0, 63), (6, 62), (10, 59), (12, 54), (12, 35)],
-           [156, 151, 151, 149, 150, 151, 151, 155], ("view", lambda x, y, z: (123-y, 125.5+y/2-z)))
+    greenhouses(m, -48, 48)
+    vault(m, -28, 27, -1, 9.5, 34, 41, 106, 108)
+    violet_arch(m, -10, 9)
     return m
 
 
