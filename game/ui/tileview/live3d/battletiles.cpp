@@ -420,6 +420,41 @@ std::unordered_map<int, int> BattleTiles::props(const std::vector<uint32_t> &rec
 	return found;
 }
 
+BattleTiles::Made BattleTiles::made(int kind, int number) const
+{
+	constexpr int WIDTH = 64, HEIGHT = 80, BLOCK = 8;
+	const auto &part = parts.at(kind * 256 + number);
+	const Vec2<int> corner{part.sprite % 32 * WIDTH, part.sprite / 32 * HEIGHT};
+	Made found;
+	if (part.shape < 0 || corner.y + HEIGHT > map.atlasSize.y)
+		return found;
+	std::array<int, 256> count{};
+	for (int top = 0; top < HEIGHT; top += BLOCK)
+		for (int left = 0; left < WIDTH; left += BLOCK)
+		{
+			Vec3<float> sum{0, 0, 0};
+			int painted = 0;
+			for (int n = 0; n < BLOCK * BLOCK; n++)
+			{
+				const size_t i = size_t(corner.y + top + n / BLOCK) * map.atlasSize.x + corner.x +
+				                 left + n % BLOCK;
+				// The clear texels of a pane are marked as glass too.
+				if (i < map.materials.size())
+					count[map.materials[i]]++;
+				if (const auto &texel = map.atlas[i]; texel.a > 128)
+				{
+					sum += Vec3<float>{texel.r, texel.g, texel.b} / 255.f;
+					painted++;
+				}
+			}
+			if (painted > BLOCK * BLOCK / 4)
+				found.paints.push_back(sum / float(painted));
+		}
+	const auto most = std::max_element(count.begin() + 1, count.end());
+	found.material = *most ? int(most - count.begin()) : 0;
+	return found;
+}
+
 bool BattleTiles::plain(int sprite) const
 {
 	return office && (sprite == 15 || sprite == 35 || sprite == 36 || sprite == 47 || sprite == 48);

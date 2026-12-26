@@ -19,6 +19,11 @@ A vertex is 16 floats: position, normal, texture coordinates, four joints and fo
 A node is its parent and ten floats: translation, rotation (x y z w) and scale. A clip's
 track names a node by its place in `names`, so models can share clips. Pictures are square
 RGB without mip levels: colour at SIZE, surface and normals at half of it.
+
+debris.dat beside it holds the broken pieces of debris.glb, also after a uint32 length and JSON.
+Each piece fills -1 to 1 and is so many vertices from its first, of nine floats: position and
+normal with z up, texture coordinates, and how much of the piece's own material a face shows. The
+picture after them has that material's colour and the shade of its grain.
 """
 
 from __future__ import annotations
@@ -180,6 +185,27 @@ def model(pack: Pack, glb: Glb, hands: int, covers: list) -> dict:
                 vertices=[pack.put(vertex), len(vertex)], indices=[pack.put(index), len(index)], pictures=[start, size], clips=clips(pack, glb))
 
 
+def debris(out: Path) -> None:
+    glb, shapes, rows, first = Glb(LIBRARY / "debris.glb"), {}, [], 0
+    for node, _ in glb.nodes():
+        for p in glb.json["meshes"][node["mesh"]]["primitives"]:
+            at, half = p["attributes"], np.array(node["extras"]["half"])
+            place, normal, uv, bare = (read(glb, at[key]) for key in ("POSITION", "NORMAL", "TEXCOORD_0", "TEXCOORD_1"))
+            # The library has y up and z ahead.
+            place, normal = (v[:, (0, 2, 1)] * (1, -1, 1) for v in (place, normal))
+            made = np.hstack([place / half, normal * half, uv, bare[:, :1]])[read(glb, p["indices"])[:, 0]]
+            start, count = shapes.get(node["name"], (first, 0))
+            shapes[node["name"]] = (start, count + len(made))
+            rows.append(made.astype("<f4"))
+            first += len(made)
+    found, size = maps(glb), 512
+    color, surface = (np.asarray(found[key].resize((size, size), Image.Resampling.BOX)) for key in ("color", "surface"))
+    text = json.dumps(dict(shapes=shapes, vertices=first, size=size), separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    out.write_bytes(struct.pack("<I", len(text)) + text + np.vstack(rows).tobytes() + np.dstack([color, surface[..., 0]]).tobytes())
+    print(len(shapes), "broken pieces,", out.stat().st_size >> 10, "KB")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("out", type=Path)
@@ -221,6 +247,7 @@ def main() -> None:
     text += b" " * (-len(text) % 4)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_bytes(struct.pack("<I", len(text)) + text + pack.blob)
+    debris(args.out.with_name("debris.dat"))
     print(len(models), "models,", len(shared), "shared clips,", len(text) >> 10, "KB of JSON,", len(pack.blob) >> 20, "MB")
 
 
