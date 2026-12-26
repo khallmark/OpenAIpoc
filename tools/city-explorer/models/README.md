@@ -291,6 +291,9 @@ them. Run `ctest --test-dir build -R '^test_city_(explorer|parts)$' --output-on-
 from the repository root after building `test_city_explorer` with Node available.
 The cross-check feeds web vertices to the native reader without any original art.
 
+- A node named `tile-951` stands wherever the map has part 951, in the game and on the web, with no change to the code. It goes before
+  every other rule for that part, and the ground below it is drawn. Its picture `tile` is optional. Parts below 134 that are walls, roads,
+  tubes or plants keep their own rules.
 - One node is one shape, and the code finds it by its name. Nodes stand apart only
   so that Blender shows them all. Apply every rotation and scale. The node's own
   origin is the middle of its tile, at the bottom of its level.

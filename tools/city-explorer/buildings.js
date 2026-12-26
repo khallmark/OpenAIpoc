@@ -55,6 +55,7 @@ const galleryTiles=[[911,909,925,913],[912,910,924,926],[916,914,928,918],[917,9
 for(const t of galleryTiles.flat())singles.set(t,gallery);
 for(let p=10000;p<layout.length;p++){
  const t=layout[p];if(!t||replaced.has(p))continue;
+ if(parts.has('tile-'+t)){rebuild(p,1,1,1,ownTile);continue}
  if(singles.has(t))rebuild(p,1,1,1,singles.get(t));
  if(t===889&&[888,887,886,885,884].every((v,j)=>layout[p+10000*(j+1)]===v))rebuild(p,1,1,6,greenSpire);
  if(t===257&&layout[p+1]===258){

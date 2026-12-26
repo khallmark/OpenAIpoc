@@ -82,7 +82,7 @@ const vegetation=new Set();
    if(!shapes.has(t))shapes.set(t,authored(t%2?'lamp-odd':'lamp-even',tile(t)));
    install(shapes.get(t),p,false);continue;
   }
-  if(p>=10000&&p<20000&&replaced.has(p)&&open.some(([a,b])=>t>=a&&t<=b)&&occupied(layout[p-10000],15*1024))floor(p);
+  if(p>=10000&&p<20000&&replaced.has(p)&&(parts.has('tile-'+t)||open.some(([a,b])=>t>=a&&t<=b))&&occupied(layout[p-10000],15*1024))floor(p);
   if(!t||replaced.has(p))continue;
   if(t===13||t===177||t===211){
    const apron=t===13&&aprons.has(apronLevel(p)),key=apron?'apron':t;

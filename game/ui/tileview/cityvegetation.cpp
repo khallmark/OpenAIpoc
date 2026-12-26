@@ -122,8 +122,9 @@ void Builder::vegetation()
 			continue;
 		}
 		if (p >= 10000 && p < 20000 && scene.parts[p] != Part::Original &&
-		    std::any_of(std::begin(open), std::end(open),
-		                [t](const int(&r)[2]) { return t >= r[0] && t <= r[1]; }) &&
+		    (hasAuthored("tile-" + std::to_string(t)) ||
+		     std::any_of(std::begin(open), std::end(open),
+		                 [t](const int(&r)[2]) { return t >= r[0] && t <= r[1]; })) &&
 		    occupied(tile(p - 10000), 15 * 1024))
 			floor(p);
 		if (!t || scene.parts[p] != Part::Original)

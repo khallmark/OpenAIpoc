@@ -10,6 +10,11 @@ function storey([[t]]){
  return authored(`office-${t}`,{tile:(u,v)=>[8+80*(t%32)+u,8+64*(t>>5)+v]});
 }
 const cornerOffice=storey;
+// A node named tile-951 stands wherever part 951 does, without an entry in any list.
+function ownTile([[t]]){
+ ids.add(t);
+ return authored(`tile-${t}`,{tile:(u,v)=>[8+80*(t%32)+u,8+64*(t>>5)+v]});
+}
 
 function officeInk([[t]]){
  return authored(`office-${t}`);

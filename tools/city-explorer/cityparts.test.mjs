@@ -115,6 +115,14 @@ test('fortresses retain their cell, bounds, projected sprite and cladding',()=>{
  assert.throws(()=>scene.authored('missing-part'),/missing-part/);
 });
 
+test('a node named after a part stands in its place, without a list',()=>{
+ const data=variant(j=>j.nodes.find(n=>n.name==='fortress-197').name='tile-951');
+ const {modules,authored}=assemble([951,950],models.map((m,i)=>files[i]==='city-slums.glb'?data:m));
+ assert.equal(modules.get(10101).shape.vertices.length,parts.get('fortress-197').length*48);
+ assert.ok(!modules.has(10102));
+ assert.throws(()=>authored('tile-951'),/needs the picture tile/);
+});
+
 test('gallery strips still reach the dusk pane marker in profile order',()=>{
  const source=read('renderer.js').match(/function galleryWindows\(v\)\{[\s\S]*?\n\}/)[0];
  const mark=Function('sites',source+';return galleryWindows')(null);
@@ -135,7 +143,7 @@ test('every tile finds its parts, and each storey has a body',()=>{
  for(let t=1;t<960;t++)tiles[300*Math.floor(t/32)+3*(t%32)]=t;
  const scene=assemble(tiles);
  for(const [name,quads] of parts){
-  const t=+name.match(/^(?:office|fortress|slum)-(\d+)$/)?.[1];
+  const t=+name.match(/^(?:office|fortress|slum|tile)-(\d+)$/)?.[1];
   if(!t)continue;
   assert.ok(scene.modules.has(10101+300*Math.floor(t/32)+3*(t%32)),name+' is not placed');
   const [x,y,z]=[0,1,2].map(axis=>{

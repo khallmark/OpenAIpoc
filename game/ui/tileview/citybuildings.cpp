@@ -69,8 +69,13 @@ void Builder::buildings()
 		if (!model)
 		{
 			model = mksp<Model>();
+			// A node named tile-951 stands wherever part 951 does, without an entry in any list.
+			const auto own = "tile-" + std::to_string(type);
 			// Route only after matching. District landings 142 and 159 share the office range.
-			if (type >= 195 && type <= 208)
+			if (cells.size() == 1 && hasAuthored(own))
+				*model = *authored(
+				    own, {{"tile", [type](double u, double v) { return tileUV(type, u, v); }}});
+			else if (type >= 195 && type <= 208)
 				slum(*model, type);
 			else if ((type >= 134 && type <= 168 && type != 142 && type != 159) ||
 			         (type >= 890 && type <= 932))
@@ -95,6 +100,11 @@ void Builder::buildings()
 		if (!t || scene.parts[p] != Part::Original)
 			continue;
 		auto at = [&](int d) { return tile(p + d); };
+		if (hasAuthored("tile-" + std::to_string(t)))
+		{
+			rebuild(t, p, 1, 1, 1);
+			continue;
+		}
 		if (t == 140 || t == 141 || (t >= 143 && t <= 145) || (t >= 148 && t <= 151) || t == 153 ||
 		    t == 154 || t == 155 || t == 158 || (t >= 160 && t <= 168) || (t >= 197 && t <= 208) ||
 		    (t >= 890 && t <= 932))
