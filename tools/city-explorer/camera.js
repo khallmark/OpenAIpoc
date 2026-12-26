@@ -140,6 +140,7 @@ function blinkSoon(){
  blink=setTimeout(()=>{if(queued||inMotion||document.hidden)blinkSoon();else draw()},past<fade?33:1001-past);
 }
 still.addEventListener('change',()=>update());
+const lavaClock=()=>trial?.state.clock??(still.matches?0:performance.now()/1000);
 const tracing=()=>trial?.state.path&&!flying&&!style&&sunHour!==null&&!lightingPass&&$('mesh')?.getAttribute('aria-pressed')!=='true';
 function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
  const fast=flying && moving;
@@ -161,7 +162,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
   gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,surfaceLook.numbers);gl.activeTexture(gl.TEXTURE0);
   gl.uniform1f(uniform('lampOn'),padLight());
  }
- const lavaTime=trial?.state.clock??(still.matches?0:performance.now()/1000);
+ const lavaTime=lavaClock();
  if(sites)gl.uniform1f(uniform('lavaTime'),lavaTime);
  gl.uniform1f(uniform('wet'),raining?1:0);
  gl.uniform1f(uniform('night'),sceneLight.night);
@@ -295,7 +296,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
   if(battleOn)drawBattle(a,b,t,c,w,h,pixelWidth,pixelHeight);
   if(drawn)sealWall();
   remastered?.trace(null);
-  if(drawn)drawMurk(moving);
+  if(drawn){if(sites)bloom(0,1);drawMurk(moving)}
   if(drawn&&sceneLight.night)bloom(.6*sceneLight.night);
   repaintWeather();
  }else if(reflective){
