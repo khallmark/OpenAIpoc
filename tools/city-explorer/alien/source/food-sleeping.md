@@ -1,6 +1,6 @@
 # Food and Sleeping Chamber pods
 
-Left: a recheck of the pores, hide, bulbs and legs by the stones orb.
+Left: a last look at the Food hide's color by the stones orb. Its shape and flight checks at 52c96b56 still count, because only the paint changed since.
 
 ## What works
 
