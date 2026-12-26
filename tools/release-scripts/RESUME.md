@@ -40,3 +40,12 @@ Campaign driver: campaign/battle-command at cc7463c3f, no PR.
 ## 12:07 UTC
 Battle order: #511, #514, #519, #524. HOLD #519 and #524 until T-01a2b1d9-2472-74d9-9a62-27e6ab1bd558 sends its combined test result. The raid fixes (#510, #525) conflict only in tests/test_battle_original_rules.cpp; keep both sets of tests.
 #517 conflicts with develop since #501 landed; rebase in worktree /home/user/workspace/city517.
+
+## 12:10 UTC
+#528@bd3f9e47 replaces #517, #520, #526 (closed). Its reviews passed; on merge-list.txt.
+
+## 12:13 UTC
+Hold on #519 and #524 lifted: 87 of 87 tests pass on 40587308 (all four battle PRs together). After #511 lands, build ONE branch from develop with the commits of #514, #519, #524, then f97afe0ba and 61b9af261, then #512; run ctest; one PR replaces them all.
+
+## Windows, 12:16 UTC
+The untouched package on a GitHub machine ends with "No functional renderer found": expected, that machine has no OpenGL driver and the game window needs desktop OpenGL (ANGLE is only for the 3D module). Comparing Mesa drivers in the Try Windows run.
