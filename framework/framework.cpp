@@ -111,10 +111,12 @@ class FrameworkPrivate
 	int uiScale;
 	// Mouse input from the OS is ignored while the window is not the focused one.
 	bool windowFocused = true;
-	// The finger that started the current gesture, held until it lifts. SDL_FingerID is
-	// 64-bit and iOS derives it from a UITouch pointer, so it must not be narrowed.
-	SDL_FingerID primaryFingerId = 0;
-	bool primaryFingerActive = false;
+	// Off while the screen is being touched, where an arrow would only mark the last tap.
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+	bool cursorVisible = false;
+#else
+	bool cursorVisible = true;
+#endif
 
 	// iOS only: disambiguates what a touch-synthesized left button press means before
 	// forwarding it, since SDL's touch->mouse synthesis (SDL_HINT_TOUCH_MOUSE_EVENTS) fires
@@ -129,7 +131,8 @@ class FrameworkPrivate
 		ForwardedRight // released as a long-press-synthesized right MOUSE_DOWN
 	};
 	TouchPressState touchPressState = TouchPressState::Idle;
-	Vec2<int> touchPressOrigin{0, 0};
+	Vec2<int> touchPressOrigin{0, 0}; // in display pixels
+	Vec2<int> touchPressPoint{0, 0};  // the same place in window points
 	Uint32 touchPressStartTicks = 0;
 
 	up<ThreadPool> threadPool;
@@ -650,7 +653,10 @@ std::chrono::steady_clock::time_point Framework::renderFrame()
 		{
 			renderer->draw(p->toolTipImage, p->toolTipPosition);
 		}
-		this->cursor->render();
+		if (p->cursorVisible)
+		{
+			this->cursor->render();
+		}
 		if (p->scaleSurface)
 		{
 			RendererSurfaceBinding scaleBind(*this->renderer, p->defaultSurface);
@@ -819,19 +825,20 @@ void Framework::translateSdlEvents()
 #if defined(__APPLE__) && TARGET_OS_IPHONE
 	// A touch-synthesized left press (SDL_HINT_TOUCH_MOUSE_EVENTS, which() == SDL_TOUCH_MOUSEID)
 	// is held back until we know it isn't the start of a pan: it's either released first (a tap
-	// - release DOWN immediately followed by UP), it moves past kTouchTapSlopPixels before that
+	// - release DOWN immediately followed by UP), it moves past kTouchTapSlopPoints before that
 	// (a drag - release DOWN tagged TouchStartedAsPan so CityView/BattleView know not to also
 	// select/attack from it), or it sits still past kTouchLongPressMs (a long press - release it
 	// as a right button instead, since SDL's synthesis only ever presses the left one).
-	static constexpr int kTouchTapSlopPixels = 12;
+	static constexpr int kTouchTapSlopPoints = 10;
 	static constexpr Uint32 kTouchLongPressMs = 450;
-	auto releaseBufferedTouchPress = [this](Uint8 button, bool startedAsPan)
+	auto releaseBufferedTouchPress =
+	    [this](Uint8 button, bool startedAsPan, Vec2<int> moved = {0, 0})
 	{
 		Event *downEvent = new MouseEvent(EVENT_MOUSE_DOWN);
 		downEvent->mouse().X = p->touchPressOrigin.x;
 		downEvent->mouse().Y = p->touchPressOrigin.y;
-		downEvent->mouse().DeltaX = 0;
-		downEvent->mouse().DeltaY = 0;
+		downEvent->mouse().DeltaX = moved.x;
+		downEvent->mouse().DeltaY = moved.y;
 		downEvent->mouse().WheelVertical = 0;
 		downEvent->mouse().WheelHorizontal = 0;
 		downEvent->mouse().Button = SDL_BUTTON(button);
@@ -909,21 +916,23 @@ void Framework::translateSdlEvents()
 				// FIXME: Do nothing?
 				break;
 			case SDL_MOUSEMOTION:
+				if (e.motion.which != SDL_TOUCH_MOUSEID)
+				{
+					p->cursorVisible = true;
+				}
 #if defined(__APPLE__) && TARGET_OS_IPHONE
 				if (e.motion.which == SDL_TOUCH_MOUSEID &&
 				    p->touchPressState == FrameworkPrivate::TouchPressState::Buffering)
 				{
-					int x = coordWindowToDisplayX(e.motion.x);
-					int y = coordWindowToDisplayY(e.motion.y);
-					int dx = x - p->touchPressOrigin.x;
-					int dy = y - p->touchPressOrigin.y;
-					if (dx * dx + dy * dy <= kTouchTapSlopPixels * kTouchTapSlopPixels)
+					const Vec2<int> moved = Vec2<int>{e.motion.x, e.motion.y} - p->touchPressPoint;
+					if (moved.x * moved.x + moved.y * moved.y <=
+					    kTouchTapSlopPoints * kTouchTapSlopPoints)
 					{
 						// Still ambiguous - could yet be a tap or a long press. Don't forward
 						// motion for a press we haven't released as a mouse-down yet.
 						break;
 					}
-					releaseBufferedTouchPress(SDL_BUTTON_LEFT, /*startedAsPan=*/true);
+					releaseBufferedTouchPress(SDL_BUTTON_LEFT, /*startedAsPan=*/true, moved);
 					// Fall through and forward this same motion like any other mouse move.
 				}
 #endif
@@ -963,6 +972,8 @@ void Framework::translateSdlEvents()
 					p->touchPressState = FrameworkPrivate::TouchPressState::Buffering;
 					p->touchPressOrigin = {coordWindowToDisplayX(e.button.x),
 					                       coordWindowToDisplayY(e.button.y)};
+					p->touchPressPoint = {e.button.x, e.button.y};
+					p->cursorVisible = false;
 					p->touchPressStartTicks = e.button.timestamp;
 					break;
 				}
@@ -1021,51 +1032,25 @@ void Framework::translateSdlEvents()
 				pushEvent(up<Event>(fwE));
 				break;
 			case SDL_FINGERDOWN:
-				if (!touch_events_enabled)
-					break;
-				if (!p->primaryFingerActive)
-				{
-					p->primaryFingerActive = true;
-					p->primaryFingerId = e.tfinger.fingerId;
-				}
-				fwE = new FingerEvent(EVENT_FINGER_DOWN);
-				fwE->finger().X = static_cast<int>(e.tfinger.x * displayGetWidth());
-				fwE->finger().Y = static_cast<int>(e.tfinger.y * displayGetHeight());
-				fwE->finger().DeltaX = static_cast<int>(e.tfinger.dx * displayGetWidth());
-				fwE->finger().DeltaY = static_cast<int>(e.tfinger.dy * displayGetHeight());
-				fwE->finger().Id = e.tfinger.fingerId;
-				fwE->finger().IsPrimary =
-				    p->primaryFingerActive && e.tfinger.fingerId == p->primaryFingerId;
-				pushEvent(up<Event>(fwE));
-				break;
 			case SDL_FINGERUP:
-				if (!touch_events_enabled)
-					break;
-				fwE = new FingerEvent(EVENT_FINGER_UP);
-				fwE->finger().X = static_cast<int>(e.tfinger.x * displayGetWidth());
-				fwE->finger().Y = static_cast<int>(e.tfinger.y * displayGetHeight());
-				fwE->finger().DeltaX = static_cast<int>(e.tfinger.dx * displayGetWidth());
-				fwE->finger().DeltaY = static_cast<int>(e.tfinger.dy * displayGetHeight());
-				fwE->finger().Id = e.tfinger.fingerId;
-				fwE->finger().IsPrimary =
-				    p->primaryFingerActive && e.tfinger.fingerId == p->primaryFingerId;
-				pushEvent(up<Event>(fwE));
-				if (p->primaryFingerActive && e.tfinger.fingerId == p->primaryFingerId)
-				{
-					p->primaryFingerActive = false;
-				}
-				break;
 			case SDL_FINGERMOTION:
 				if (!touch_events_enabled)
 					break;
-				fwE = new FingerEvent(EVENT_FINGER_MOVE);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+				// A second finger makes this a pinch, so the first one is not a tap or a long
+				// press.
+				if (e.type == SDL_FINGERDOWN && SDL_GetNumTouchFingers(e.tfinger.touchId) > 1 &&
+				    p->touchPressState == FrameworkPrivate::TouchPressState::Buffering)
+				{
+					p->touchPressState = FrameworkPrivate::TouchPressState::Idle;
+				}
+#endif
+				fwE = new FingerEvent(e.type == SDL_FINGERDOWN ? EVENT_FINGER_DOWN
+				                      : e.type == SDL_FINGERUP ? EVENT_FINGER_UP
+				                                               : EVENT_FINGER_MOVE);
 				fwE->finger().X = static_cast<int>(e.tfinger.x * displayGetWidth());
 				fwE->finger().Y = static_cast<int>(e.tfinger.y * displayGetHeight());
-				fwE->finger().DeltaX = static_cast<int>(e.tfinger.dx * displayGetWidth());
-				fwE->finger().DeltaY = static_cast<int>(e.tfinger.dy * displayGetHeight());
 				fwE->finger().Id = e.tfinger.fingerId;
-				fwE->finger().IsPrimary =
-				    p->primaryFingerActive && e.tfinger.fingerId == p->primaryFingerId;
 				pushEvent(up<Event>(fwE));
 				break;
 			case SDL_WINDOWEVENT:
@@ -1084,7 +1069,6 @@ void Framework::translateSdlEvents()
 						break;
 					case SDL_WINDOWEVENT_FOCUS_LOST:
 						p->windowFocused = false;
-						p->primaryFingerActive = false;
 #if defined(__APPLE__) && TARGET_OS_IPHONE
 						// A backgrounded app isn't guaranteed a matching SDL_MOUSEBUTTONUP for a
 						// press that was still buffered - don't leave the gate stuck open.

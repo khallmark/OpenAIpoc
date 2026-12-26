@@ -8,6 +8,7 @@
 #include "library/sp.h"
 #include "library/vec.h"
 #include <chrono>
+#include <map>
 
 #define STRAT_TILE_X 8
 #define STRAT_TILE_Y 8
@@ -59,6 +60,14 @@ class TileView : public Stage, public TileTransform
 	double uiAnimationCarry = 0.0;
 
 	Vec2<int> dpySize;
+
+	// Fingers that went down on the map and where they are, and how far apart the two of a pinch
+	// were when the view last changed.
+	std::map<int64_t, Vec2<int>> fingers;
+	float pinchSpread = 0.0f;
+	void handleFinger(Event *e);
+	// Views with a button for this set the button, which then changes the view.
+	virtual void showStrategyMap(bool show);
 
 	Colour strategyViewBoxColour;
 	float strategyViewBoxThickness;
