@@ -109,8 +109,12 @@ test('shots from the cockpit fell a ruin on every map, and Restore puts it back'
             }
             if (!phone) {
                 // A button that was pressed with the mouse must not take the trigger's key.
-                const [x, y] = await page.run("(({x,y,width,height})=>[x+width/2,y+height/2])(document.querySelector('#valk').getBoundingClientRect())");
-                for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', {type, x, y, button: 'left', clickCount: 1});
+                for (const button of ['valk', 'inspect', 'backFlight']) {
+                    const [x, y] = await page.run(`(({x,y,width,height})=>[x+width/2,y+height/2])(document.querySelector('#${button}').getBoundingClientRect())`);
+                    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', {type, x, y, button: 'left', clickCount: 1});
+                    if (button === 'inspect') assert(await page.run("!document.querySelector('#hangar').hidden"), 'the Hangar');
+                }
+                assert.equal(await page.run('document.activeElement.id'), 'cockpit');
             }
             await place('valk', 902, 3504, 67);
             if (phone) {

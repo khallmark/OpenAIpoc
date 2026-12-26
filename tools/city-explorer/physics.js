@@ -51,14 +51,15 @@ function flightSpace(items,vertices,faces,land){
   const buried=gap(from,r,'rubble')<r||gap(from,.01,'rubble',32)<.01;
   return buried&&sweep(from,to,r,{fit:gap(from,r,'firm'),part:'firm'});
  }
- // The nearest place where a hull fits, or null. Only if there is none on this side of the land
- // may a surface lie between, for a craft whose middle is in a wall now.
- function free(from,r){
+ // The nearest place where a hull fits, or null. The land is only its surfaces, so the inside of a
+ // building looks free. A place with a way up comes first, also across a surface, for a craft
+ // whose middle is in a wall now. `taken` leaves out places that are not free for other reasons.
+ function free(from,r,taken=()=>false){
   if(sweep(from,from,r))return from;
-  for(const across of [false,true])for(let k=1;k<=(across?48:16);k++)for(let i=0;i<26;i++){
+  for(const top of [191,0])for(const across of [false,true])for(let k=1;k<=(across?48:16);k++)for(let i=0;i<26;i++){
    const [a,b,c]=[i<13?i:i+1].flatMap(n=>[n%3-1,(n/3|0)%3-1,(n/9|0)-1]),far=k/8*r/Math.hypot(a,b,c);
    const to={x:from.x+a*far,y:from.y+b*far,z:from.z+c*far};
-   if(sweep(to,to,r)&&(across||sweep(from,to,.01)))return to;
+   if(sweep(to,{...to,z:Math.max(to.z,top)},r)&&(across||sweep(from,to,.01))&&!taken(to))return to;
   }
   return null;
  }
@@ -203,23 +204,24 @@ function encounter(height,downtown,random=Math.random,space){
  }
  // Reserve the next segment as well as the current tile. A sidestep can
  // cross a neighbor's path even if both destinations are free.
- function available(v,p){
+ function available(v,p){return apart(v,v,p)&&space(v,p,v.radius)}
+ function apart(v,from,p){
   for(const other of actors){
    if(other===v)continue;
    const q=other.goal||other;
    if(tile(p)===tile(other)||tile(p)===tile(q))return false;
    const gap=v.radius+other.radius;
-   if(Math.max(v.x,p.x)+gap<Math.min(other.x,q.x)||Math.min(v.x,p.x)-gap>Math.max(other.x,q.x)||
-      Math.max(v.y,p.y)+gap<Math.min(other.y,q.y)||Math.min(v.y,p.y)-gap>Math.max(other.y,q.y)||
-      Math.max(v.z,p.z)+16<Math.min(other.z,q.z)||Math.min(v.z,p.z)-16>Math.max(other.z,q.z))continue;
+   if(Math.max(from.x,p.x)+gap<Math.min(other.x,q.x)||Math.min(from.x,p.x)-gap>Math.max(other.x,q.x)||
+      Math.max(from.y,p.y)+gap<Math.min(other.y,q.y)||Math.min(from.y,p.y)-gap>Math.max(other.y,q.y)||
+      Math.max(from.z,p.z)+16<Math.min(other.z,q.z)||Math.min(from.z,p.z)-16>Math.max(other.z,q.z))continue;
    for(let i=0;i<=4;i++)for(let j=0;j<=4;j++){
-    const dx=v.x+(p.x-v.x)*i/4-other.x-(q.x-other.x)*j/4;
-    const dy=v.y+(p.y-v.y)*i/4-other.y-(q.y-other.y)*j/4;
-    const dz=v.z+(p.z-v.z)*i/4-other.z-(q.z-other.z)*j/4;
+    const dx=from.x+(p.x-from.x)*i/4-other.x-(q.x-other.x)*j/4;
+    const dy=from.y+(p.y-from.y)*i/4-other.y-(q.y-other.y)*j/4;
+    const dz=from.z+(p.z-from.z)*i/4-other.z-(q.z-other.z)*j/4;
     if(dx*dx+dy*dy<gap*gap&&Math.abs(dz)<16)return false;
    }
   }
-  return space(v,p,v.radius);
+  return true;
  }
 
  // ISO non-4 UFO2P.EXE, vehicle records at 0x189c8c. Loaded speeds
@@ -367,7 +369,7 @@ function encounter(height,downtown,random=Math.random,space){
    space.settle(solids??[]);
    for(const v of actors){
     // What a hit leaves can reach a little into a craft that touched the wall.
-    const place=hit&&space.free(v,v.radius);
+    const place=hit&&space.free(v,v.radius,to=>!apart(v,to,to));
     if(place&&place!==v)Object.assign(v,place,{goal:null});
     if(v.goal&&!space(v,v.goal,v.radius))v.goal=null;
    }
