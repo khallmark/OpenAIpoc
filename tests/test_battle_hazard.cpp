@@ -81,9 +81,10 @@ void addPart(GameState &state, Battle &battle, Type type, Vec3<int> tile, int fi
 }
 
 // A person with 1000 health and no armour in the middle of the room
-sp<BattleUnit> addUnit(GameState &state, Battle &battle)
+sp<BattleUnit> addUnit(GameState &state, Battle &battle,
+                       const UString &typeId = "AGENTTYPE_X-COM_AGENT_HUMAN")
 {
-	const StateRef<AgentType> type = {&state, "AGENTTYPE_X-COM_AGENT_HUMAN"};
+	const StateRef<AgentType> type = {&state, typeId};
 	auto unit = mksp<BattleUnit>();
 	unit->id = BattleUnit::generateObjectID(state);
 	unit->agent = state.agent_generator.createAgent(state, state.getPlayer(), type);
@@ -475,6 +476,43 @@ static bool test_blasts_leave_hazards()
 	return true;
 }
 
+// 0x46028: a Popper smokes only while the player sees it, by 3 times its pace plus 0 to 10
+static bool test_popper_trail()
+{
+	auto &state = *g_state;
+	struct Case
+	{
+		bool seen;
+		MovementState movement;
+		int least;
+		int most;
+	};
+	for (const auto &c :
+	     {Case{false, MovementState::Running, 0, 0}, Case{true, MovementState::Running, 30, 40},
+	      Case{true, MovementState::Normal, 15, 25}})
+	{
+		for (int seed = 1; seed <= 50; seed++)
+		{
+			state.rng.seed(seed);
+			auto battle = makeRoom(state);
+			auto popper = addUnit(state, *battle, "AGENTTYPE_POPPER");
+			popper->owner = state.getAliens();
+			popper->agent->current_stats.speed = 80;
+			popper->agent->current_stats.strength = 100;
+			popper->current_movement_state = c.movement;
+			if (c.seen)
+			{
+				battle->visibleUnits[state.getPlayer()].insert({&state, popper->id});
+			}
+			popper->setPosition(state, popper->position + Vec3<float>{1, 0, 0});
+			const int smoke = battle->getSmoke(CENTRE);
+			TEST_CHECK(smoke >= c.least && smoke <= c.most, "seen {0}, running {1}: smoke {2}",
+			           c.seen, c.movement == MovementState::Running, smoke);
+		}
+	}
+	return true;
+}
+
 // 0x75F4A: a tile of sight costs 48, smoke adds 8 times its density and gas 4 times.
 static bool test_smoke_shortens_sight()
 {
@@ -797,8 +835,9 @@ int main(int argc, char **argv)
 	{
 		return EXIT_FAILURE;
 	}
-	// Units look for their shadow when they are put on a map
+	// Units look for their shadow and, for a Popper, its pictures when they are put on a map
 	g_state->battle_unit_image_packs["BATTLEUNITIMAGEPACK_shadow"] = mksp<BattleUnitImagePack>();
+	g_state->battle_unit_image_packs["BATTLEUNITIMAGEPACK_poppers"] = mksp<BattleUnitImagePack>();
 	const int rc = runTestSuite({
 	    {"who_blocks_a_shot", test_who_blocks_a_shot},
 	    {"tick_derived_constants", test_tick_derived_constants},
@@ -812,6 +851,7 @@ int main(int argc, char **argv)
 	    {"units_burn_and_choke", test_units_burn_and_choke},
 	    {"turn_based_contact_follows_time_units", test_turn_based_contact_follows_time_units},
 	    {"blasts_leave_hazards", test_blasts_leave_hazards},
+	    {"popper_trail", test_popper_trail},
 	    {"smoke_shortens_sight", test_smoke_shortens_sight},
 	    {"sight_range_and_width", test_sight_range_and_width},
 	    {"how_far_units_throw", test_how_far_units_throw},
