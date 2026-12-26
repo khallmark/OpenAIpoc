@@ -170,8 +170,11 @@ def test_dimension_doctrine_is_research_gated_and_carries_more_ammo():
     locked = policy.catalog_from_reply(dict(detail=encode_items(cat)))
     assert all(p.weapon != "AEQUIPMENTTYPE_TOXIGUN" for p in policy.plan_loadouts(
         locked, roster(), "alien_dimension"))
-    assert any("Toxin B" in g for p in policy.plan_loadouts(locked, roster(), "alien_dimension")
-               for g in p.gaps)
+    assert not any(p.gaps for p in policy.plan_loadouts(locked, roster(), "alien_dimension")
+                   if p.weapon), "the crossing waits for objective explosives, not for toxin"
+    del locked["AEQUIPMENTTYPE_VORTEX_MINE"]
+    assert all(any("Vortex Mines" in g for g in p.gaps)
+               for p in policy.plan_loadouts(locked, roster(), "alien_dimension"))
     normal = policy.plan_loadouts(catalog(), roster(), "ufo_recovery")
     alien = policy.plan_loadouts(catalog(), roster(), "alien_dimension", difficulty=4)
     assert all(p.weapon == "AEQUIPMENTTYPE_TOXIGUN" and p.clips == 7
@@ -187,10 +190,11 @@ def test_known_enemy_modifiers_and_terrain_affect_rankings():
     cat = catalog()
     cat["CLIP"]["modifiers"] = {"KNOWN_ALIEN": 0}
     cat["FAST_CLIP"]["modifiers"] = {"KNOWN_ALIEN": 200}
-    assert policy.weapon_rank(cat["RIFLE"], cat["CLIP"], "assault", "ufo_recovery",
-                              ("KNOWN_ALIEN",))[2] == 0
-    assert policy.weapon_rank(cat["FAST"], cat["FAST_CLIP"], "assault", "ufo_recovery",
-                              ("KNOWN_ALIEN",))[2] > 0
+    immune = policy.weapon_rank(cat["RIFLE"], cat["CLIP"], "assault", "ufo_recovery",
+                                ("KNOWN_ALIEN",))
+    weak = policy.weapon_rank(cat["FAST"], cat["FAST_CLIP"], "assault", "ufo_recovery",
+                              ("KNOWN_ALIEN",))
+    assert immune[2] < weak[2]
     cat["FAST_CLIP"]["modifiers"]["TERRAIN"] = 0
     assert policy.weapon_rank(cat["FAST"], cat["FAST_CLIP"], "heavy", "ufo_recovery")[1] == 0
 

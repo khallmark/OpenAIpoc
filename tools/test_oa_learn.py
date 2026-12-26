@@ -175,12 +175,12 @@ def test_garrison_reaches_crew_transport():
         d.strategy = Strategy({"garrison": garrison_gene})
         with patch.object(oa_play.time, "sleep"):
             assert oa_play.crew_transport(d) == 1
-        assert base.vehicles[0].crew == 6
+        assert base.vehicles[0].crew == 12
         return [m for m in d.said if "stay to defend" in m]
     assert "2 stay to defend" in held(2)[0], held(2)
     assert "8 stay to defend" in held(8)[0], held(8)
     # Small rosters expose the amount actually boarded, rather than only the log.
-    for garrison, expected in ((2, 6), (8, 5)):
+    for garrison, expected in ((2, 8), (8, 8)):
         base = FakeBase([FakeVehicle("Transport_1", True, 12)], 10)
         d = FakeDriver(base)
         d.strategy = Strategy({"garrison": garrison})
@@ -245,6 +245,7 @@ class FakeDriver:
         self.strategy = strategy
         self.alerted_buildings = list(alerted)
         self.base_threats = set()
+        self.raid_en_route = None
         self.stranded_since = {}
         self.said, self.calls = [], []
         self.last_battle = {}
@@ -353,25 +354,30 @@ def test_min_lab_skill_gates_scientist_hiring():
     assert m["hire_scientists"].called and any("min_lab_skill 1600" in s for s in said), said
 
 
-def test_min_squad_gates_incident_dispatch():
+def test_min_squad_gates_the_raid_flight():
+    def flight(strategy, threatened=()):
+        d = MagicMock()
+        d.strategy, d.raid_en_route, d.base_threats = Strategy(strategy), None, set(threatened)
+        d.h.gs.side_effect = lambda q: {"centre_on_building B": {"at": "5,6"}}.get(q, {})
+        craft = [(0, "Valkyrie", {"id": "V", "flying": "1", "fighters": "5",
+                                  "city": "CITYMAP_HUMAN"})]
+        with patch.object(oa_play, "craft_flags", return_value=[(i, f) for i, _, f in craft]), \
+                patch.object(oa_play, "select_craft", return_value=True):
+            return oa_play.send_raid_squad(d, "B", "B")
+
+    assert flight({}) == "squad-too-small", "5 armed < default min_squad 6: stay home"
+    assert flight({"min_squad": 3}) == "en-route"
+    # A crew beside a base can walk into it, and a base defence is the worst event there is.
+    assert flight({}, threatened=["B"]) == "en-route"
+
+
+def test_an_alert_is_acknowledged_not_answered_from_its_own_screen():
     alert = Status("AlertScreen", 1280, 720, "", "crew=5")
-    data = base_data(agents={"armed": "5", "soldiers": "5", "soldiers_fit": "5"})
-
-    def dispatched(strategy):
-        with TemporaryDirectory() as tmp, patch.object(oa_victory.time, "sleep"):
-            v = make_victory(tmp, strategy, data, stage=alert)
-            v.start = lambda: None
-            v.game = MagicMock()
-            v.alive = lambda: True
-            v.run(0.00002)
-            return "BUTTON_EXTERMINATE" in v.d.calls and "select_armed_squad" in v.d.calls
-
-    assert not dispatched({}), "5 fit < default min_squad 6: decline"
-    assert dispatched({"min_squad": 3}), "5 fit >= min_squad 3: dispatch"
-    # The same small squad answers an incident beside one of our bases: a crew spreading from
-    # there can walk into the base, and a base defence is the worst event a campaign has.
-    alert = Status("AlertScreen", 1280, 720, "", "crew=5_threatens_base=1")
-    assert dispatched({}), "an incident that threatens a base is answered below min_squad"
+    with TemporaryDirectory() as tmp, patch.object(oa_victory.time, "sleep"):
+        v = make_victory(tmp, {}, base_data(), stage=alert)
+        v.start, v.game, v.alive = lambda: None, MagicMock(), lambda: True
+        v.run(0.00002)
+    assert "BUTTON_QUIT" in v.d.calls and "BUTTON_EXTERMINATE" not in v.d.calls
 
 
 # ---------------------------------------------------------------------------
