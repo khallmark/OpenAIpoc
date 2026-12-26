@@ -288,7 +288,7 @@ def body_paint(p, light, lines):
                 t = np.clip((s - a) @ (b - a) / max(1e-9, (b - a) @ (b - a)), 0, 1)
                 near[box] = np.minimum(near[box], np.linalg.norm(s - a - t[:, None] * (b - a), axis=1) / r)
     c = mix(c, c * 0.6, blend(4.2, 1.6, near))
-    c = mix(c, mix(color(132, 166, 156), color(150, 150, 122), back), blend(1.9, 1.0, near))
+    c = mix(c, mix(color(150, 178, 166), color(164, 162, 132), back), blend(1.9, 1.0, near))
     # Fine threads of the same net.
     a, b = cells(p + 5 * np.stack([noise(p, 7, 2, 61 + i) for i in range(3)], -1), 13, 63)
     thread = blend(0.035, 0.012, b - a) * blend(0.45, 0.6, noise(p, 16, 2, 65))
@@ -458,7 +458,7 @@ def build():
                     s.quad([ids[k, i], ids[k, i + 1], ids[k + 1, i + 1], ids[k + 1, i]], shared[key])
 
     # Veins stand on the skin as low arches of three quads.
-    tones = [(color(104, 138, 122), color(140, 168, 160)), (color(116, 116, 90), color(160, 158, 130))]
+    tones = [(color(136, 164, 150), color(172, 190, 182)), (color(136, 134, 104), color(180, 176, 146))]
     vein = {}
     for tone, (dark, bright) in enumerate(tones):
         for i in range(3):
