@@ -3,7 +3,6 @@
 blender -b -t 2 --factory-startup --python-exit-code 1 -P source/city_flyovers_parts.py
 """
 
-import random
 import sys
 from pathlib import Path
 
@@ -11,10 +10,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from city_parts import Part, export  # noqa: E402
 
 WIDTH, DEPTH = 11, 2  # Half the width of a deck, and its thickness, as in bridge()
-
-# The commonest inks of the grass in tiles 61 and 60, about as often as they occur there.
-SUNNY = [43] * 4 + [44] * 4 + [166] * 2 + [47] * 2 + [167] * 2 + [42, 165]
-SHADY = [49] * 4 + [169] * 3 + [168] * 3 + [170] * 3 + [50] * 2 + [63]
 
 
 def road(tile, along_y, rise=0):
@@ -99,25 +94,25 @@ def trestle(tile, along_y):
     return part
 
 
-def bank(tile, along_y, inks):
+def bank(tile, along_y):
     """A ramp cut into a hillside. The earth fills it up to the underside of the deck.
 
-    modules.js paints the slopes on either side from tiles 60 and 61, which are not as
-    bright as these two sprites. Speckle the grass with the inks that those slopes show.
+    The grass has the picture and light of the slope on either side, as AWAY_X and
+    AWAY_Y in city_hills_parts.py lay them.
     """
     part, point, quad, _ = road(tile, along_y, 16)
-    noise = random.Random(tile)
-    courses = (10.9, 12.6, 14.3, 16)  # The first one starts under the edge of the deck.
-    for side in (-1, 1):
-        for w, W in zip(courses, courses[1:]):
-            near, far = sorted((side * w, side * W))
-            for s in range(-16, 16, 2):
-                quad(point(s, near, 0), point(s + 2, near, 0), point(s + 2, far, 0), point(s, far, 0),
-                     noise.choice(inks))
+
+    def grass(x, y, z):
+        x, y = (16 - 2 * z, -x) if along_y else (-y, 16 - 2 * z)
+        return 32 + x - y, 32 + (x + y) / 2 - z
+
+    paint, light = (("grass", grass), 1.09) if along_y else (("grassalong", grass), 1.06)
+    for near, far in ((-16, -10.9), (10.9, 16)):  # Each strip starts under the edge of the deck.
+        quad(point(-16, near, 0), point(16, near, 0), point(16, far, 0), point(-16, far, 0), paint, light)
     return part
 
 
 export("city-flyovers.glb", [
     deck(35, False), deck(36, True), trestle(37, False), trestle(38, True),
-    bank(56, True, SUNNY), bank(57, False, SHADY), deck(58, True, 16), deck(59, False, 16),
+    bank(56, True), bank(57, False), deck(58, True, 16), deck(59, False, 16),
 ])
