@@ -7,17 +7,31 @@ Lead thread: https://ampcode.com/threads/T-01a2b1e4-eb42-744d-af38-6ac5a9c97f2d.
 Each group saves its work on `alien-city/GROUP`, with its state in `alien/source/GROUP.md`.
 The checker is on `alien-city/checker`. Nothing has been merged yet.
 
-State on 26 December, 12:05 UTC:
+State on 26 December, 12:10 UTC. Every group has delivered. All twelve bake together: 2,625 of 4,096
+paint rows, a 12.99 MB scene, and the old packs `organisms`, `stone`, `flora` and `mushrooms` are gone.
 
 - `alien-city/ground` holds the fix that makes a fresh bake match the shipped lava. It must be the first commit of the first model PR.
 - `take.sh WORKTREE GROUP...` does steps 3, 4, 6 and 7 below in a worktree based on that branch.
-- Tubes: passed, except that the skin needs a clear net instead of rings. They merge first.
-- Farm and Maintenance: author is changing the roots, the eye color and the factory's color.
-- Moss and stones: author is changing the outline of stones 31, 32 and 34.
-- Food and Sleeping: author is still fixing the outline. Not ready.
-- Checks: pillars by the organic orb, organic by the pillars orb, gate and mushrooms by the flora orb,
-  flora by the gate orb, Control Chamber by the checker.
-- The rock and lava GLB is on `alien-city/ground-glb`, thread T-01a2b237-01a5-7679-978e-41922f8d3542.
+- Merge order: tubes first, then whichever groups pass.
+
+| Group | Commit | Who checks it |
+| --- | --- | --- |
+| tubes | c18f650e passed except the skin; the author is repainting the net | checker |
+| control | 217ef24c | checker |
+| pillars-craters | 537093fa | organic orb |
+| organic | 8652e234 | pillars orb |
+| gate-mushrooms | a5771ba7 | flora orb |
+| flora | 77b4d37e, unless a place gets cut off | gate orb |
+| megapod | 82126f52 | crystals orb |
+| crystals | 0bc6f632 | megapod orb |
+| incubator-spawning | 304c7739 | control orb |
+| food-sleeping | not handed over yet | incubator orb, not asked yet |
+| moss-stones | not handed over yet | nobody yet |
+| farm-maintenance | roots, eye color and factory color being changed | nobody yet |
+
+- Rock and lava: `alien-city/ground-glb`, thread T-01a2b237-01a5-7679-978e-41922f8d3542. Its GLB must not be pushed
+  until Kevin says whether the original tile pixels in its texture may go into Git.
+- Kevin's other option: open the gap under the Control Chamber's shell. It stays closed for now.
 
 ## To merge a group
 

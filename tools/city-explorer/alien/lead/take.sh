@@ -5,7 +5,7 @@ set -euo pipefail
 R=/home/user/workspace/repo; W=$1; shift
 D=$W/tools/city-explorer; A=$D/alien; B=$R/.amp/in/orb-backup; P=tools/city-explorer/alien
 old=$(mktemp -d); cp -r $A $old/alien; cp $D/scenes/city-alien.bin $old/
-[ -e $D/node_modules ] || ln -s $R/tools/city-explorer/node_modules $D/node_modules
+[ -e $D/node_modules ] || [ -L $D/node_modules ] || ln -s $R/tools/city-explorer/node_modules $D/node_modules
 mkdir -p $A/source
 names() { python3 -I - "$1" "$2" <<'PY'
 import json,re,struct,sys
