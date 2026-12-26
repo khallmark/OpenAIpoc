@@ -1240,6 +1240,8 @@ sp<BattleExplosion> Battle::addExplosion(GameState &state, Vec3<int> position,
 {
 	// Doodad
 	if (!doodadType)
+		doodadType = damageType->explosionDoodad;
+	if (!doodadType)
 	{
 		doodadType = {&state, "DOODAD_30_EXPLODING_PAYLOAD"};
 	}
