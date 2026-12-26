@@ -170,6 +170,13 @@ class Battle : public std::enable_shared_from_this<Battle>
 	int fireSchedulerRowZ = 0;
 	unsigned fireSchedulerContactCounter = 0;
 
+	// Whether this battle collapses by the original game's rules. Set when it begins.
+	bool originalCollapse = false;
+	// Cells whose surroundings may have lost support, the last one checked first
+	std::vector<Vec3<int>> collapseChecks;
+	unsigned collapseTicksAccumulated = 0;
+	void queueCollapseCheck(Vec3<int> position);
+
 	up<TileMap> map;
 
 	std::list<StateRef<Organisation>> participants;
@@ -232,6 +239,7 @@ class Battle : public std::enable_shared_from_this<Battle>
 	bool initialMapCheck(GameState &state, std::list<StateRef<Agent>> agents);
 	void initialMapPartRemoval(GameState &state);
 	void initialMapPartLinkUp();
+	void updateCollapse(GameState &state, unsigned int ticks);
 
 	// Save and load messages from cityscape
 	void saveMessages(GameState &state);
