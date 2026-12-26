@@ -1732,7 +1732,7 @@ def advance(d: Driver, game_days: float, budget_s: float = 1800.0) -> AdvanceRes
 
         # Hold the gates rather than waiting for something to break. Periodic rather than
         # one-shot: craft finish missions, get shot down and get replaced, and the gates
-        # themselves move every week (City::weeklyLoop -> generatePortals).
+        # themselves drift at every incursion (City::movePortals).
         if time.time() - last_station > 90:
             last_station = time.time()
             d.checks["stationed"] = d.checks.get("stationed", 0) + station_at_gates(d)
@@ -2552,22 +2552,32 @@ def fly_to_building(d: Driver, building_id: str) -> bool:
 
 
 def station_at_gates(d: Driver) -> int:
-    """Park the uncrewed fighters in the building nearest the dimension gates.
+    """Spread the uncrewed fighters over the buildings nearest the dimension gates.
 
-    UFOs stay about thirty seconds of game time, and craft launched from a base across the city
-    arrive after they have gone. Parked craft burn no fuel, where a hovering patrol would run dry
-    between incursions. The gates move every week, so this is worth calling again.
+    UFOs stay about thirty seconds of game time, and craft launched from across the city arrive
+    after they have gone. Parked craft burn no fuel, where a hovering patrol would run dry between
+    incursions. The gates drift at every incursion, so this is worth calling again.
     """
     if d.status().stage != "CityView":
         return 0
-    post = d.h.gs("gate_building").get("building", "-")
-    away = [f["id"] for _, f in craft_flags(d)
-            if f.get("armed") == f.get("flying") == f.get("idle") == "1"
-            and f.get("crew") == "0" and f.get("at") != post]
-    if post == "-" or not away or not select_wing(d, away) or not fly_to_building(d, post):
-        return 0
-    d.say(f"  [gates] {len(away)} fighter(s) sent to wait at {post}")
-    return len(away)
+    posts = [p for p in dict.fromkeys(d.h.gs("gate_buildings").get("buildings", "-").split(","))
+             if p != "-"]
+    free = [f for _, f in craft_flags(d)
+            if f.get("armed") == f.get("flying") == f.get("idle") == "1" and f.get("crew") == "0"]
+    room = {p: len(free) // len(posts) + (n < len(free) % len(posts)) for n, p in enumerate(posts)}
+    movers = []
+    for craft in free:
+        if room.get(craft.get("at"), 0) > 0:
+            room[craft["at"]] -= 1
+        else:
+            movers.append(craft["id"])
+    sent = 0
+    for post, places in room.items():
+        group, movers = movers[:places], movers[places:]
+        if group and select_wing(d, group) and fly_to_building(d, post):
+            d.say(f"  [gates] {len(group)} fighter(s) sent to wait at {post}")
+            sent += len(group)
+    return sent
 
 
 def land_idle_craft(d: Driver) -> int:
@@ -3287,9 +3297,9 @@ def intercept_ufos(d: Driver) -> int:
         if flags.get("flying") != "1" or flags.get("armed") != "1":
             continue
         if flags.get("crew") == "0":
-            fighters.append(flags.get("id", ""))
+            fighters.append(flags)
         else:
-            crewed_fighters.append(flags.get("id", ""))
+            crewed_fighters.append(flags)
     if not fighters:
         # Do not send the troop transport to dogfight. It carries the squad that wins ground
         # missions, and losing it costs the craft, the agents aboard, and the ability to reach the
@@ -3309,10 +3319,20 @@ def intercept_ufos(d: Driver) -> int:
         d.escape_key()
         return 0
 
+    # Go for the UFO closest to a fighter: the visit is over before a far one can be reached.
+    gap = lambda ufo, craft: (ufo["at"][0] - int(craft.get("x", 0))) ** 2 + \
+        (ufo["at"][1] - int(craft.get("y", 0))) ** 2
+    target = min(parse_airspace(d.h.gs("airspace").get("ufos")), default=None, key=lambda u: (
+        min(gap(u, f) for f in fighters), int(u["hp"].split("/")[0])))
+    if not target:
+        d.say("  [intercept] no UFO on the city map")
+        return 0
+
     # Every projectile that hits a building costs 5 relation with its owner and destroying a tile
     # costs 20 (scenery.cpp:1158-1186), so the whole fleet is not worth sending. Four light craft
     # are the fewest that stand a chance against a transporter.
-    if not select_wing(d, fighters[:4]):
+    fighters.sort(key=lambda f: gap(target, f))
+    if not select_wing(d, [f["id"] for f in fighters[:4]]):
         d.say("  [intercept] no fighter could be selected")
         return 0
 
@@ -3322,14 +3342,8 @@ def intercept_ufos(d: Driver) -> int:
         return 0
     time.sleep(0.3)
 
-    # Go for the UFO closest to our craft: the visit is over before a far one can be reached.
     # Always centre before clicking, since the map only shows part of the city.
-    air = d.h.gs("airspace")
-    mine, ufos = parse_airspace(air.get("mine")), parse_airspace(air.get("ufos"))
-    target = min(ufos, default=None, key=lambda u: (min(
-        (sum((a - b) ** 2 for a, b in zip(u["at"], m["at"])) for m in mine), default=0),
-        int(u["hp"].split("/")[0])))
-    if not target or d.h.gs(f"centre_on_ufo {target['id']}").get("centred") != "1":
+    if d.h.gs(f"centre_on_ufo {target['id']}").get("centred") != "1":
         stage = d.status().stage
         d.say("  [intercept] no UFO on the city map" if stage == "CityView" else
               f"  [intercept] interrupted by {stage}")
