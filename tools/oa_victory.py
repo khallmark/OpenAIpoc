@@ -657,6 +657,8 @@ class Victory:
         v = self.d.h.gs("vehicles")
         crashed = int(v.get("ufos_crashed", "0") or 0)
         in_city = int(v.get("ufos_in_city", "0") or 0)
+        if in_city:
+            set_speed(self.d, 0)  # they leave within game-minutes: give this turn's orders paused
         # Flying craft carrying a real squad, not vehicles-with-a-soldier: gs vehicles counts a road
         # bike with one soldier aboard, which kept the re-crew gate shut while every recovery
         # was refused.
@@ -947,6 +949,7 @@ class Victory:
             else:
                 self.turbo_held = 0
                 set_speed(self.d, 5 if self.d.h.gs("turbo").get("can_turbo") == "1" else 4)
+            time.sleep(1.0)  # the next turn pauses again, so let the orders play out first
         else:
             # No live UFO left in the city, so anything still holding an attack order is just
             # pinning canTurbo() false and freezing the clock.
