@@ -28,6 +28,7 @@
 #include "game/state/tilemap/tileobject_battlemappart.h"
 #include "game/state/tilemap/tileobject_battleunit.h"
 #include "game/state/tilemap/tileobject_shadow.h"
+#include "game/ui/tileview/tour.h"
 #include "library/line.h"
 #include "library/strings_format.h"
 #include "library/voxel.h"
@@ -692,6 +693,9 @@ void BattleTileView::render()
 	else
 		zoomBy = 1;
 	applyScrolling();
+	followTour();
+	if (Tour::running())
+		battle.battleViewZLevel = Tour::floor(maxZDraw);
 	Renderer &r = *fw().renderer;
 	r.clear();
 	if (Options::optionUiAnimations.get())
@@ -879,9 +883,10 @@ void BattleTileView::render()
 
 			if (scene3d)
 			{
-				renderSceneOverlay(r, zFrom, zTo, targetIconLocations, waypointLocations,
-				                   waypointImageSource, unitsToDrawSelectionArrows,
-				                   unitsToDrawFocusArrows);
+				if (!Tour::running())
+					renderSceneOverlay(r, zFrom, zTo, targetIconLocations, waypointLocations,
+					                   waypointImageSource, unitsToDrawSelectionArrows,
+					                   unitsToDrawFocusArrows);
 				if (auto fire = nearestFire())
 				{
 					fireEncountered = true;
@@ -1485,7 +1490,7 @@ void BattleTileView::render()
 				}
 			}
 
-			if (revealWholeMap)
+			if (revealWholeMap && !Tour::running())
 			{
 				static const Vec2<float> offset = {-13.0f, -19.0f};
 				static const Vec2<float> offsetTU = {13.0f, -5.0f};
