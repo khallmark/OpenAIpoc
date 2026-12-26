@@ -198,6 +198,7 @@ Sheet Builder::sheet(int w, int h, int gap)
 	rowHeight = std::max(rowHeight, h);
 	if ((sheetY + h) * atlasWidth > int(scene.atlas.size()))
 		scene.atlas.resize((sheetY + h + 7) / 8 * 8 * atlasWidth);
+	scene.prints.push_back({s});
 	return s;
 }
 
@@ -229,6 +230,7 @@ void Builder::clad(Model &model, bool enamel)
 		{
 			// A few cool highlights, spaced like the flecks on the cheek of the fin's sprite.
 			mat.panel = sheet(side, side, 8);
+			scene.prints.back().plain = c;
 			mat.width = 11;
 			mat.height = 12;
 			const int highlight = c == 87 ? 241 : c == 6 || c == 16 || c == 66 ? c + 1 : c - 1;
@@ -244,6 +246,7 @@ void Builder::clad(Model &model, bool enamel)
 				if (c < lo || c > hi)
 					continue;
 				mat.panel = sheet(side, side, 8);
+				scene.prints.back().plain = c;
 				mat.width = w;
 				mat.height = h;
 				int contrast = lo == 6 || lo == 66 ? 1 : 2;
@@ -270,6 +273,7 @@ void Builder::clad(Model &model, bool enamel)
 		if (wall && !mat.wall.w)
 		{
 			mat.wall = sheet(side, side, 8);
+			scene.prints.back().plain = c;
 			for (int y = 0; y < side; y++)
 				for (int x = 0; x < side; x++)
 				{
@@ -335,12 +339,15 @@ Sheet Builder::composite(const Rows &rows, int size)
 {
 	int w = size * 64 + 1, h = int(rows.size()) * 16 + size * 32 + 1;
 	auto s = sheet(w, h);
+	auto &picture = scene.prints.back().picture;
 	for (int k = 0; k < int(rows.size()); k++)
 		for (int i = 0; i < int(rows[k].size()); i++)
 		{
 			int id = rows[k][i];
 			if (!id)
 				continue;
+			if (picture == NoPicture)
+				picture = id;
 			int x = i % size, y = i / size, l = s.x + 32 * (size - 1 + x - y),
 			    top = s.y + 16 * (int(rows.size()) - 1 - k + x + y);
 			for (int b = 0; b < 49; b++)
