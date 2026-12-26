@@ -415,8 +415,8 @@
           },
           fit:()=>fit,
           ready:()=>requestedMode==null,
-          /** The ruins around the city and the craft, whether they came or not. */
-          async loaded(){await sceneryLoaded;openFleet();while(arriving)await new Promise(requestAnimationFrame)},
+          /** Every shot needs the ruins; only battles, weapons and gates need craft. */
+          async loaded(craft){await sceneryLoaded;if(craft){openFleet();while(arriving)await new Promise(requestAnimationFrame)}},
           busy:()=>flying||battleOn&&!battlePanel.hidden,
           locked:()=>!picture.hidden,
           /** Set up a battle without its own controls, or clear it away. False if any craft could not be loaded. */

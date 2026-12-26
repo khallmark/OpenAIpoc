@@ -97,7 +97,7 @@ export function mountCityTour(host){
    if(missing)return `there is no landmark ${missing.landmark} on this map`;
    // Sprites arrive after the page when the viewer has chosen them.
    while(!host.ready())await new Promise(requestAnimationFrame);
-   await host.loaded();
+   await host.loaded(!!(shot.stage||shot.craft||shot.gate));
    framed.clear();
    host.gate(null);
    if(!shot.stage)host.stage(null);
