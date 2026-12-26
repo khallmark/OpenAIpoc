@@ -20,11 +20,11 @@ def build():
     ridge = Hull([(F(4.3), 1.02, -0.3, 0.80), (F(5.4), 1.58, -0.3, 1.25), (F(7.2), 1.72, -0.3, 1.66), (F(9.2), 1.66, -0.3, 1.62), (F(11.0), 1.38, -0.3, 1.20)], 2.7)
     ridge.skin(m, RED, F(11.0), F(4.3), 14, 32)
     for s in (-1, 1):  # chrome strips along the ridge
-        m.tube([(lambda p: (p[0], -p[1], p[2]))(ridge.at(F(lerp(4.5, 10.8, k / 12)), s * 1.36, 0.0)) for k in range(13)], 0.05, CHROME, sides=6)
+        m.tube([(lambda p: (p[0], -p[1], p[2]))(ridge.at(F(lerp(4.5, 10.8, k / 12)), s * 0.72, 0.02)) for k in range(13)], 0.05, CHROME, sides=6)
         ridge.pane(m, lambda a, t: (F(lerp(5.75, 6.9, t) + 0.5 * a), s * (0.16 + 0.55 * a)), DARK, None, 0, 8, 6, 0.02)
         for k in range(6):
             t = (k + 0.5) / 6
-            m.tube([(lambda p: (p[0], -p[1], p[2]))(ridge.at(F(lerp(5.75, 6.9, t) + 0.5 * a), s * (0.16 + 0.55 * a), 0.03)) for a in (0.02, 0.35, 0.68, 0.98)], 0.028, RED, sides=4)
+            m.tube([(lambda p: (p[0], -p[1], p[2]))(ridge.at(F(lerp(5.75, 6.9, t) + 0.5 * a), s * (0.16 + 0.55 * a), 0.018)) for a in (0.02, 0.35, 0.68, 0.98)], 0.032, RED, sides=6)
     # Dorsal fin behind a chrome spear head.
     upright(m, 0, [(F(6.3), 1.50), (F(8.6), 2.15), (F(11.9), 2.85), (F(11.3), 1.0), (F(10.6), 0.9), (F(7.0), 1.35)], 0.09, RED, 0.03)
     turned(m, [(F(7.6), 0.05), (F(7.2), 0.10), (F(6.5), 0.09), (F(5.9), 0.0)], CHROME, (0, 0, 1.66), 8, caps=False, flow=-1)
@@ -43,14 +43,17 @@ def build():
         # Upper nacelle on a pylon, with a saddle block and a dish.
         x, z = s * 2.25, 2.0
         nacelle(m, R, x, z, F(7.7), F(12.3), 0.50, 0.75, 1.7, 16)
+        # Roll the aft edges in over the smaller fluted nozzles.
+        for at, u, r, sides in (((x, 0, z), 12.3, 0.50, 16), ((s * 3.36, 0, 0), 10.5, 0.86, 20)):
+            turned(m, [(F(u - 0.05), 0.71 * r), (F(u - 0.01), 0.74 * r), (F(u + 0.03), 0.65 * r)], RED, at, sides, caps=False, flow=1)
         upright(m, x, [(F(8.2), 0.7), (F(8.0), 1.8), (F(11.6), 1.8), (F(10.8), 0.7)], 0.22, RED, 0.06)
         upright(m, x, [(F(9.7), 2.35), (F(9.95), 2.72), (F(11.6), 2.72), (F(12.0), 2.35)], 0.24, RED, 0.08)
         m.box((x + s * 0.47 - 0.07, -F(9.4), 1.92), (x + s * 0.47 + 0.07, -F(11.4), 2.12), DARK, 0.03)
         turned(m, [(F(9.05), 0.0), (F(9.0), 0.16), (F(8.7), 0.16), (F(8.65), 0.0)], RED, (x, 0, 2.52), 10, caps=False, flow=-1)
-        m.tube([(x, -F(8.85), 2.45), (x, -F(8.85), 3.0), (x, -F(8.80), 3.22)], 0.05, DARK, sides=6)
+        m.tube([(x, -F(8.85), 2.45), (x, -F(8.85), 3.0), (x, -F(8.70), 3.31)], 0.05, DARK, sides=6)
         m.xf = Matrix.Translation((x, -F(8.62), 3.32)) @ Matrix.Rotation(math.radians(-14), 4, "X")
         m.lathe([(0.10, 0.0), (0.06, 0.24), (-0.08, 0.48), (-0.20, 0.60), (-0.21, 0.57), (-0.10, 0.44), (0.02, 0.22), (0.05, 0.0)], CHROME, axis="y", sides=20, caps=False, flow=-1)
-        m.lathe([(0.03, 0.04), (-0.42, 0.03), (-0.44, 0.07), (-0.50, 0.0)], DARK, axis="y", sides=6, caps=False, flow=-1)
+        m.lathe([(0.08, 0.04), (-0.42, 0.03), (-0.44, 0.07), (-0.50, 0.0)], DARK, axis="y", sides=6, caps=False, flow=-1)
         m.xf = Matrix()
 
     ob = m.object()

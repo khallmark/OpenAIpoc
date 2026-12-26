@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import {choices, prepare, scene} from '../ground/model.js';
+import {collect} from './models.js';
 import {root} from './browser.mjs';
 
 const data = join(root, 'build/ground-explorer');
@@ -30,16 +31,34 @@ function mapSheets(id, key, label, floors) {
     return names;
 }
 
+// Every library model on the maps with the sprites it stands for, under the first
+// tileset that has it. captureModels in ground.js draws them.
+export const MODELS = 48;
+const roomsOf = pack => Object.keys(pack.sectors).filter(key => !key.startsWith('cap')).map(key => [key, scene(pack, key)]);
+function open(set) {
+    const pack = JSON.parse(gunzipSync(readFileSync(join(data, `${set.id}.gz`))));
+    pack.set = set;
+    return pack;
+}
+/** The library models on the maps of one tileset. */
+export function modelled(id) {
+    const {sets, palette} = JSON.parse(readFileSync(join(data, 'catalog.json'))), set = sets.find(s => s.id === id);
+    if (!set) throw Error(`Unknown tileset: ${id}`);
+    const pack = open(set);
+    prepare(pack, palette);
+    return collect(new Map(), pack, roomsOf(pack));
+}
+
 const args = (...list) => JSON.stringify(list).slice(1, -1);
 
 // Always covers every tileset: a tile model belongs to the first tileset that
-// uses it, and its count is the total over all of them.
-export function plan() {
+// uses it, and its count is the total over all of them. The plain look has no
+// library models to show.
+export function plan(look='enhanced') {
     const {sets, palette} = JSON.parse(readFileSync(join(data, 'catalog.json')));
-    const jobs = [], seen = new Map();
+    const jobs = [], seen = new Map(), models = new Map();
     for (const set of sets) {
-        const pack = JSON.parse(gunzipSync(readFileSync(join(data, `${set.id}.gz`))));
-        pack.set = set;
+        const pack = open(set);
         const views = choices(pack), used = new Map(), {vertices} = prepare(pack, palette);
         for (const [key, {records}] of Object.entries(pack.sectors))
             if (!key.startsWith('cap')) for (const cell of records) used.set(cell & 1023, (used.get(cell & 1023) ?? 0)+1);
@@ -74,18 +93,27 @@ export function plan() {
         }
         for (let i = 0; i < fresh.length; i += 34) jobs.push({kind: 'tiles', set: set.id, cost: 4, page: i/34+1, tiles: fresh.slice(i, i+34),
             sheets: [`tiles/${set.id}/${String(i/34+1).padStart(2, '0')}.jpg`]});
+        if (look === 'enhanced') collect(models, pack, roomsOf(pack));
     }
+    // The last tileset has to be read before the counts are complete.
+    for (const [id, entries] of Map.groupBy(models.values(), e => e.sets[0]))
+        for (let i = 0; i < entries.length; i += MODELS) jobs.push({kind: 'models', set: id, cost: 4, page: i/MODELS+1, models: entries.slice(i, i+MODELS),
+            sheets: [`models/${id}/${String(i/MODELS+1).padStart(2, '0')}.jpg`]});
     for (const number of CITIES) jobs.push({kind: 'cities', number,
         sheets: Array.from({length: BLOCKS**2}, (_, i) => `cities/${number}/${i%BLOCKS}-${Math.floor(i/BLOCKS)}.jpg`)});
     return jobs;
 }
 
-// Entries of maps.json and tiles.json that the plan still asks for. Tile
+// Entries of maps.json, tiles.json and models.json that the plan still asks for. Tile
 // counts always come from the plan, since they span all tilesets.
 export function current(jobs, kind, checks) {
     if (kind === 'maps') {
         const views = new Set(jobs.flatMap(j => j.views ?? []));
         return checks.filter(c => views.has([c.id, c.key, c.label, c.level].join('/')));
+    }
+    if (kind === 'models') {
+        const planned = new Map(jobs.flatMap(j => (j.models ?? []).map((m, i) => [`${j.set}/${j.page}/${i+1}`, m.model])));
+        return checks.filter(c => planned.get(`${c.id}/${c.page}/${c.n}`) === c.model);
     }
     const tiles = new Map(jobs.flatMap(j => (j.tiles ?? []).map(t => [`${j.set}/${t.record}`, t])));
     return checks.filter(c => tiles.has(`${c.id}/${c.record}`)).map(c => {

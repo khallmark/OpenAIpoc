@@ -3,6 +3,7 @@
 #include <boost/property_tree/json_parser.hpp>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -139,14 +140,18 @@ GroundMesh GroundMesh::decode(const std::vector<uint8_t> &data, size_t layout)
 			auto [start, count, n, floor] = numbers<4>(batch.second, 2);
 			if (!n || count % 3 || size_t(start) + count > length / 8 || floor >= z)
 				throw std::runtime_error("Invalid ground batch");
+			auto attr = std::next(batch.second.begin(), 4);
+			const bool glass = attr != batch.second.end() && (attr++)->second.get_value<bool>();
+			const std::string effect = attr == batch.second.end() ? "" : attr->second.data();
+			// The rim of a lift shares the placements of the light just before it.
+			const bool rim = effect == "rim";
+			if (rim && size_t(n) > copies)
+				throw std::runtime_error("Invalid lift rim");
 			if (index == layout)
-			{
-				auto attr = std::next(batch.second.begin(), 4);
-				bool glass = attr != batch.second.end() && (attr++)->second.get_value<bool>();
-				map.batches.push_back({start, count, n, floor, copies * 8, glass,
-				                       attr == batch.second.end() ? "" : attr->second.data()});
-			}
-			copies += n;
+				map.batches.push_back(
+				    {start, count, n, floor, (rim ? copies - n : copies) * 8, glass, effect});
+			if (!rim)
+				copies += n;
 			if (copies > (end - cursor) / (full ? 16 : 8))
 				throw std::runtime_error("Incomplete ground placements");
 		}
@@ -215,9 +220,118 @@ struct PaintVotes
 };
 } // namespace
 
-// Mirror renderer.js rearFinishes on the intact layout. Damage hides placements
-// without repainting the surviving walls.
-std::vector<uint16_t> GroundMesh::rearFinishes(const std::vector<int> &windows) const
+namespace
+{
+// Mirror renderer.js bevelOf(): which way the stepped diagonal of a block looks, or -1.
+int bevelOf(const std::vector<float> &model, int start, int count)
+{
+	for (int way = 0; way < 4; ++way)
+	{
+		const float side[] = {way & 2 ? -1.f : 1.f, way & 1 ? -1.f : 1.f};
+		double area[2]{};
+		bool off = false;
+		for (int i = start; i < start + count && !off; i += 3)
+		{
+			const float *a = &model[8 * i], *b = a + 8, *c = b + 8;
+			const int k = a[3] * side[0] > .9 ? 0 : a[4] * side[1] > .9 ? 1 : -1;
+			if (k < 0)
+				continue;
+			for (auto p : {a, b, c})
+				off |= std::abs((p[0] - 12) * side[0] + (p[1] - 12) * side[1]) > 2;
+			const int h = 1 - k;
+			area[k] += std::abs((b[h] - a[h]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[h] - a[h])) / 2;
+		}
+		if (!off && std::min(area[0], area[1]) > 470)
+			return way;
+	}
+	return -1;
+}
+
+// Mirror renderer.js linedBevels(): in a lined room the beveled corners that the original
+// never drew take the paint of the nearest one that it did. Only the sprites in linings do.
+void linedBevels(const GroundMesh &map, const std::set<int> &linings,
+                 const std::vector<int> &blocks, const std::vector<int> (&walls)[2],
+                 std::vector<uint16_t> &rear)
+{
+	const int w = map.size.x, h = map.size.y, d = map.size.z, plane = w * h;
+	auto lined = [&](int x, int y, int z, int sx, int sy)
+	{
+		for (int dy = -1; dy < 2; ++dy)
+			for (int dx = -1; dx < 2; ++dx)
+			{
+				const int u = x + dx, v = y + dy, at = u + v * w + z * plane;
+				if (dx * sx + dy * sy < 0 || u < 0 || v < 0 || u >= w || v >= h || blocks[at] == 2)
+					continue;
+				if ((u > 0 && blocks[at - 1] == 2 && walls[0][at] >= 0) ||
+				    (u < w - 1 && blocks[at + 1] == 2 && walls[0][at + 1] >= 0) ||
+				    (v > 0 && blocks[at - w] == 2 && walls[1][at] >= 0) ||
+				    (v < h - 1 && blocks[at + w] == 2 && walls[1][at + w] >= 0))
+					return true;
+			}
+		return false;
+	};
+	struct Bevel
+	{
+		int slot, x, y, z, way;
+	};
+	std::vector<Bevel> found, bare;
+	std::vector<std::vector<std::array<int, 3>>> drawn(d);
+	std::map<int, int> ways;
+	for (const auto &batch : map.batches)
+	{
+		if (batch.glass || !batch.count || (map.instances[batch.offset / 8][3] & 3) != 3)
+			continue;
+		auto [known, fresh] = ways.try_emplace(batch.start, -1);
+		if (fresh)
+			known->second = bevelOf(map.vertices, batch.start, batch.count);
+		const int way = known->second;
+		if (way < 0)
+			continue;
+		for (int j = 0; j < batch.copies; ++j)
+		{
+			const int i = batch.offset / 8 + j;
+			auto [x, y, z, c] = map.instances[i];
+			if (x >= w || y >= h || z >= d || !linings.count(c >> 3))
+				continue;
+			const bool near = lined(x, y, z, way & 2 ? -1 : 1, way & 1 ? -1 : 1);
+			if (way)
+				(near ? found : bare).push_back({i, x, y, z, way});
+			else if (near)
+				drawn[z].push_back({x, y, c >> 3});
+		}
+	}
+	// A bevel can stand between two others, out of reach of a straight wall.
+	for (size_t k = 0; k < found.size(); ++k)
+		for (size_t n = bare.size(); n--;)
+		{
+			const Bevel from = found[k], to = bare[n];
+			if (to.z != from.z || to.way != from.way || std::abs(to.x - from.x) > 1 ||
+			    std::abs(to.y - from.y) > 1)
+				continue;
+			found.push_back(to);
+			bare.erase(bare.begin() + n);
+		}
+	for (const auto &b : found)
+	{
+		int nearest = -1;
+		for (auto [u, v, id] : drawn[b.z])
+		{
+			const int far = (u - b.x) * (u - b.x) + (v - b.y) * (v - b.y);
+			if (nearest >= 0 && far >= nearest)
+				continue;
+			nearest = far;
+			rear[b.slot] = 32768 + 4 * id + b.way;
+		}
+	}
+}
+} // namespace
+
+// Mirror renderer.js rearFinishes. A map from a file keeps the paint of its intact layout:
+// damage hides placements without repainting the surviving walls. The live battle lists only
+// what still stands and calls this again after each change, so a hit there can repaint what
+// remains: a wall whose room lost its front, or a beveled corner whose nearest drawn one broke.
+std::vector<uint16_t> GroundMesh::rearFinishes(const std::vector<int> &windows,
+                                               const std::vector<int> &linings) const
 {
 	const int w = size.x, h = size.y, d = size.z, plane = w * h;
 	std::set<int> plain(finishes.begin(), finishes.end()), rims(tops.begin(), tops.end());
@@ -235,7 +349,7 @@ std::vector<uint16_t> GroundMesh::rearFinishes(const std::vector<int> &windows) 
 			rear[i] = id;
 			bool solid = plain.empty() || plain.count(id);
 			if (k == 3)
-				rear[i] = solid ? 65535 : rims.count(id) ? 65534 : id;
+				rear[i] = plain.empty() ? 65535 : solid ? 65533 : rims.count(id) ? 65534 : id;
 			if (x >= w || y >= h || z >= d)
 				continue;
 			int p = x + y * w, cell = p + z * plane;
@@ -422,6 +536,8 @@ std::vector<uint16_t> GroundMesh::rearFinishes(const std::vector<int> &windows) 
 				for (int i : cut)
 					rear[i] = main;
 		}
+	if (!linings.empty())
+		linedBevels(*this, {linings.begin(), linings.end()}, blocks, walls, rear);
 	return rear;
 }
 

@@ -25,6 +25,7 @@ struct GroundFx
 	std::vector<std::vector<float>> suits;
 	std::vector<float> boxes, sprites, beams, lights, tints, tails, scorch, burn;
 	Vec2<double> shake{};
+	float cloakOpacity = 0;
 	size_t debrisCount = 0;
 };
 } // namespace OpenApoc

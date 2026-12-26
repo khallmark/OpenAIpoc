@@ -1,5 +1,6 @@
 import {effects, sceneFx, lensGLSL, LIGHT_WALLS} from './effects.js';
 import {RISE} from './battle.js';
+import {BACK, backGLSL} from './backs.js';
 import {casinoGLSL, GAME_CODES} from './casino.js';
 import {piles, settle} from './remains.js';
 import {groundLight, nearbyGLSL, bindNearby} from '../scene-light.js';
@@ -89,6 +90,8 @@ layout(location=5) in float weave;
 layout(location=6) in vec3 sheet; // Smooth color of an unframed pane, or black
 layout(location=7) in uvec2 coat; // Place on a library model's picture, and its layer from 1
 uniform vec2 floors;
+uniform sampler2D atlas;
+${backGLSL}
 uniform bool walls, classic, decal, frames;
 uniform int metal;
 uniform vec3 shell;
@@ -124,8 +127,10 @@ void main() {
         gl_Position=vec4(2.,2.,2.,1.);
         return;
     }
-    bool curtain=glazing && spriteUV.x==-251.;
-    if (cell.z<floors.x || cell.z>floors.y || (!walls && (kind==1 || kind==2 || curtain))) {
+    bool curtain=glazing && spriteUV.x==-251. && spriteUV.y<.5;
+    // A falling part is on the floor it has not yet left, as the game counts it.
+    float storey=floor(cell.z);
+    if (storey<floors.x || storey>floors.y || (!walls && (kind==1 || kind==2 || curtain))) {
         gl_Position=vec4(2.,2.,2.,1.);
         return;
     }
@@ -134,10 +139,18 @@ void main() {
     bool rear=!classic && !decal && spriteUV.y<127.5 && ((kind==1 && surface.x<-.9) || (kind==2 && surface.y<-.9));
     float id = rear ? behind : floor(cell.w/8.);
     sprite=int(id);
+    // Sides that the original never drew have paint of their own, see backs.js.
+    vec2 spot=spriteUV;
+    if (spot.y<127.5 && spot.x>=${BACK}.) {
+        spot.x-=${BACK}.;
+        if (!rear) id=backOf(atlas,id);
+    } else if (!classic && !decal && kind==3 && spot.x>=0. && spot.y<127.5) id=shadeOf(atlas,id,surface,angle.y);
     vec2 base = vec2(mod(id,32.)*64.,floor(id/32.)*80.)+vec2(8.,16.);
     vec3 origin = cell.xyz*vec3(24.,24.,20.);
     normal=vec3(0.,0.,1.);
     finish=0;
+    // A card leaves before the props are told apart, so it says that it isn't one.
+    coating=-1;
     if (classic || decal) {
         vec2 q = vec2(gl_VertexID & 1, (gl_VertexID >> 1) & 1);
         if (classic) {
@@ -201,14 +214,30 @@ void main() {
     gl_Position=project(origin+point);
     // Break exact ties between coplanar features, walls and floors. Decor
     // wins on a wall's inner face. The wall wins on its outer face and top,
-    // so goods stacked against it don't show on the outside. Masonry blocks
-    // are part of the building and keep their own faces.
-    bool outer=kind==3 && ((behind<65535. && ((normal.x<-.9 && point.x<.01) || (normal.y<-.9 && point.y<.01))) ||
-                           (behind<65534. && normal.z>.5 && point.z>19.99));
-    gl_Position.z-=(outer ? .5 : float(kind))*.000001*gl_Position.w;
+    // so goods stacked against it don't show on the outside. The maps also
+    // line solid blocks with walls on these two sides. A block keeps its top,
+    // and its sides on the edge of the map, where there is no room to line.
+    // The narrow end of a wall reaches the other outer side of its tile. It is
+    // no lining, so what fills the tile wins there.
+    bvec2 lines=bvec2(behind!=65533. || cell.x>0.,behind!=65533. || cell.y>0.);
+    bool outer=kind==3 && ((behind<65535. && ((lines.x && normal.x<-.9 && point.x<.01) || (lines.y && normal.y<-.9 && point.y<.01))) ||
+                           (behind<32768. && normal.z>.5 && point.z>19.99));
+    bool end=(kind==1 && normal.y<-.9 && point.y<.01) || (kind==2 && normal.x<-.9 && point.x<.01);
+    gl_Position.z-=(outer ? .667 : end ? .333 : float(kind))*.000001*gl_Position.w;
     finish=int(max(0.,-spriteUV.x));
-    uv=finish>0 ? vec2(-8.*spriteUV.x+4.,4.) : base+spriteUV;
-    coating=-1;
+    uv=finish>0 ? vec2(-8.*spriteUV.x+4.,4.) : base+spot;
+    // The far side of a beveled block in a lined room, see linedBevels(). Its
+    // steps stand for one flat face, so they also share one normal.
+    if (kind==3 && finish==0 && spriteUV.y<127.5 && behind>=32768. && behind<65000.) {
+        int code=int(behind)-32768, way=code&3;
+        vec2 away=vec2(way==1 ? 1. : -1.,way==2 ? 1. : -1.);
+        if (dot(surface.xy,away)>.9) {
+            sprite=code>>2;
+            uv=vec2(sprite&31,sprite>>5)*vec2(64.,80.)+vec2(8.,16.)
+              +vec2(way==3 ? 24.+position.x-position.y : position.x+position.y,52.-2.*position.z);
+            normal=vec3(away*.70710678,0.);
+        }
+    }
     if (spriteUV.y>127.5) {
         // Enhanced props. enhanced.js packs the surface into the two numbers.
         int bits=int(spriteUV.y)-128, look=int(abs(spriteUV.x));
@@ -252,7 +281,7 @@ void main() {
         padXY=position.xy-24.*vec2(quarter&1,quarter>>1);
         // All vertices on a lens belong to the same spoke. Interpolate
         // the offset across the dome, including across the quadrant join.
-        if (finish==216) {
+        if (finish==216 || finish==217) {
             if (length(padXY)<4.) padXY/=3.85;
             else {
                 vec2 p=abs(padXY);
@@ -357,16 +386,20 @@ void main() {
     gl_Position=project(p);
 }`;
 
+// A field without blue is the plain green one of People Tubes.
+const liftTone = `uniform vec2 liftColor;
+vec3 liftTone(vec3 bright) { return liftColor.y>0. ? bright : vec3(bright.r,.86*bright.g,.12*bright.b); }`;
+
 const fluxFragment = `#version 300 es
 precision highp float;
 in vec2 q;
 flat in int kind;
 flat in float strength;
-uniform vec2 liftColor;
+${liftTone}
 uniform float phase;
 out vec4 color;
 void main() {
-    vec3 glow=mix(vec3(.04,.98,.97),vec3(0.,liftColor),.45);
+    vec3 glow=mix(liftTone(vec3(.04,.98,.97)),vec3(0.,liftColor),.45);
     float light;
     float opacity=0.;
     if (kind==0 || kind==4) {
@@ -469,7 +502,7 @@ uniform vec4 source;
 ${globalThis.relief}
 ${weatherNoise}
 vec3 shadingNormal;
-uniform vec2 liftColor;
+${liftTone}
 uniform float phase, clock;
 uniform int effect;
 // Dynamic lighting rig, chosen per setting: 0 open-air city block,
@@ -806,11 +839,11 @@ vec3 columnFinish(vec3 paint) {
 vec3 liftFinish(vec3 base) {
     float r=length(padXY);
     vec3 eye=eyeward(world);
-    if (finish==-216) {
+    if (finish==-216 || finish==-217) {
         vec3 lens=vec3(padXY,sqrt(max(0.,1.-r*r)));
         float glint=pow(max(0.,dot(lens,normalize(eye+normalize(sun)))),48.);
         float hot=smoothstep(.61,1.,dot(lens,eye));
-        vec3 amber=mix(base*.72,vec3(1.,.41,.035),1.-smoothstep(.18,.97,r));
+        vec3 amber=mix(base*.72,finish==-217 ? vec3(1.,.09,.03) : vec3(1.,.41,.035),1.-smoothstep(.18,.97,r));
         return mix(amber,vec3(1.,1.,.76),hot)+vec3(.4,.68,.95)*glint;
     }
     vec2 radial=padXY/max(.001,r);
@@ -1057,7 +1090,7 @@ void shade() {
         // in different directions on a quarter turn. At close range let
         // light through the lattice so the animated interior is visible.
         float spacing=max(.001,fwidth(fieldUV.x));
-        if (finish==251 || pixel.g-pixel.r>.45) {
+        if (finish==251 || finish==763 || pixel.g-pixel.r>.45) {
             vec2 dist=abs(mod(fieldUV-.5,2.)-1.);
             vec2 dotMask=clamp(.5+(.5-dist)/spacing,0.,1.);
             float coverage=mix(dotMask.x*dotMask.y,.25,smoothstep(1.,1.5,spacing));
@@ -1068,13 +1101,13 @@ void shade() {
             // Square access shafts have only cap and side sprites, no fan
             // or radial beam. Run a luminous wave along their actual sides.
             // Caps lie over each other and would hide the shaft below.
-            if (!mesh && finish==0 && abs(normal.z)<.5) {
+            if (!mesh && (finish==0 || finish==763) && abs(normal.z)<.5) {
                 float band=pow(wave,6.);
                 float strand=cos((world.x+world.y)*1.5707963);
                 coverage+=.055+.12*band+.08*strand*strand*close;
             }
             if (coverage==0.) discard;
-            vec3 field=mix(vec3(0.,liftColor),vec3(.08,1.,.94),.34+.28*wave);
+            vec3 field=mix(vec3(0.,liftColor),liftTone(vec3(.08,1.,.94)),.34+.28*wave);
             color=vec4(mesh ? vec3(.65,.72,.78) : field,min(1.,coverage));
             return;
         }
@@ -1488,6 +1521,9 @@ export const rigs = {
           flash:[.72,.84,1], bolt:[.6,.74,1], skyColor:[.2,.27,.42], rain:true, storm:true, bio:[.35,.9,1], arcs:true},
 };
 // The fixed light of the Current view, for units that stand in it.
+// The haze of a map of about sixty tiles. A larger one is no thicker at its far corner,
+// or the middle of a base would lie in the dark.
+const hazeOver = (rig, front) => rig.haze[0]*Math.min(1, 1400/front);
 const plain = {sky:[.71,.76,.84], room:[.71,.76,.84], key:[.36,.29,.19], fog:[0,0,0], haze:[0,0]};
 const profiles = ['city','base','alien','ufo','interior'];
 const daylight = {sky:[.79,.84,.91], key:[.42,.36,.26], night:0, fog:[.58,.69,.78], skyColor:[.68,.8,.92]};
@@ -1588,13 +1624,29 @@ export const windowSprites = {
     '35TUBES': [82,120]
 };
 
+// Sprites of the hull blocks with a beveled corner in recovery sites whose rooms
+// have a lining: every direction of each block. Windows and membranes have the same
+// corners, but show their own material from all sides. See linedBevels().
+export const liningSprites = {
+    '51UFO1': [147,148,149,150,160,161,162,163,164,165,166,167,168,169,170],
+    '52UFO2': [107,108,109,110,121,122,123,124,125,126,127,128,129],
+    '53UFO3': [134,135,136,137,148,149,150,151,152,153,154,155,156],
+    '54UFO4': [153,154,155,156,166,167,168,169,170,171,172,173,174,175],
+    '55UFO5': [129,130,131,132,141,142,143,144,145,146,147,148,149,150,151,152],
+    '56UFO6': [128,129,140,141,142,143,144,145,146],
+    '57UFO7': [135,136,137,145,146,147,148,149],
+    '58UFO8': [181,182,195,196,197,198,199,279]
+};
+
 // Choose the paint for the side of each wall that the original never drew.
 // Outdoors it takes the finish of the same building's visible front. Indoors
 // it takes the finish of the wall that the same room shows across from it.
 // Doors, windows and partial walls keep their own paint on both sides.
-// Masonry blocks, and every object in packs without finishes, are marked 65535.
-// Objects that cover just the top edge of a wall are marked 65534.
-export function rearFinishes({size,instances,batches}, finishes, windows=[], tops=[]) {
+// Masonry blocks are marked 65533, and other objects that cover the top edge of
+// a wall 65534: they keep their top, but a wall on their outer side shows. In a
+// pack without finishes that wall has no paint of its own there, so every object
+// is marked 65535 and keeps its sides too.
+export function rearFinishes({size,instances,batches}, finishes, windows=[], tops=[], model, linings=[]) {
     const [w,h,d]=size, plane=w*h, n=instances.length/4;
     const behind=Uint16Array.from({length:n},(_,i)=>instances[4*i+3]>>3);
     const plain=new Set(finishes), rims=new Set(tops);
@@ -1605,7 +1657,8 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[], top
         const [x,y,z,c]=instances.subarray(4*i,4*i+4);
         if ((c&3)!==3) continue;
         const masonry=!plain.size || plain.has(c>>3);
-        if (masonry) behind[i]=65535;
+        if (!plain.size) behind[i]=65535;
+        else if (masonry) behind[i]=65533;
         else if (rims.has(c>>3)) behind[i]=65534;
         if (x<w && y<h && z<d) blocks[x+y*w+z*plane]=masonry ? 2 : 1;
     }
@@ -1771,7 +1824,73 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[], top
         });
         for (const [i,z] of cut) if (usual[z]>=0) behind[i]=usual[z];
     }
+    if (linings.length) linedBevels({size,instances,batches},model,new Set(linings),blocks,walls,behind);
     return behind;
+}
+
+// Which way the stepped diagonal of a beveled block looks: 0 for south-east,
+// which the original drew, 1 for north-east, 2 for south-west, 3 for north-west.
+// A side is stepped if it fills the tile and stays on the diagonal.
+function bevelOf(model, start, count) {
+    for (const [way,[sx,sy]] of [[1,1],[1,-1],[-1,1],[-1,-1]].entries()) {
+        const area=[0,0];
+        let off=false;
+        for (let i=start;i<start+count && !off;i+=3) {
+            const k=model[8*i+3]*sx>.9 ? 0 : model[8*i+4]*sy>.9 ? 1 : -1;
+            if (k<0) continue;
+            const [a,b,c]=[0,1,2].map(n=>model.subarray(8*(i+n),8*(i+n)+3)), h=1-k;
+            off=[a,b,c].some(p=>Math.abs((p[0]-12)*sx+(p[1]-12)*sy)>2);
+            area[k]+=Math.abs((b[h]-a[h])*(c[2]-a[2])-(b[2]-a[2])*(c[h]-a[h]))/2;
+        }
+        if (!off && Math.min(...area)>470) return way;
+    }
+    return -1;
+}
+
+// Recovery sites line their solid blocks with walls, but a block with a beveled
+// corner has the lining in its own sprite. The original drew that for the corner
+// that looks south-east only. In a lined room the other three take the paint of
+// the nearest such corner on the floor: 32768 + 4 * sprite + the way they look.
+// Only the blocks in liningSprites give and take paint.
+function linedBevels({size:[w,h,d],instances,batches}, model, linings, blocks, walls, behind) {
+    const plane=w*h, found=[], bare=[], drawn=Array.from({length:d},()=>[]), ways=new Map();
+    // Whether a wall lines a block at an open cell on the beveled side.
+    const lined=(x,y,z,sx,sy)=>{
+        for (let dy=-1;dy<2;dy++) for (let dx=-1;dx<2;dx++) {
+            const u=x+dx, v=y+dy;
+            if (dx*sx+dy*sy<0 || u<0 || v<0 || u>=w || v>=h) continue;
+            const at=u+v*w+z*plane;
+            if (blocks[at]===2) continue;
+            if (u>0 && blocks[at-1]===2 && walls[0][at]>=0 || u<w-1 && blocks[at+1]===2 && walls[0][at+1]>=0 ||
+                v>0 && blocks[at-w]===2 && walls[1][at]>=0 || v<h-1 && blocks[at+w]===2 && walls[1][at+w]>=0) return true;
+        }
+        return false;
+    };
+    for (const {start,count,offset,copies,glass} of batches) {
+        if (glass || !count || (instances[offset/2+3]&3)!==3) continue;
+        if (!ways.has(start)) ways.set(start,bevelOf(model,start,count));
+        const way=ways.get(start);
+        if (way<0) continue;
+        for (let i=offset/8;i<offset/8+copies;i++) {
+            const [x,y,z,c]=instances.subarray(4*i,4*i+4);
+            if (x>=w || y>=h || z>=d || !linings.has(c>>3)) continue;
+            const near=lined(x,y,z,way&2 ? -1 : 1,way&1 ? -1 : 1);
+            if (way) (near ? found : bare).push([i,x,y,z,way]);
+            else if (near) drawn[z].push([x,y,c>>3]);
+        }
+    }
+    // A bevel can stand between two others, out of reach of a straight wall.
+    for (const [,x,y,z,way] of found) for (let n=bare.length;n--;) {
+        const [,u,v,f,to]=bare[n];
+        if (f===z && to===way && Math.abs(u-x)<2 && Math.abs(v-y)<2) found.push(...bare.splice(n,1));
+    }
+    for (const [i,x,y,z,way] of found) {
+        let near=Infinity;
+        for (const [u,v,id] of drawn[z]) {
+            const far=(u-x)**2+(v-y)**2;
+            if (far<near) { near=far; behind[i]=32768+4*id+way; }
+        }
+    }
 }
 
 // Every second texel each way, averaged, for the pictures on a phone.
@@ -2268,7 +2387,7 @@ export function renderer(canvas) {
     }
     // What stands in the way of light: floors, and the walls on the low X and
     // low Y edges of each tile. Glass lets most of it through.
-    function lampWalls() {
+    function lampWalls(cells) {
         const [w, h, d] = map.size, stops = new Uint8Array(w*h*d*4);
         for (let i = 0; i < cells.length; i += 4) {
             const [x, y, z, c] = cells.subarray(i, i+4), kind = c&3;
@@ -2304,7 +2423,7 @@ export function renderer(canvas) {
             const whole = findLamps(setId, map.size, map.instances);
             // The fewer lamps a map has, the weaker they are.
             lampShare = whole.length && Math.min(1, .45+whole.length*70/(map.size[0]*map.size[1]));
-            rooms = lampRooms(map.size, whole);
+            rooms = lampRooms(map.size, lampWalls(map.instances), whole);
         }
         const changed = broken;
         broken = [];
@@ -2315,7 +2434,7 @@ export function renderer(canvas) {
         gl.bindBuffer(gl.ARRAY_BUFFER, instances);
         gl.activeTexture(gl.TEXTURE0+LAMP_LIGHT);
         gl.bindTexture(gl.TEXTURE_3D, lampTexture);
-        stops = lampWalls();
+        stops = lampWalls(cells);
         if (changed) {
             const part = retraceLamps(map.size, stops, lamps, changed);
             markRooms(map.size, rooms, part);
@@ -2379,7 +2498,7 @@ export function renderer(canvas) {
         storm.next = 0;
         storm.hullNext = 0;
         if (map.classic) upload(sprites, map.classic);
-        const behind = rearFinishes(map, finishes, panes, rims);
+        const behind = rearFinishes(map, finishes, panes, rims, model, liningSprites[setId]);
         upload(rears, behind);
         expandPanes(behind);
         hidden = null;
@@ -2794,6 +2913,8 @@ export function renderer(canvas) {
         const reuse=view===savedView;
         const phase=time!=null && animate ? time%2000/2000 : .28;
         const pulse=.5-.5*Math.cos(phase*2*Math.PI);
+        // Green and blue of the field. People Tubes paints it in one plain green.
+        const liftInk=setId==='35TUBES' ? [151/255,0] : [(101+122*pulse)/255,(182-81*pulse)/255];
         gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFrame);
         gl.viewport(0, 0, canvas.width, canvas.height);
         function cameraView(pass) {
@@ -2836,7 +2957,7 @@ export function renderer(canvas) {
                 gl.uniform1f(target.wet, wet ? 1 : 0);
                 gl.uniform1f(target.glow, glow);
                 gl.uniform4f(target.lampRoom, map.size[0]*24, map.size[1]*24, map.size[2]*20, lampShare*Math.min(1, glow));
-                gl.uniform2f(target.liftColor,(101+122*pulse)/255,(182-81*pulse)/255);
+                gl.uniform2fv(target.liftColor,liftInk);
                 gl.uniform4f(target.source,(cells[i]+1)*24,(cells[i+1]+1)*24,landing*20+13,spill);
                 gl.uniform1i(target.mesh, mode==='mesh');
             }
@@ -2919,13 +3040,13 @@ export function renderer(canvas) {
         gl.uniform3fv(composite.flashColor, sky.flash ? (storm.strike?.flash ?? rig.flash) : [0, 0, 0]);
         gl.uniform4fv(composite.flash, sky.flash ?? [0, 0, 0, 0]);
         if (sky.flash && rig.arcs && !storm.strike) gl.uniform3f(composite.flashColor, .55, .85, 1);
-        gl.uniform2fv(composite.fog, rig.haze);
         // Depth of the map's nearest corner: fog grows with distance from it.
         const front = eye ? camera.eye : 12*Math.SQRT2*(map.size[0]*Math.abs(cos)+map.size[1]*Math.abs(sin));
         gl.uniform1f(composite.front, front);
+        gl.uniform2f(composite.fog, hazeOver(rig, front), rig.haze[1]);
         if (spill) {
             const power=1.6*spill*(.8+.5*pulse);
-            gl.uniform3f(composite.light,.015*power,(101+122*pulse)/255*power,((182-81*pulse)/255+.18)*power);
+            gl.uniform3f(composite.light,.015*power,liftInk[0]*power,(liftInk[1] && liftInk[1]+.18)*power);
         } else if (live && rig.bio) gl.uniform3fv(composite.light, rig.bio.map(c => c*.9*glow));
         else gl.uniform3f(composite.light, 0, 0, 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -2938,7 +3059,7 @@ export function renderer(canvas) {
         gl.scissor(cut, 0, canvas.width-cut, canvas.height);
         // Let the glass depth-test against actors and debris as well as scenery.
         const lampLit = live && lamps.length ? at => lampsOn(at, sceneLight, Math.min(1, glow)) : null;
-        const fxView = {units, sceneLight, lampLit, spots: [], mirror: drawn ? trial.path.mirror : null, rig: shown, hazy: live, front, angle:[cos,sin,tilt,rise], optics, eye:eye && eyeAt.slice(0,3), scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
+        const fxView = {units, sceneLight, lampLit, spots: [], mirror: drawn ? trial.path.mirror : null, rig: shown, haze: live ? hazeOver(shown, front) : 0, front, angle:[cos,sin,tilt,rise], optics, eye:eye && eyeAt.slice(0,3), scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
             viewport:[w,h], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10]};
         if (battle) fx.opaque(battle, fxView);
         const parade = !pass && units && units.parade(fxView, time);
@@ -3013,7 +3134,7 @@ export function renderer(canvas) {
             // Keep the two-second palette cycle in sync with the rising light.
             function field(pass) {
                 gl.uniform1f(pass.phase,phase);
-                gl.uniform2f(pass.liftColor,(101+122*pulse)/255,(182-81*pulse)/255);
+                gl.uniform2fv(pass.liftColor,liftInk);
             }
             field(uniforms);
             gl.uniform1i(uniforms.glazing, true);

@@ -25,12 +25,13 @@ jobs:
         with:
           python-version: '3.13'
       - name: Install harness test dependencies
-        run: python3 -m pip install pytest
+        run: python3 -m pip install pytest numpy pycdlib
       - name: Check harness definitions and regression tests
         run: |
           python3 tools/check_dead_defs.py
           python3 tools/check_serialize_enums.py
           python3 -m pytest -q tools/test_oa_*.py
+          python3 tools/test_ground_lend.py
           python3 tools/test_oa_run_results.py
           python3 tools/test_oa_skirmish.py
           PYTHONPATH=tools:tools/voyager python3 -m unittest -v tools/voyager/test_boundary.py tools/voyager/test_coach.py

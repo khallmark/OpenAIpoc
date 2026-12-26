@@ -1,11 +1,12 @@
 """Alien Bomber: a thin, bent disc with oily bubbles on top and a bowl below.
-Follows the 08UFO-F plate and the city sprites; one disc was fitted to both
+Follows the 09UFO-F plate and the city sprites; one disc was fitted to both
 outlines, and each bubble was placed where the two views agree."""
 
 from saucer_parts import *
+from saucer_ring_parts import RingMesh
 
 R = "alien-bomber"
-USES = ["saucer_parts.py"]
+USES = ["saucer_parts.py", "saucer_ring_parts.py"]
 RIM = [19.18, 18.79, 18.92, 19.27, 19.99, 20.94, 21.39, 20.8, 19.58, 18.58, 18.36, 19.06, 20.38, 21.45, 21.39, 20.29]
 PROFILE = [(0, 3.0), (0.14, 2.9), (0.26, 2.7), (0.4, 2.4), (0.55, 2.0), (0.7, 1.55), (0.84, 1.0), (0.94, 0.5), (1, 0.0)]
 SAG = (-0.84, -1.43, -0.46, 0.06)
@@ -27,7 +28,7 @@ def build():
     hole(dark)
     claw(pale)
     hull = limpet(RIM, PROFILE, sag=SAG, ripple=0.4)
-    m = Mesh(R)
+    m = RingMesh(R)
     shell(m, hull, skin, 0.8, [(0.94, -1.1), (0.7, -1.5), (0.35, -1.7), (0, -1.8)], sides=100)
     for d, v, size, mat, turn in (
         (-137, 0.32, (4.7, 4.1, 3.9), oil, 20), (-168, 0.44, (4.0, 3.4, 3.4), oil, 0), (153, 0.52, (3.0, 2.6, 2.4), oil, 0), (126, 0.36, (2.3, 1.7, 1.5), oil, 0),
@@ -58,6 +59,8 @@ def build():
 
     belly = limpet([7.7] * 8, [(0, -8.4), (0.3, -8.2), (0.55, -7.5), (0.75, -6.3), (0.9, -4.6), (0.97, -3.0), (1, -1.2)], ripple=0.3, under=True)
     bowl(m, belly, keel, sides=48)
+    # Close the bowl at its last ring, inside the disc.
+    m.cap(range(len(m.verts) - 48, len(m.verts)), keel)
     for d, v, size, turn in ((-24, 0.80, 0.85, 0), (4, 0.80, 0.75, 0), (66, 0.93, 0.7, 80), (170, 0.80, 0.8, 0), (-120, 0.86, 0.7, 0)):
         eye(m, belly, d, v, size, pale, turn, ring=dark)
     for path in ([(48, 0.96), (44, 0.88), (36, 0.80), (40, 0.68)], [(44, 0.88), (54, 0.80), (52, 0.70)], [(-70, 0.96), (-66, 0.84), (-74, 0.72)]):

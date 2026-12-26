@@ -63,7 +63,7 @@ def build():
     paints()
     m = Mesh(R)
     n = FOLDS * PER
-    heights = [-13.8, -13.3, -12.6, -11.4, -9.8, -7.8, -5.6, -3.4, -1.4, 0.2, 1.2, 1.9, 2.6, 2.75, 3.1, 3.8, 4.5, 5.4, 6.4, 7.4, 8.4, 9.3, 10.1, 10.75, 11.0, 11.7, 12.4]
+    heights = [-13.8, -13.3, -12.6, -11.4, -9.8, -7.8, -5.6, -3.4, -1.4, 0.2, 1.2, 1.9, 2.6, 2.75, 3.1, 3.8, 4.5, 5.4, 6.4, 7.4, 8.4, 9.3, 10.1, 10.75, 11.0, 11.7]
     low, high = 2.6, 11.0
     rows, masks = [], []
     half = PER // 2
@@ -82,7 +82,7 @@ def build():
             p = surface(turn, z, relief)
             row.append(m.v(p, mask={0: 0.0, 1: 0.2, 2: 0.5, 3: 0.74, 4: 1.0}.get(abs(k), 1.0)))
         rows.append(row)
-    for i in range(len(heights) - 1):
+    for i in range(len(rows) - 1):
         slit = low <= heights[i] and heights[i + 1] <= high
         for j in range(n):
             k = j % PER
@@ -100,18 +100,24 @@ def build():
             out.append(m.v((q * sin(a), -q * cos(a), z + 0.22 * sin(3 * a) * min(1, r / 4) + wave * 0.7 * sin(9 * a))))
         return out
 
-    lip = [ring(*k) for k in [(12.1, 4.6, 0), (12.15, 5.0, 0.09), (12.4, 5.4, 0.17), (12.8, 5.4, 0.17), (13.1, 5.05, 0.1), (13.05, 4.75, 0.04)]]
+    # Match each cap vertex to three hull vertices, sharing the boundary edges.
+    def join(hull, rim, flip=False):
+        m.grid([hull, [rim[((j + 1) // 3) % len(rim)] for j in range(n)]], f"{R}.hide", wrap=True, flip=flip)
+
+    lip = [ring(*k) for k in [(12.15, 5.0, 0.09), (12.4, 5.4, 0.17), (12.8, 5.4, 0.17), (13.1, 5.05, 0.1), (13.05, 4.75, 0.04)]]
+    join(rows[-1], lip[0])
     m.grid(lip, f"{R}.lip.gill", wrap=True)
-    dome = [ring(*k) for k in [(12.95, 4.8, 0.03), (13.4, 4.9, 0.02), (14.1, 4.6), (15.0, 3.7), (15.7, 2.5), (16.1, 1.2), (16.2, 0.02)]]
+    dome = [lip[-1]] + [ring(*k) for k in [(13.4, 4.9, 0.02), (14.1, 4.6), (15.0, 3.7), (15.7, 2.5), (16.1, 1.2)]]
+    dome.append([m.v((0, 0, 16.2))] * 48)
     m.grid(dome, f"{R}.skin", wrap=True)
 
     # Underside: a closed, puckered opening. Not shown in any original art.
     under = []
-    for k, (z, r) in enumerate([(-13.8, 3.2), (-13.75, 2.5), (-13.3, 1.9), (-12.6, 1.3), (-12.0, 0.02)]):
+    for k, (z, r) in enumerate([(-13.75, 2.5), (-13.3, 1.9), (-12.6, 1.3)], 1):
         under.append([m.v(Vector(((r + 0.12 * k * cos(8 * j * TAU / 48)) * sin(j * TAU / 48), -(r + 0.12 * k * cos(8 * j * TAU / 48)) * cos(j * TAU / 48), z)), mask=1 - 0.24 * k) for j in range(48)])
+    under.append([m.v((0, 0, -12.0), mask=0.04)] * 48)
+    join(rows[0], under[0], flip=True)
     m.grid(under, f"{R}.gill", wrap=True, flip=True)
-    collar = [m.v(surface(j * TAU / 48, -13.8)) for j in range(48)]
-    m.grid([under[0], collar], f"{R}.hide", wrap=True, flip=False)
 
     # Raised worm-like veins. Each path is (degrees, height).
     def worm_along(path, size=0.46, mat="vein"):

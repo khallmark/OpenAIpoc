@@ -26,26 +26,33 @@ BODY = [
 ]
 
 
-def section(f, shrink=1.0, push=0.0):
+def section(f, inset=0.0, push=0.0):
     w, low, fx, fz, vx, vz, c, prow = curve(BODY, f)
     half = spline([(0, low), (w * 0.55, low), (w * 0.90, low + 0.06), (w, low + 0.34), (w * 0.985, lerp(low, fz, 0.62)),
                    (fx + 0.30, fz - 0.17), (fx, fz), (fx - 0.34, lerp(vz, fz, 0.72)), (vx, vz), (vx * 0.5, lerp(vz, c, 0.8)), (0, c)], 3)
-    mid = 0.62
+    flat = ring(half)
+    if inset:
+        # The end lips step in along the skin. Shrinking the outline towards
+        # its middle would carry the inner flank of each fender out over the
+        # valley beside it, as a flap that shows its inside.
+        n, turn = len(flat), 1 if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(flat, flat[1:] + flat[:1])) > 0 else -1
+        along = [(Vector(flat[(i + 1) % n]) - Vector(flat[i - 1])).normalized() for i in range(n)]
+        flat = [(x - turn * t.y * inset, z + turn * t.x * inset) for (x, z), t in zip(flat, along)]
     out = []
-    for x, z in half:
+    for x, z in flat:
         # The hood runs on past the fenders to a pointed nose.
-        reach = prow * max(0, 1 - (x / 2.0) ** 2) - 0.25 * prow * smoothstep(2.1, 2.7, x)
-        out.append((x * shrink, f + reach + push, mid + (z - mid) * shrink))
-    return ring(out)
+        reach = prow * max(0, 1 - (x / 2.0) ** 2) - 0.25 * prow * smoothstep(2.1, 2.7, abs(x))
+        out.append((x, f + reach + push, z))
+    return out
 
 
 def build():
     finishes(R, "civilian", SEAMS)
     m = Mesh("body")
     # One skin from tail to nose, closed by a rounded lip at each end.
-    rows = [section(-5.80, 0.86, -0.10), section(-5.80, 0.95, -0.06)]
+    rows = [section(-5.80, 0.14, -0.10), section(-5.80, 0.05, -0.06)]
     rows += [section(lerp(-5.80, 5.55, k / 30)) for k in range(31)]
-    rows += [section(5.55, 0.95, 0.10), section(5.55, 0.80, 0.14)]
+    rows += [section(5.55, 0.05, 0.10), section(5.55, 0.14, 0.14)]
     solid(m, rows, PAINT_)
 
     # Greenhouse: windscreen, side glass and back light in one curved shell.

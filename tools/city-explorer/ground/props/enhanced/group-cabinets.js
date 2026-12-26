@@ -125,7 +125,7 @@ const kinds=[
         copies:[
             one('30F163',[12.4,12]), one('30F165',[12,12.4],-90,{model:'warehouse-rack-oak'}),
             one('30F164',[13.5,12.7],321,{model:'warehouse-rack-maroon'}),
-            one('30F167',[12.4,12],0,{model:'warehouse-rack-low'}), one('30F166',[12,12],304,{model:'warehouse-rack-low-pale'}),
+            one('30F167',[13.9,12.5],0,{model:'warehouse-rack-low'}), one('30F166',[13.4,13.5],298,{model:'warehouse-rack-low-pale'}),
         ],
     },
     {name:'Louvered counter',placed:1,model:'louvered-counter',copies:[east('08F134','08F133',[16,24])]},
@@ -133,7 +133,7 @@ const kinds=[
         name:'Uniform display case',
         placed:25,
         model:'uniform-display-case',
-        copies:[one('07F28',[12,12]), one('07F27',[12,12],-90,{model:'uniform-display-case-navy'})],
+        copies:[one('07F28',[12,12],-90), one('07F27',[12,12],0,{model:'uniform-display-case-navy'})],
     },
     // The trellis hangs outside an upper wall, so it starts below the floor's surface.
     {name:'Flower trellis',placed:155,model:'flower-trellis',copies:[one('07F29',[13.4,4.13,.05]), one('07F30',[4.13,13.4,.05],-90)]},

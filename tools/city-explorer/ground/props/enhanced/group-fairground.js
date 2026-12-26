@@ -1,7 +1,10 @@
 // Fairground and stage pieces, and the big generator. The shapes are GLBs from models/source/. Each is
 // built from its storey's own zero, so every copy names its height.
-const turned=(tags,at)=>Object.entries(tags).map(([tag,yaw])=>({cells:{[tag]:[0,0,0]},yaw,at}));
 const middle=[12,12,0];
+// The arena's sprites stand about three units behind the middle of their voxel mask. The lamps go half as
+// far, or they would enter the walls that share their tile.
+const rig=(tags,back)=>Object.entries(tags).map(([tag,yaw])=>({cells:{[tag]:[0,0,0]},yaw,at:yaw%180 ? [12-back,12,0] : [12,12-back,0]}));
+const LAMPS=1.5, SPEAKERS=2.8;
 const quarters=sides=>Object.entries(sides).flatMap(([side,tags])=>tags.map((tag,i)=>
     ({model:`generator-${side}-${['front','middle','back'][i]}`,cells:{[tag]:[0,0,0]},at:middle})));
 
@@ -45,19 +48,19 @@ export default {
         placed:40,
         hangs:true,
         model:'arena-twin-posts',
-        copies:turned({'10F236':0,'10F238':90,'10F240':180,'10F245':-90},middle),
+        copies:[...rig({'10F236':0,'10F245':-90},LAMPS),...rig({'10F238':90,'10F240':180},SPEAKERS)],
     },{
         name:'Arena lamp bank',
         placed:22,
         hangs:true,
         model:'arena-lamp-bank',
-        copies:turned({'10F235':0,'10F244':-90},middle),
+        copies:rig({'10F235':0,'10F244':-90},LAMPS),
     },{
         name:'Arena loudspeaker',
         placed:22,
         hangs:true,
         model:'arena-loudspeaker',
-        copies:turned({'10F239':0,'10F237':-90},middle),
+        copies:rig({'10F239':0,'10F237':-90},SPEAKERS),
     },{
         // One set of sprites shows the goal's front and the other its back.
         name:'Ring goal',

@@ -107,9 +107,15 @@ def build():
         turned(m, [(P.z(36), r(7.4)), (P.z(22), r(7.4)), (P.z(18), r(5.4)), (P.z(16.5), 0)], STEEL, at=(s * r(OUT), 0, 0), sides=12, axis="z")
 
     m.xf = Matrix()
-    finish(m, (r(2 * OUT), 0, 0), Vector((r(OUT), 0, 0)) + at(356, 93))
+    # One hand holds it in the game, so it has no support point: a left hand
+    # sent to the other handle, twice OUT away, drags the elbow through the
+    # floor when its holder lies down.
+    ob = m.object()
+    bake([ob], 1024, occlusion=1.2)
+    socket("grip", (0, 0, 0), ob, aim=(0, -1, 0))
+    socket("muzzle", Vector((r(OUT), 0, 0)) + at(356, 93), ob, aim=(0, -1, 0))
 
 
 USES = ["handheld_parts.py"]
-MODELS = {ID: (build, {"kind": "weapon", "space": "ground", "status": "pilot", "covers": ["AEQUIPMENTTYPE_MIND_BENDER"],
+MODELS = {ID: (build, {"kind": "weapon", "space": "ground", "status": "pilot", "hands": 1, "covers": ["AEQUIPMENTTYPE_MIND_BENDER"],
                        "inferred": ["left cheek, mirrored from the right", "bottom and back of the head"]})}
