@@ -27,6 +27,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `city-offices.glb` | The office and apartment blocks, from `source/city_offices_parts.py`. See [City parts](#city-parts). |
 | `city-landmarks.glb` | The factories, towers, halls and terminals, from `source/city_landmarks_parts.py`. See [City parts](#city-parts). |
 | `city-derelict.glb` | The derelict lift shaft and the scaffold of the slums, from `source/city_derelict_parts.py`. See [City parts](#city-parts). |
+| `city-catwalks.glb` | The two suspension walks of the industrial district, from `source/city_catwalks_parts.py`. See [City parts](#city-parts). |
 | `city-port.glb` | The towers, dishes, edge walls and shafts of the Space Port's lot, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-terminal.glb` | The terminal of the Space Port, its two towers with their wings, and the outer sides of a shaft, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-vent.glb` | The vent in the city wall, see [City parts](#city-parts). The file is the source, no script makes it |
@@ -277,9 +278,9 @@ The scene's `extras.openapoc` describes the file:
 
 The game and the web City read every `city-*.glb` in this folder, and place their nodes by the original map. No list names
 the files. A node's name may occur in one file only. Edit them
-in Blender, except the slums, the offices, the landmarks and the derelict parts. For those, edit
-`source/city_slums_parts.py`, `city_offices_parts.py`, `city_landmarks_parts.py` or `city_derelict_parts.py`
-and run it from `tools/city-explorer/models` with Blender 5.3.0, for example:
+in Blender, except the slums, the offices, the landmarks, the derelict parts and the catwalks. For those, edit
+`source/city_slums_parts.py`, `city_offices_parts.py`, `city_landmarks_parts.py`, `city_derelict_parts.py`
+or `city_catwalks_parts.py`, and run it from `tools/city-explorer/models` with Blender 5.3.0, for example:
 
 ```sh
 blender -b -t 2 --factory-startup --python-exit-code 1 -P source/city_slums_parts.py
@@ -325,6 +326,8 @@ The cross-check feeds web vertices to the native reader without any original art
 - `port-wing-498` and `port-wing-509` reach 3.4 into the next tile, because the tower is narrower than its tile.
 - `shaft-177` also needs the picture `ground`, the original part 171. Its lip is a piece of that waste ground.
 - `scaffold-211` has braces that end 2.4 above its storey, as in the sprite. Its posts go on in the storey above.
+- `catwalk-209` runs along X and `catwalk-210` along Y. Their floor and parapets take their paint only from places
+  where the sprite shows them. Outside its outline the picture is empty, which comes out black.
 - `grove-98` has the trees that fit into one storey. `grove-98-tall` adds those that reach into the
   storey above, and `grove-98-low` has their low form, for a grove with something above it. Parks
   are the same. All of it still belongs to the one tile.
