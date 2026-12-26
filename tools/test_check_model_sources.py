@@ -1,6 +1,6 @@
 import unittest
 
-from check_model_sources import REBUILT, additions, moved_recipes
+from check_model_sources import additions, moved_recipes
 
 
 class ModelSources(unittest.TestCase):

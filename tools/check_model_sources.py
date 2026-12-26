@@ -88,7 +88,7 @@ def moved_recipes(changes):
     pending = []
     for name, before, after in changes:
         removed.update(Counter(r for _, r in recipes(before)) - Counter(r for _, r in recipes(after)))
-        pending.extend((name, line, r) for line, r in additions(before, after, name))
+        pending.extend((name, line, r) for line, r in additions(before, after))
     for name, line, recipe in pending:
         if removed[recipe]:
             removed[recipe] -= 1
