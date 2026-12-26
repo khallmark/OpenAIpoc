@@ -288,3 +288,39 @@ test('prepared pieces survive layouts but leave with the tileset', async () => {
     prepare('02');
     assert.equal(piecesOf(object)===first,false);
 });
+
+test('power fan storeys keep uncut blades and hub on the center tile in Enhanced only', async () => {
+    const raw=gunzipSync(readFileSync(new URL('../scenes/ground-32.bin',import.meta.url)));
+    const pack=decode(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));
+    const read=id=>new Uint8Array(readFileSync(new URL(`../models/glb/${id}.glb`,import.meta.url))).buffer;
+    await loadModels(modelsOf('32'),inks,{pictures:false,get:read});
+    const tiles=objects.filter(o=>o.model==='power-fan-storey');
+    assert.equal(tiles.length,25);
+    const spinning=tiles.filter(o=>piecesOf(o)[0].some(p=>p.motion?.kind==='spin'));
+    assert.deepEqual(spinning.map(o=>o.tiles[0].tag),['32F125']);
+    const rotor=piecesOf(spinning[0])[0].find(p=>p.motion?.kind==='spin');
+    const {pivot,axis,rate}=rotor.motion;
+    assert(Math.hypot(pivot[0]-12,pivot[1]-12)<1e-4 && Math.hypot(axis[0],axis[1],axis[2]-1)<1e-4);
+    assert(rate>0 && rate<.3,`expected slow power fan rate, got ${rate}`);
+    // Both the hub dome and the outer blade tips turn, with quarter-turn symmetry.
+    const points=[];
+    for (let i=0;i<rotor.data.length;i+=8)
+        points.push([rotor.data[i]-pivot[0],rotor.data[i+1]-pivot[1],(rotor.data[i+2]-pivot[2])*1.633]);
+    assert(points.some(([x,y,z])=>Math.hypot(x,y)<9 && z>2),'hub is missing from spin');
+    assert(points.some(([x,y])=>Math.hypot(x,y)>45),'blade tips were clipped at tile edges');
+    assert(points.every(([x,y])=>Math.hypot(x,y)<51.5),'blade reaches into the shaft wall');
+    for (const [x,y,z] of points.filter(([x,y])=>Math.hypot(x,y)>1))
+        assert(points.some(([u,v,w])=>Math.hypot(u+y,v-x,w-z)<.05),'rotor lacks quarter-turn symmetry');
+    const vanilla=propModels(pack,'vanilla'), enhanced=propModels(pack,'enhanced');
+    const tags=new Map(bindings('32','enhanced')), shafts=vehicleMeshes('32',pack.views);
+    for (const view of pack.views) {
+        assert.equal((vanilla.scene(view).moving ?? []).filter(b=>b.motion.kind==='spin').length,0);
+        const shown=enhanced.scene(view), {instances}=vehicleTiles(view,'32',shafts);
+        const hubs=[];
+        for (let i=3;i<instances.length;i+=4)
+            if ((instances[i]&3)===3 && tags.get(instances[i]>>3)==='32F125') hubs.push(i>>2);
+        const spins=shown.moving.filter(b=>b.motion.kind==='spin')
+            .flatMap(b=>Array.from({length:b.copies},(_,k)=>b.offset/8+k));
+        assert.deepEqual(spins,hubs,view.key);
+    }
+});

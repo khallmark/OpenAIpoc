@@ -236,8 +236,9 @@ export function bodyOf({model,family,span,tile,mirrored,...copy}, level=0) {
     const snap=v=>Math.round(v*1e6)/1e6;
     let faces=modelFaces(model,family.exchange,level).map(face=>({...face,corners:face.corners.map(({at:[x,y,z],normal,uv})=>
         ({at:move([x,y,z/tall]).map(snap),normal:turn(normal),uv})),
-        ...(face.spin && {spin:{pivot:move(face.spin.pivot.map((v,k)=>k===2 ? v/tall : v)),axis:turn(face.spin.axis),rate:1.6}})}));
+        ...(face.spin && {spin:{pivot:move(face.spin.pivot.map((v,k)=>k===2 ? v/tall : v)),axis:turn(face.spin.axis),rate:copy.rate ?? family.rate ?? 1.6}})}));
     if (tile) faces=faces.flatMap(face=>{
+        if (face.spin) return face.spin.pivot.every((v,axis)=>v>=0 && v<span[axis]*(axis===2 ? 20 : 24)) ? [face] : [];
         let poly=face.corners.map(({at,normal,uv})=>[...at,...normal,...uv]);
         for (let axis=0;axis<3 && poly.length;axis++) {
             poly=clip(poly,axis,0,1);

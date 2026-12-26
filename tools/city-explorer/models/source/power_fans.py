@@ -118,14 +118,16 @@ def storey():
     k.lathe([(53.6, PIT), (9.5, PIT)], pit, sides=60)
     housing = f.dark("housing", 0x3A3A3E, 0.5)
     k.lathe([(9.5, PIT), (8.2, 3.6), (7.4, 6), (7.6, 9), (8.7, 10.2)], housing, sides=24)
+
+    rotor = Plan("spin")
     dome = f.paint("hub", 0xF0F0EE, 0.25)
-    k.lathe([(8.7, 10.2), (8.7, 13), (8.1, 14.6), (6.4, 16.1), (3.9, 17), (0, 17.3)], dome, sides=24)
+    rotor.lathe([(8.7, 10.2), (8.7, 13), (8.1, 14.6), (6.4, 16.1), (3.9, 17), (0, 17.3)], dome, sides=24)
 
     # Four broad blades from 9 to 49. The edge that leads round to +y stands higher.
     blade = f.steel("blade", 0xA9A9A7, 0.42, 0.35, vary=(0x8B938A, 0.08, 0.5))
     under = f.steel("under", 0x6F6863, 0.5, 0.35)
     for turn in range(4):
-        with k.at((0, 0, 0), turn * 90):
+        with rotor.at((0, 0, 0), turn * 90):
             rings = []
             for step in range(15):
                 far, half, tilt = smooth(BLADE, 7.5 + 42 * step / 14)
@@ -134,10 +136,18 @@ def storey():
                 spot = lambda v, lift: (far - 1.2 * abs(v) * min(1, (49.5 - far) / 8), v * half, 12.2 + v * tilt + (1 - v * v) * 0.35 + lift)
                 sides = [i / 3 for i in range(-3, 4)]
                 rings.append([spot(v, thick * (1 - v * v) ** 0.5) for v in sides] + [spot(v, -thick * (1 - v * v) ** 0.5) for v in sides[-2:0:-1]])
-            k.loft(rings, lambda i, side: blade if side < 6 else under)
+            rotor.loft(rings, lambda i, side: blade if side < 6 else under)
+    # The viewer turns a node called spin about the way it faces (Blender -Y).
+    shaft, turning = k.mesh.object(), rotor.mesh.object()
+    up = Matrix.Translation((0, 0, 12.2 * TALL)) @ Matrix.Rotation(math.radians(-90), 4, "X")
+    turning.data.transform(up.inverted())
+    turning.matrix_world = up
+    for ob in (shaft, turning):
+        ob.data.set_sharp_from_angle(angle=math.radians(38))
+    bpy.context.view_layer.update()
     # The lamp on the hub has no picture, so the bake does not finish its material.
     light = material("power-fan-storey.beacon.glow", 0x4C86F2, glow=0.9).name
-    k.done(1024, occlusion=9.0, margin=8)
+    bake([shaft, turning], 1024, occlusion=9.0, margin=8)
     publish(bpy.data.materials[light], PAINT[light], {})
     lamp = Plan("lamp")
     s, c = 2.3, .35

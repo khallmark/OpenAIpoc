@@ -1,6 +1,7 @@
 // The Power Station. Its fan shafts, from models/source/power_fans.py: a storey of the
 // shaft with its fan, and the lid. Each stands on five by five tiles. A shaft loses its
-// tiles one by one, so every tile is a copy of its own that draws its part of the model.
+// tiles one by one, so every tile is a copy of its own that draws its part of the model,
+// while 32F125 holds the uncut hub and blades so they turn without seams.
 // The steel frame under the floors is from models/source/steel_frame.py.
 import {grid} from './parts.js';
 
@@ -10,7 +11,7 @@ const each=(model,rows)=>Object.entries(grid('32F',rows)).map(([tag,[tile]])=>
 export default {
     runs:{32:'170:32F113-137 231:32F186-210 256:32F227 257:32F227 258:32F227'},
     kinds:[
-        {name:'Power fan storey',placed:2199,copies:each('power-fan-storey',`
+        {name:'Power fan storey',placed:2199,rate:.1,copies:each('power-fan-storey',`
             137 132 127 122 117
             136 131 126 121 116
             135 130 125 120 115

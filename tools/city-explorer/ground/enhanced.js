@@ -79,9 +79,18 @@ const pack=parts=>parts.map(({data,motion,model,also,levels})=>{
 export const enhance=(parts,copy)=>pack(shade(parts,copy));
 
 // The part of a shaded object inside one map tile, or up to `over` units past its
-// sides, and in the storeys it `rises` over.
+// sides, and in the storeys it `rises` over. A turning part stays whole on the tile
+// that holds its pivot, so its blades never tear along tile edges.
 function cut(parts, origin, over=0, rises=0) {
     return parts.map(({data,motion,model,also,levels,error})=>{
+        if (motion?.kind==='spin') {
+            const step=[24,24,20], shift=origin.map((v,k)=>v*step[k]);
+            if (!motion.pivot.every((v,k)=>v>=shift[k] && v<shift[k]+step[k]*(k===2 ? 1+rises : 1)))
+                return {data:[],motion,model,also};
+            const moved=data.slice();
+            for (let i=0;i<moved.length;i+=14) for (let k=0;k<3;k++) moved[i+k]-=shift[k];
+            return {data:moved,motion:{...motion,pivot:motion.pivot.map((v,k)=>v-shift[k])},model,also};
+        }
         const out=[];
         for (let i=0;i<data.length;i+=42) {
             let poly=[0,14,28].map(j=>data.slice(i+j,i+j+14));
@@ -125,8 +134,8 @@ export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, bo
 // how they move, with null for those that stand still. Every level is as open to
 // the light as the full model, so a change of level does not change the shade.
 function shadeModel(bodies, {name,yaw=0,span}) {
-    // Light reaches what stands behind a clear pane.
-    const solid=bodies[0].faces.filter(f=>f.moves!=='clear').flatMap(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0]));
+    // Light reaches what stands behind a clear pane or a turning blade.
+    const solid=bodies[0].faces.filter(f=>f.moves!=='clear' && f.moves!=='spin').flatMap(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0]));
     // A rubble pile belongs to no kind.
     const kind=kinds.get(name) ?? {}, open=openness([{data:solid}],span,kind), seen=new Map();
     return bodies.map(({faces})=>shadeFaces(faces,yaw,open,seen,kind.dull));
@@ -146,7 +155,7 @@ function shadeFaces(faces, yaw, open, seen, dull) {
         const look=-(ink+256*code[surface]+4096*(Math.round(((yaw%360+360)%360)*256/360)%256)+(dull ? 2**21 : 0));
         for (const {at,normal,uv} of corners) {
             const key=[...at,...normal].map(v=>Math.round(v*200)).join();
-            if (!seen.has(key)) seen.set(key,Math.round(15*open(...at,normal)));
+            if (moves!=='spin' && !seen.has(key)) seen.set(key,Math.round(15*open(...at,normal)));
             data.push(...at,...flat,look,0,...normal,moves==='spin' ? 15 : seen.get(key),...(coated ? [uv[0],uv[1]+2*picture] : game!==undefined ? [uv[0]+2*game+2,uv[1]] : shine ? [-2-shine,-1-rough] : [-1,-1]));
         }
     });

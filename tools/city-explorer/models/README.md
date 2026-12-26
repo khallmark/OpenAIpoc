@@ -250,7 +250,8 @@ pull requests and Pages.
 - **Damage:** a second file named `<model>.damaged` with the same sockets.
 - **Turning parts:** the Ground viewer turns a prop's node called `spin` about its
   origin and the way it faces. A prop has at most one, such as the blades of a desk
-  fan. Native battles draw it standing still.
+  fan, and native battles turn it too. Of a prop drawn tile by tile, the part that turns
+  stays whole on the tile that holds its origin. `rate` of its kind is its turns a second.
 - **Names:** no spaces, `.`, `[`, `]`, `:` or `/` in node names; three.js
   changes them.
 - **Closed parts:** faces point outwards. The validator checks every closed
