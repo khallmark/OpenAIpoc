@@ -468,7 +468,7 @@ ConfigOptionBool optionVanillaCityControls("OpenApoc.NewFeature", "OpenApocCityC
                                            tr("Improved city control scheme"), true);
 ConfigOptionBool optionOriginalCollapse("OpenApoc.NewFeature", "OriginalCollapse",
                                         tr("Structures collapse by the original game's rules"),
-                                        false);
+                                        true);
 ConfigOptionBool optionCollapseRaidedBuilding("OpenApoc.NewFeature", "CollapseRaidedBuilding",
                                               tr("Successful raid collapses building"), false);
 ConfigOptionBool

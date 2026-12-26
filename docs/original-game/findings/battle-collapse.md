@@ -7,8 +7,8 @@ and what it leaves behind. File offsets are for the ISO non-4 `TACP.EXE`. Add `0
 address to get one.
 
 `Battle::updateCollapse`, `BattleMapPart::updateOriginalFalling`, `BattleMapPart::land` and
-`isBattleMapPartSupported` implement these rules behind `OpenApoc.NewFeature.OriginalCollapse`. A
-battle reads the option when it begins and saves the answer.
+`isBattleMapPartSupported` implement these rules behind `OpenApoc.NewFeature.OriginalCollapse`, which
+is on by default. A battle reads the option when it begins and saves the answer.
 
 ## What falls
 
