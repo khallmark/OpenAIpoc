@@ -44,6 +44,7 @@
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "library/strings_format.h"
 #include <algorithm>
+#include <array>
 #include <ctime>
 #include <map>
 #include <random>
@@ -108,6 +109,29 @@ void repairHitLayouts(GameState &state)
 					swapHeadAndLegs(unit.second->remainingNaturalArmour);
 				}
 			}
+		}
+	}
+}
+
+// Older saves arm base turrets with invented guns and leave them without armour.
+void repairBaseTurrets(GameState &state)
+{
+	for (const auto &[id, oldGun, gun] : std::initializer_list<std::array<UString, 3>>{
+	         {"AGENTTYPE_X-COM_BASE_TURRET_LASER", "AEQUIPMENTTYPE_X-COM_BASE_TURRET_LASER",
+	          "AEQUIPMENTTYPE_MEGAPOL_PLASMA_GUN"},
+	         {"AGENTTYPE_X-COM_BASE_TURRET_DISRUPTOR", "AEQUIPMENTTYPE_X-COM_BASE_TURRET_DISRUPTOR",
+	          "AEQUIPMENTTYPE_DISRUPTOR_GUN"}})
+	{
+		auto type = state.agent_types.find(id);
+		if (type == state.agent_types.end() || type->second->built_in_weapon_right.id != oldGun)
+		{
+			continue;
+		}
+		type->second->built_in_weapon_right = {&state, gun};
+		type->second->equipment_layout = {&state, "AGENTEQUIPMENTLAYOUT_FULL"};
+		for (auto &part : type->second->armor)
+		{
+			part.second = 35;
 		}
 	}
 }
@@ -467,6 +491,7 @@ void GameState::initState()
 		a.second->gravLiftSfx = battle_common_sample_list->gravlift;
 	}
 	repairHitLayouts(*this);
+	repairBaseTurrets(*this);
 	for (auto &a : this->agents)
 	{
 		a.second->leftHandItem = a.second->getFirstItemInSlot(EquipmentSlotType::LeftHand, false);

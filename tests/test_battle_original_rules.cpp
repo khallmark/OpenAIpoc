@@ -1457,6 +1457,90 @@ static bool test_older_saves_get_the_right_parts()
 	return true;
 }
 
+namespace
+{
+
+// TACP 0x24110: 500 health and 35 armour everywhere, scaled like any other unit, holding a Megapol
+// Plasma Gun with two pods or a Disruptor Gun.
+bool checkTurret(GameState &state, const UString &typeId, const UString &gunId, int spares)
+{
+	auto turret = state.agent_generator.createAgent(state, state.getPlayer(), {&state, typeId});
+	turret->applyBattleDifficulty(4);
+	TEST_CHECK(turret->current_stats.health == 580, "{0} health {1}, want 580", typeId,
+	           turret->current_stats.health);
+	for (auto part :
+	     {BodyPart::Helmet, BodyPart::Body, BodyPart::LeftArm, BodyPart::RightArm, BodyPart::Legs})
+	{
+		TEST_CHECK(turret->getNaturalArmour(part) == 57, "{0} armour {1} on part {2}, want 57",
+		           typeId, turret->getNaturalArmour(part), (int)part);
+	}
+	auto gun = turret->getFirstItemInSlot(EquipmentSlotType::RightHand);
+	TEST_REQUIRE(gun && gun->type.id == gunId, "{0} holds {1}, want {2}", typeId,
+	             gun ? gun->type.id : UString("nothing"), gunId);
+	const int load = gun->getPayloadType()->max_ammo;
+	TEST_CHECK(gun->canFire(state), "{0} cannot fire its gun", typeId);
+	TEST_CHECK(load > 0 && gun->ammo == load, "{0} starts with {1} shots of {2}", typeId, gun->ammo,
+	           load);
+	for (int spare = 0; spare < spares; spare++)
+	{
+		gun->ammo = 0;
+		gun->loadAmmo(state);
+		TEST_CHECK(gun->ammo == load, "{0} could not load spare {1}", typeId, spare + 1);
+	}
+	TEST_CHECK(turret->equipment.size() == 1, "{0} still carries {1} items", typeId,
+	           turret->equipment.size());
+	return true;
+}
+
+bool checkTurrets(GameState &state)
+{
+	return checkTurret(state, "AGENTTYPE_X-COM_BASE_TURRET_LASER",
+	                   "AEQUIPMENTTYPE_MEGAPOL_PLASMA_GUN", 1) &&
+	       checkTurret(state, "AGENTTYPE_X-COM_BASE_TURRET_DISRUPTOR",
+	                   "AEQUIPMENTTYPE_DISRUPTOR_GUN", 0);
+}
+
+} // namespace
+
+static bool test_base_turrets_carry_real_guns() { return checkTurrets(*g_state); }
+
+static bool test_older_saves_get_real_turrets()
+{
+	auto &state = *g_state;
+	const auto path = fs::temp_directory_path() / format("openapoc-old-turret-{0}", getpid());
+	std::map<UString, std::tuple<StateRef<AEquipmentType>, StateRef<AgentEquipmentLayout>,
+	                             std::map<BodyPart, int>>>
+	    current;
+	for (const UString name : {"X-COM_BASE_TURRET_LASER", "X-COM_BASE_TURRET_DISRUPTOR"})
+	{
+		auto &type = *state.agent_types.at("AGENTTYPE_" + name);
+		current[type.id] = {type.built_in_weapon_right, type.equipment_layout, type.armor};
+		auto gun = mksp<AEquipmentType>();
+		gun->id = "AEQUIPMENTTYPE_" + name;
+		gun->type = AEquipmentType::Type::Weapon;
+		state.agent_equipment[gun->id] = gun;
+		type.built_in_weapon_right = {&state, gun->id};
+		type.equipment_layout = {&state, "AGENTEQUIPMENTLAYOUT_BUILTIN"};
+		for (auto &part : type.armor)
+		{
+			part.second = 0;
+		}
+	}
+	const bool saved = state.saveGame(path.string(), true);
+	for (auto &[id, original] : current)
+	{
+		auto &type = *state.agent_types.at(id);
+		state.agent_equipment.erase(type.built_in_weapon_right.id);
+		std::tie(type.built_in_weapon_right, type.equipment_layout, type.armor) = original;
+	}
+	TEST_REQUIRE(saved, "could not write the old save");
+	auto loaded = mksp<GameState>();
+	TEST_REQUIRE(loaded->loadGame(path.string()), "could not load the old save");
+	fs::remove(path);
+	loaded->initState();
+	return checkTurrets(*loaded);
+}
+
 // Reinforcements roll their equipment on arrival. Drawing a held item whose images are not
 // loaded crashed alien building raids, so every item has to be ready before any arrive.
 static bool test_reinforcement_items_can_be_drawn()
@@ -1573,6 +1657,8 @@ int main(int argc, char **argv)
 	    {"hit_location", test_hit_location},
 	    {"blasts", test_blasts},
 	    {"older_saves_get_the_right_parts", test_older_saves_get_the_right_parts},
+	    {"base_turrets_carry_real_guns", test_base_turrets_carry_real_guns},
+	    {"older_saves_get_real_turrets", test_older_saves_get_real_turrets},
 	    {"reinforcement_items_can_be_drawn", test_reinforcement_items_can_be_drawn},
 	    {"ai_does_not_reuse_a_thrown_grenade", test_ai_does_not_reuse_a_thrown_grenade},
 	});

@@ -354,7 +354,7 @@ Yield and risk are **not measured**: 08 books 30,000 gross, 3,000 in clips and r
 ### 7.3 Who defends
 
 - **Original** `[EXE BD04, TD10]`: everyone employed and present, armed or not, plus soldiers aboard docked craft. The roster has `36 - min(12, 4 x finished Security Stations)` places; if more are present, soldiers and each staff class are cut pro rata. Each station adds four turrets (580 health, armour 57 after scaling). So technicians dilute soldiers: with two stations and 30 technicians, 17 soldiers field 10 (table in 08).
-- **Engine today** the roster matches (BD04, TD10). Turrets (TD8, TD9, open) are an invented laser type: 580 health, armour 0, Laser Sniper damage [ENGINE battlemap.cpp; common_patch agent_types.xml].
+- **Engine today** the roster and the turrets match (BD04, TD8, TD9, TD10) [ENGINE battlemap.cpp; common_patch agent_types.xml].
 - **ML-27. Garrison** = soldiers fielded after dilution, at every base, with every squad away: **8 until milestone Lethal garrison, 10 after** (08 rule 5), with lethal kit from that milestone; **12 under a named threat** (Megapol, Osiron, Diablo or Psyke hostile or taken over, or a base already attacked by a UFO). 08 does not fund 12 as a standing force: squad B stands down into the threatened base.
 - **ML-28. Never empty, never diluted.** No dispatch may leave a base below its garrison or with no armed soldier in it. A base with nobody in the building and no soldier aboard a docked craft when an attack arrives is destroyed without a fight [ENGINE base.cpp `Base::getDefenders`]; technicians count for that test and die in the battle that follows.
 

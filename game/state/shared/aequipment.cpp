@@ -293,8 +293,8 @@ static sp<AEquipment> getAutoreloadAmmoType(const AEquipment &weapon)
 	LogAssert(weapon.type->type == AEquipmentType::Type::Weapon);
 	LogAssert(weapon.getPayloadType() != weapon.type);
 
-	// Check if the auto-reload option is disabled
-	if (!Options::optionAutoReload.get())
+	// Check if the auto-reload option is disabled. Nobody can reload a base turret by hand.
+	if (!Options::optionAutoReload.get() && weapon.ownerAgent->type->inventory)
 	{
 		return nullptr;
 	}
@@ -454,7 +454,8 @@ void AEquipment::updateInner(GameState &state, unsigned int ticks)
 
 bool AEquipment::canBeUsed(GameState &state) const
 {
-	if (ownerAgent)
+	// A base turret can fire the gun it was built with before the player can use one
+	if (ownerAgent && ownerAgent->type->inventory)
 	{
 		return type->canBeUsed(state, ownerAgent->owner);
 	}
