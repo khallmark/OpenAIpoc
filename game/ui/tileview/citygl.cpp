@@ -310,9 +310,9 @@ struct CityGL::State : ExplorerGL
 				v[i][7] = tube;
 			return;
 		}
-		// Six profile quads for each strip, then two ends.
-		const int stride = 36, steps = count / stride - 2;
-		if (count % stride || (steps != 24 && steps != 3))
+		// Six profile quads for each strip and two ends come first, then the gold frame.
+		const int stride = 36, steps = count < 26 * stride ? 3 : 24;
+		if (count < (steps + 2) * stride)
 			return;
 		const bool plinth = v[18][2] == 13;
 		const int wall = (plinth ? 3 : 4) * 6;
