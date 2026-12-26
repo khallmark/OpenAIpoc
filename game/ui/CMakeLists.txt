@@ -21,7 +21,8 @@ set(CITY_MODEL_SOURCES
 # The City's GLB models, for every target that builds CITY_MODEL_SOURCES.
 set(CITY_MODELS "${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-wall.glb"
 	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-port.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-slums.glb")
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-slums.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-landmarks.glb")
 foreach(model IN LISTS CITY_MODELS)
 	if(NOT EXISTS "${model}")
 		message(FATAL_ERROR "City model ${model} is missing. The game cannot draw its city without it.")
