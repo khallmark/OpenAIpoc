@@ -13,7 +13,7 @@ The city sprite shows only a few red specks on the pod. The UFOpaedia picture sh
 ## Flight
 
 - **Food Chamber:** no route closes for hulls 5, 17 or 21. One leg for hull 5 is newly blocked, by about 0.03 units.
-- **Gate:** GATEFLIGHT
+- **Gate:** of 40,000 test legs per hull near the tubes, none is newly blocked for hulls 17 and 21. For hull 5, 7 legs are, all with both ends inside the closed heads, where no craft can get. No place is cut off, and all three portals are still reached.
 - **Farm:** only paint changed.
 
 ## For whoever merges this
@@ -30,7 +30,7 @@ The city sprite shows only a few red specks on the pod. The UFOpaedia picture sh
 
 ## Checks
 
-- An agent other than the author checked each change against the original pictures and passed it. The Food pod and the Farm's eyes were also checked in the native game's live 3D.
+- An agent other than the author checked each change against the original pictures and passed it. All three were also checked in the native game's live 3D.
 - `check_model_sources.py` passes, and so do the 36 viewer tests that the alien scene can affect.
 - The scene grows from 12.65 to 12.87 MB.
 
