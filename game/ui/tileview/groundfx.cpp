@@ -1,4 +1,5 @@
 #include "game/ui/tileview/groundfx.h"
+#include "game/ui/tileview/burning.h"
 #include "game/ui/tileview/groundgl.h"
 #include <algorithm>
 #include <cmath>
@@ -1385,22 +1386,24 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		if (double life = s.burning(); w.fire && after <= life)
 		{
 			double last = smooth((life - after) / (life * .15)), fade = life * .12;
+			const double source = noise(p.x + p.z * .73, p.y + s.end);
+			const double surge = Burning::draft(after, source);
 			for (auto &f : s.flames)
 			{
 				if (after < f.wait)
 					continue;
 				double left = smooth((f.quit + fade - after) / fade),
 				       born = std::clamp((after - f.wait) * 5, 0., 1.);
-				dot(f.at + V{0, 0, 1.5}, f.size * .75 * left, {1, .42, .08}, .5 * born * left,
-				    Shape::Fire, f.seed, &f.room);
-				// The part of the seed after the point is the flame's own clock.
-				dot(f.at, f.size * born * left * (.9 + .12 * sin(after * 11 * f.pace + f.seed * 5)),
-				    {1, .5, .1}, .95 * std::min(1., left * 3), Shape::Flame,
-				    f.seed + fmod(after * f.pace * .055, 1), &f.room);
-				double k = fmod(after * f.pace * .8 + noise(f.seed), 1);
+				const double seed = noise(f.seed, source), clock = (after - f.wait) * f.pace;
+				const double heat = .4 * surge + .6 * Burning::draft(clock, seed);
+				dot(f.at + V{0, 0, 1.5}, f.size * .75 * left, {1, .35, .06},
+				    .44 * born * left * heat, Shape::Fire, f.seed, &f.room);
+				dot(f.at, f.size * born * left * heat, {1, .5, .1}, .96 * std::min(1., left * 3),
+				    Shape::Flame, Burning::field(clock, seed), &f.room);
+				double k = fmod(clock * .8 + seed, 1);
 				dot(f.at + V{sin(after * 3 + f.seed) * 3 * k, 0, f.size * .8 + k * 16},
-				    .9 * (1 - k) * left + .2, {1, .55, .15}, (1 - k) * left, Shape::Orb, 0,
-				    &f.room);
+				    .9 * (1 - k) * left + .2, {1, .55, .15}, 4 * k * (1 - k) * left * born,
+				    Shape::Orb, 0, &f.room);
 				// Embers lie flat on the floor.
 				dot(f.at, f.size * (.5 + .4 * noise(f.seed, 2)), {1, .3, .06},
 				    (1 - left) * last * (.55 + .3 * sin(after * 4 * f.pace + f.seed * 5)),
@@ -1423,11 +1426,10 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 				    j * 7 + floor(turn) * 3, &s.room);
 			}
 			double burn = smooth(after / .5) * smooth((life * .88 - after) / (life * .35));
+			const double pulse = (.3 + burn * 2 * surge) / (.3 + burn * 2);
 			light({p.x + s.normal.x * 5, p.y + s.normal.y * 5, s.floor + 9},
-			      V{1, .26, .06} + V{0, .24, .1} * burn,
-			      smooth(after / .3) * last *
-			          (.3 + burn * (1.9 + .4 * sin(after * 23) * sin(after * 9.1))),
-			      60 + w.fire * 1.6);
+			      (V{1, .26, .06} + V{0, .24, .1} * burn) * pulse,
+			      smooth(after / .3) * last * (.3 + burn * 2), 60 + w.fire * 1.6);
 		}
 		if (w.kind == Kind::laser && after <= 1.6)
 		{

@@ -1,5 +1,6 @@
 #include "game/ui/tileview/live3d/battle.h"
 #include "battlestamps.h"
+#include "game/ui/tileview/burning.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -18,6 +19,7 @@ enum Shape
 	Glow,
 	Fire,
 	Smoke,
+	Orb = 4,
 	Flame = 13
 };
 
@@ -80,20 +82,36 @@ GroundFx effects(const OABattleFrame &frame, const GroundCamera &camera)
 			}
 			continue;
 		}
+		if (c.kind == OA_FIRE)
+		{
+			const float surge = Burning::draft(frame.seconds, c.seed), heat = 1 - c.age;
+			const float soot[]{.26f, .23f, .22f}, coal[]{1, .28f, .04f};
+			for (int n = 0; n < 5; n++)
+			{
+				const auto f = Burning::tongue(frame.seconds, c.seed, n, c.radius, surge);
+				float at[]{c.position[0] + f.x, c.position[1] + f.y, c.position[2]};
+				const float k = f.spark, u = f.smoke;
+				sprite(at, 0, f.size * (.25f + .75f * heat), c.color, c.alpha, Flame, f.gas);
+				sprite(at, 1, c.radius * .38f, coal, (.25f + .45f * c.age) * surge, Glow, 0);
+				at[0] += k * 3;
+				sprite(at, c.radius * (.4f + k), .9f, c.color, 4 * k * (1 - k) * heat, Orb, 0);
+				if (n < 3)
+				{
+					at[0] += u * 5 - k * 3;
+					sprite(at, c.radius * (.45f + u), c.radius * (.45f + .65f * u), soot,
+					       (1 + c.age) * u * (1 - u), Smoke, std::floor(f.gas));
+				}
+			}
+			continue;
+		}
 		const int puffs = 3;
 		for (int n = 0; n < puffs; n++)
 		{
-			const float turn = c.seed * 6.28f + n * 2.1f + (c.kind == OA_SMOKE ? t * .15f : 0),
-			            out = c.radius * .35f;
+			const float turn = c.seed * 6.28f + n * 2.1f + t * .15f, out = c.radius * .35f;
 			const float at[3]{c.position[0] + std::cos(turn) * out,
 			                  c.position[1] + std::sin(turn) * out, c.position[2]};
-			if (c.kind == OA_SMOKE)
-				// As thin as the classic view's dots: whoever stands in it must stay in sight.
-				sprite(at, 6 + n * 3.f, c.radius, c.color, c.alpha * .3f, Smoke, c.seed * 90 + n);
-			else
-				// The part of the seed after the point is the flame's own clock.
-				sprite(at, 0, c.radius * (n ? .7f : 1), c.color, .95f * c.alpha, Flame,
-				       std::floor(c.seed * 90) + n + std::fmod(t * (.8f + n * .15f) * .055f, 1.f));
+			// As thin as the classic view's dots: whoever stands in it must stay in sight.
+			sprite(at, 6 + n * 3.f, c.radius, c.color, c.alpha * .3f, Smoke, c.seed * 90 + n);
 		}
 	}
 	for (int i = 0; i < frame.shotCount; i++)

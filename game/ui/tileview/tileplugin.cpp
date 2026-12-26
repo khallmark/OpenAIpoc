@@ -486,15 +486,18 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		return &objects.back();
 	};
 
-	auto effect = [&](const sp<Doodad> &doodad)
+	auto effect = [&](const sp<Doodad> &doodad, bool wreck = false)
 	{
 		if (doodad && doodad->tileObject)
 			if (auto image = doodad->getSprite())
 			{
 				auto sprite =
 				    picture(image, Vec2<float>(doodad->getImageOffset()) * -1.0f, palette);
-				add(doodad->getPosition(), sprite);
-				shine(doodad->getPosition(), doodad->getPosition(), sprite, 110);
+				auto object = add(doodad->getPosition(), sprite);
+				if (!wreck)
+					shine(doodad->getPosition(), doodad->getPosition(), sprite, 110);
+				else if (object)
+					object->type = "DOODAD_13_SMOKE_FUME";
 			}
 	};
 	std::map<UString, Heading> shown;
@@ -504,7 +507,8 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	{
 		if (!v->tileObject || v->city != state.current_city)
 			continue;
-		effect(v->smokeDoodad);
+		// The repeating fume belongs to the wreck, not the one-shot impact.
+		effect(v->smokeDoodad, true);
 		// Pick the classic picture that this camera would see. At 45 degrees it is
 		// the one the classic view draws.
 		sp<Image> image;

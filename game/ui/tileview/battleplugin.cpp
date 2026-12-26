@@ -22,6 +22,7 @@
 #include "game/state/tilemap/tilemap.h"
 #include "game/state/tilemap/tileobject_battleunit.h"
 #include "game/state/tilemap/tileobject_shadow.h"
+#include "game/ui/tileview/burning.h"
 #include "game/ui/tileview/citymesh.h"
 #include "game/ui/tileview/tileplugin.h"
 #include <SDL_loadso.h>
@@ -249,16 +250,23 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	}
 
 	std::vector<OACloud> clouds;
-	std::vector<OALight> lights;
+	const double seconds = state.gameTime.getTicks() / double(TICKS_PER_SECOND);
+	struct Lamp
+	{
+		OALight light;
+		float pulse;
+	};
+	std::vector<Lamp> lamps;
 	std::vector<OAShot> shots;
-	auto shine = [&](Vec3<float> from, Vec3<float> to, Vec3<float> color, float radius)
+	auto shine =
+	    [&](Vec3<float> from, Vec3<float> to, Vec3<float> color, float radius, float pulse = 1)
 	{
 		OALight light{};
 		put(light.position, from * TEXELS);
 		put(light.tail, (to - from) * TEXELS);
 		put(light.color, color);
 		light.radius = radius;
-		lights.push_back(light);
+		lamps.push_back({light, pulse});
 	};
 	const Vec3<float> flame{1, .5f, .16f};
 
@@ -355,10 +363,14 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		units.push_back(o);
 		if (u.fireDebuffTicksRemaining > 0)
 		{
-			OACloud cloud{OA_FIRE, {}, 10, {flame.x, flame.y, flame.z}, .8f, .5f, o.phase / 10};
+			const float left =
+			    std::min(1.f, float(u.fireDebuffTicksRemaining) / (3 * TICKS_PER_SECOND));
+			OACloud cloud{OA_FIRE, {},       10,          {flame.x, flame.y, flame.z},
+			              .8f,     1 - left, o.phase / 10};
 			put(cloud.position, u.position * TEXELS);
 			clouds.push_back(cloud);
-			shine(u.position, u.position, flame, 60);
+			shine(u.position, u.position, flame * (.3f + .7f * left), 60,
+			      Burning::draft(seconds, cloud.seed));
 		}
 	}
 
@@ -382,10 +394,14 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		    !visible(h->position))
 			continue;
 		const bool fire = h->hazardType->fire;
-		// A fire starts small, burns full at stage one and dies out at eleven.
+		// Scheduled fires advance their overlay, not the legacy age counter.
+		const int stage = BattleHazard::fireOverlayStage(h->fireOverlay);
 		const float strength =
-		    fire ? 1 - std::abs(float(h->age) / 10 - 1) / 11
-		         : 1 - std::min(1.f, float(h->age) / float(std::max(1u, h->lifetime))) * .6f;
+		    !fire        ? 1 - std::min(1.f, float(h->age) / float(std::max(1u, h->lifetime))) * .6f
+		    : stage >= 0 ? std::min(1.f, BattleHazard::fireOverlayPower(state.fireHazardPowerTable,
+		                                                                h->fireOverlay) /
+		                                     75.f)
+		                 : std::max(0.f, 1 - std::abs(float(h->age) / 10 - 1) / 11);
 		OACloud cloud{};
 		cloud.kind = fire ? OA_FIRE : OA_SMOKE;
 		put(cloud.position, h->position * TEXELS);
@@ -395,11 +411,12 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		put(cloud.color, color);
 		cloud.alpha = fire ? .6f + .4f * strength : strength;
 		cloud.age = 1 - strength;
-		cloud.seed = std::fmod(h->position.x * .37f + h->position.y * .71f, 1.f);
+		cloud.seed = fire ? Burning::source(cloud.position)
+		                  : std::fmod(h->position.x * .37f + h->position.y * .71f, 1.f);
 		clouds.push_back(cloud);
 		if (fire)
 			shine(h->position + Vec3<float>{0, 0, .3f}, h->position + Vec3<float>{0, 0, .3f},
-			      flame * (.4f + .6f * strength), 70);
+			      flame * (.16f + .84f * strength), 70, Burning::draft(seconds, cloud.seed));
 	}
 	for (const auto &d : battle.doodads)
 	{
@@ -457,10 +474,18 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		return std::max({light.color[0], light.color[1], light.color[2]}) * light.radius /
 		       (100 + std::hypot(x, y));
 	};
-	std::stable_sort(lights.begin(), lights.end(),
-	                 [&](const OALight &a, const OALight &b) { return strength(a) > strength(b); });
-	if (lights.size() > 8)
-		lights.resize(8);
+	// Rank the steady light first so a flicker cannot evict the next tile's lamp.
+	std::stable_sort(lamps.begin(), lamps.end(), [&](const Lamp &a, const Lamp &b)
+	                 { return strength(a.light) > strength(b.light); });
+	std::vector<OALight> lights;
+	for (auto &[light, pulse] : lamps)
+	{
+		for (auto &c : light.color)
+			c *= pulse;
+		lights.push_back(light);
+		if (lights.size() == 8)
+			break;
+	}
 
 	OABattleFrame frame{};
 	frame.tileset = tilesets.front().c_str();
@@ -493,7 +518,7 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	frame.walls = look.walls;
 	frame.width = size.x;
 	frame.height = size.y;
-	frame.seconds = state.gameTime.getTicks() / double(TICKS_PER_SECOND);
+	frame.seconds = seconds;
 	OATileImage result{};
 	if (!api->scene(instance, &frame, &result) || !result.rgba || result.width != size.x ||
 	    result.height != size.y)

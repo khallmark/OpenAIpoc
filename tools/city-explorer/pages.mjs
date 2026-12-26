@@ -154,6 +154,7 @@ if(originals){
  console.log(`Originals: sprites of ${looks} models, ${paintings} UFOpaedia pictures, ${vehicles.length} old vehicles`);
 }else console.log('Originals: disabled');
 files.set('scene-light.js',source('scene-light.js'));
+files.set('ground/burning.js',source('ground/burning.js'));
 files.set('fields.js',source('fields.js'));
 files.set('surface-light.js',source('surface-light.js'));
 for(const file of readdirSync(new URL('materials/',import.meta.url)))files.set(`materials/${file}`,source(`materials/${file}`));
@@ -190,7 +191,7 @@ let page=source('explore.template').replace('/*private*/',()=>source('decode.js'
  .replace('/*toronto*/',()=>source('toronto.js'))
  .replace('/*nav*/',()=>source('nav.js'))
  .replace('/*study*/',()=>source('study.js'))
- .replace('/*scene-light*/',"const {cityLight,nearbyGLSL,bindNearby}=await import('./scene-light.js');")
+ .replace('/*scene-light*/',"const {cityLight,nearbyGLSL,bindNearby}=await import('./scene-light.js'); const {draft,flameGLSL}=await import('./ground/burning.js');")
  .replace(' data-only="city"','')
  .replace('/*landmarks*/','').replace(/<button class="source"[^>]*>[^<]*<\/button\s*>/g,'')
  .replace('original sampling','point sampling');

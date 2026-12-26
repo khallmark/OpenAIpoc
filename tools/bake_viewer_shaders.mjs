@@ -7,6 +7,7 @@ import { groundEffects } from './bake_ground_fx.mjs';
 import { uncloakedGLSL } from './city-explorer/fields.js';
 import { nearbyGLSL } from './city-explorer/scene-light.js';
 import { hidingGLSL, outsidePaint, outsideVertex, wastelandGLSL } from './city-explorer/wasteland.js';
+import { flameGLSL } from './city-explorer/ground/burning.js';
 import * as surfaceLight from './city-explorer/surface-light.js';
 import { GAME_CODES } from './city-explorer/ground/casino.js';
 import { partOf } from './city-explorer/alien/terrain.mjs';
@@ -207,9 +208,25 @@ precision highp float;
 uniform sampler2D picture;
 uniform vec4 tint;
 uniform bool sprite;
+uniform vec3 plume;
 in vec2 st;
 out vec4 color;
+${flameGLSL}
 void main(){
+ if(plume.x>0.){
+  vec2 q=st*2.-1.;
+  float seed=floor(plume.y), rise=fract(plume.y)*256.;
+  if(plume.x==1.){
+   float n=billow(q*2.6+vec2(seed,-rise));
+   color=vec4(vec3(.21+.14*n),1.-smoothstep(.12,1.,length(q)+.42*n));
+  }else if(plume.x==2.){
+   color=burningGas(q,seed,rise);
+   color.a*=smoothstep(-1.,-.53,q.y-.5*q.x*q.x);
+  }
+  else color=vec4(1.,.54,.12,exp(-dot(q,q)*4.));
+  color.a*=plume.z;
+  return;
+ }
  color=tint;
  if(sprite)color*=texture(picture,st);
  if(color.a<.02)discard;

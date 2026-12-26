@@ -41,6 +41,7 @@ class Fleet
 	void drawCurtain(const OASceneFrame &frame, const CityCamera &camera,
 	                 const std::vector<City3D::Instance> &walls, const std::vector<int> &built);
 	static bool isGate(const OASceneObject &object);
+	static bool isWreckPlume(const OASceneObject &object);
 	// Draw the gates that draw() found, over the finished picture of the city. Its colour and
 	// depth are on the texture units of Air. See gates.cpp.
 	bool drawGates(const OASceneFrame &frame, const CityCamera &camera);
@@ -184,5 +185,6 @@ class Fleet
 	void drawModel(const Piece &piece, double scale, float opacity);
 	void drawGlows();
 	void drawSprite(const OASceneObject &object, const OASceneFrame &frame);
+	void drawPlume(const OASceneObject &object, const OASceneFrame &frame);
 };
 } // namespace OpenApoc

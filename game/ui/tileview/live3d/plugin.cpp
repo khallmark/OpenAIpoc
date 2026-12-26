@@ -1,3 +1,4 @@
+#include "game/ui/tileview/burning.h"
 #include "game/ui/tileview/citygl.h"
 #include "game/ui/tileview/cityinput.h"
 #include "game/ui/tileview/live3d/air.h"
@@ -408,6 +409,19 @@ struct View
 				const auto point = [](const float *v) { return Vec3<float>{v[0], v[1], v[2]}; };
 				light.sources.push_back(
 				    {point(shot.position), point(shot.tail), shot.radius, point(shot.color), 1});
+			}
+			for (int i = 0; i < frame.objectCount && light.sources.size() < 8; i++)
+			{
+				const auto &object = frame.objects[i];
+				if (!Fleet::isWreckPlume(object))
+					continue;
+				const auto p = object.position;
+				const float glow = Burning::draft(frame.seconds, Burning::source(p));
+				light.sources.push_back({{p[0], p[1], p[2] + glow * 6},
+				                         {0, 0, 0},
+				                         74,
+				                         {glow, glow * .42f, glow * .1f},
+				                         1});
 			}
 		}
 		// The last four entries pulse for UI indicators. A change repaints every texture.
