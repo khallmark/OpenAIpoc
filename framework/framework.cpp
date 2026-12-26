@@ -5,6 +5,7 @@
 #include "framework/data.h"
 #include "framework/event.h"
 #include "framework/filesystem.h"
+#include "framework/framefilter.h"
 #include "framework/harness.h"
 #include "framework/image.h"
 #include "framework/jukebox.h"
@@ -66,6 +67,9 @@ namespace OpenApoc
 UString Framework::getDataDir() const { return Options::dataPathOption.get(); }
 
 UString Framework::getCDPath() const { return Options::cdPathOption.get(); }
+
+static ConfigOptionString frameFilterPath("Framework", "FrameFilter",
+                                          "Absolute path to a trusted native frame filter");
 
 Framework *Framework::instance = nullptr;
 class FrameworkPrivate
@@ -137,6 +141,7 @@ class FrameworkPrivate
 	Vec2<int> touchPressPoint{0, 0};  // the same place in window points
 	Uint32 touchPressStartTicks = 0;
 
+	up<FrameFilter> frameFilter;
 	up<ThreadPool> threadPool;
 	up<Harness> harness;
 
@@ -440,6 +445,7 @@ bool Framework::run(sp<Stage> initialStage)
 	}
 	size_t frame = 0;
 	LogInfo("Program loop started");
+	p->frameFilter = FrameFilter::load(frameFilterPath.get());
 
 	// The SIMULATION rate: every update() advances the game by a fixed step, so it sets game
 	// speed. Rendering runs on its own clock at RenderFPS - by default the display's
@@ -670,6 +676,11 @@ std::chrono::steady_clock::time_point Framework::renderFrame()
 			this->renderer->clear();
 			this->renderer->drawScaled(p->scaleSurface, {0, 0}, p->drawableSize);
 		}
+		if (p->frameFilter)
+		{
+			p->frameFilter->present(*renderer, p->ProgramStages.current()->frameView(),
+			                        p->displaySize);
+		}
 		{
 			this->renderer->flush();
 			this->renderer->newFrame();
@@ -737,6 +748,8 @@ void Framework::processEvents()
 			LogError("Invalid event on queue");
 			continue;
 		}
+		if (p->frameFilter)
+			p->frameFilter->observe(*e);
 		this->cursor->eventOccured(e.get());
 		if (e->type() == EVENT_KEY_DOWN)
 		{
@@ -1546,6 +1559,7 @@ void Framework::displayInitialise()
 
 void Framework::displayShutdown()
 {
+	p->frameFilter.reset();
 	this->cursor.reset();
 	if (!p->window)
 	{

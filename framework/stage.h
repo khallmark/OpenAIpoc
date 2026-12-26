@@ -1,5 +1,6 @@
 #pragma once
 
+#include "framework/framefilter_api.h"
 #include "framework/logger.h"
 #include "library/sp.h"
 #include "library/strings.h"
@@ -125,6 +126,8 @@ class Stage : public std::enable_shared_from_this<Stage>
 	        *Boolean* This stage kept the player's progress, so those below it need not
 	*/
 	virtual bool enterBackground() { return false; }
+
+	virtual OAView frameView() const { return {}; }
 
 	/*
 	    Function: IsTransition
