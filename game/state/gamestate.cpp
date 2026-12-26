@@ -1901,7 +1901,47 @@ const std::vector<GameState::OwnedVehicles> &GameState::getVehiclesByOwner() con
 	return vehiclesByOwner;
 }
 
-void GameState::update(unsigned int ticks)
+void GameState::updateCityCountdowns(unsigned ticks, bool turbo)
+{
+	const bool counting = current_city.id == "CITYMAP_HUMAN" && !turbo;
+	const auto end = gameTime.getTicks() + ticks;
+	// Saves store absolute deadlines. Move them with the clock while a countdown is frozen.
+	if (!counting)
+	{
+		nextInvasion += ticks;
+	}
+	// UFO2P 0xCFA51: normal expiry precedes the calendar, including on a fifth minute.
+	else if (nextInvasion <= end)
+	{
+		invasion();
+		// The clock has not moved yet, and the new delay starts at the end of this step.
+		nextInvasion += ticks;
+	}
+
+	auto company = organisations.find("ORG_TRANSTELLAR");
+	if (company == organisations.end())
+	{
+		return;
+	}
+	for (auto &m : company->second->recurring_missions[{this, "CITYMAP_HUMAN"}])
+	{
+		if (!m.usesSpaceLinerSchedule())
+		{
+			continue;
+		}
+		if (!counting)
+		{
+			m.time += ticks;
+		}
+		else if (m.time <= end)
+		{
+			m.execute(*this, current_city, {this, company->first});
+			m.time += ticks;
+		}
+	}
+}
+
+void GameState::update(unsigned int ticks, bool turbo)
 {
 	if (this->current_battle)
 	{
@@ -1926,7 +1966,7 @@ void GameState::update(unsigned int ticks)
 			{
 				const unsigned untilBoundary = interval - gameTime.getTicks() % interval;
 				const unsigned step = std::min(ticks, untilBoundary);
-				update(step);
+				update(step, turbo);
 				ticks -= step;
 			}
 			return;
@@ -2006,14 +2046,12 @@ void GameState::update(unsigned int ticks)
 			current_city->dispatchAmbientTraffic(*this);
 		}
 
+		updateCityCountdowns(ticks, turbo);
+
 		const uint64_t secondsCrossed =
 		    GameTime::intervalsCrossed(gameTime.getTicks(), ticks, TICKS_PER_SECOND);
 		gameTime.addTicks(ticks);
 
-		if (gameTime.getTicks() > nextInvasion)
-		{
-			invasion();
-		}
 		// Once per second crossed, not once per call: a turbo step crosses 300 seconds, and the
 		// per-second work is fuel burn, so one call per step let craft fly turbo on 1/300th of
 		// their fuel. The per-second hooks accumulate and are safe to repeat at one timestamp.
@@ -2069,6 +2107,33 @@ void GameState::updateEndOfSecond()
 
 void GameState::updateEndOfFiveMinutes()
 {
+	if (current_city.id == "CITYMAP_HUMAN")
+	{
+		// UFO2P 0xAD1DF: reset both liners before the independent five-minute debit.
+		auto company = organisations.find("ORG_TRANSTELLAR");
+		if (company != organisations.end())
+		{
+			for (auto &m : company->second->recurring_missions[current_city])
+			{
+				if (m.usesSpaceLinerSchedule())
+				{
+					m.time = gameTime.getTicks() + vanillaTicks(randBoundsInclusive(rng, 0, 10000));
+				}
+			}
+		}
+
+		// The calendar takes five minutes more off the countdown, even after a partial turbo jump.
+		// Equality leaves zero until the next check.
+		if (nextInvasion < gameTime.getTicks() + TURBO_TICKS)
+		{
+			invasion();
+		}
+		else
+		{
+			nextInvasion -= TURBO_TICKS;
+		}
+	}
+
 	// TakeOver calculation stops when org is taken over.
 	// FUN_0006fd9c never checks X-COM (slot 0) or the Aliens (slot 1).
 	for (auto &o : this->organisations)
@@ -2763,7 +2828,7 @@ void GameState::updateTurbo()
 	{
 		ticksToUpdate -= align;
 	}
-	this->update(ticksToUpdate);
+	this->update(ticksToUpdate, true);
 	this->updateAfterTurbo();
 }
 
