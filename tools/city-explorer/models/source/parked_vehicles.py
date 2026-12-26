@@ -62,11 +62,11 @@ def canopy(name):
 
 
 def livery(name):
-    """The police sprites of the maps have a deeper blue and plain white, both matt:
-    under the lamps of the garage a metallic coat turns pale."""
+    """The sprites of the maps have a deeper blue, a clearer yellow and plain white, all
+    matt: under the lamps of a garage a metallic coat turns pale."""
     def ours(*rest):
         keep = dict(STYLE)
-        STYLE.update(police=0x0419C4, paint=(None, 0.42, 0.0), plate=(0xF4F5F8, 0.42, 0.0))
+        STYLE.update(police=0x0419C4, taxi=0xF0DA10, paint=(None, 0.42, 0.0), plate=(0xF4F5F8, 0.42, 0.0))
         try:
             finishes(*rest)
         finally:
@@ -79,6 +79,6 @@ hollow = lambda name: partial(hollow_cabin, inside=f"{name}.lining.suit")
 MODELS = {
     "police-car-parked": parked(police_car, "police-car-parked", tub(-3.45, 1.45, 1.62, 3.2), 0.50, car, tags("02", 176, 204), cabin=hollow, finishes=livery),
     "police-hovercar-parked": parked(police_hovercar, "police-hovercar-parked", tub(-3.75, 1.20, 1.42, 2.1), 0.55, hovercar, tags("02", 136, 139) + tags("02", 142, 175), Mesh=canopy, finishes=livery),
-    "airtaxi-parked": parked(airtaxi, "airtaxi-parked", tub(-3.55, 1.65, 1.52, 2.3), 0.55, taxi, tags("25", 183, 220), cabin=hollow),
+    "airtaxi-parked": parked(airtaxi, "airtaxi-parked", tub(-3.55, 1.65, 1.52, 2.3), 0.55, taxi, tags("25", 183, 220), cabin=hollow, finishes=livery),
 }
 USES = ["city_vehicle_parts.py", "parked_vehicle_parts.py", "airtaxi.py", "police_car.py", "police_hovercar.py"]
