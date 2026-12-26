@@ -63,10 +63,26 @@ const scrap={
 
 export default {
     runs:{
+        1:'175:01F13',
+        2:'327:02F131',
+        3:'136:03F131-134',
+        5:'141:01F13',
         6:'381:06F193 382:06F195',
-        8:'169:08F5 170:08F9-10',
-        28:'242:28F1-5 247:28F7-12 253:28F14-18 366:28F169-170 414:28F223-232',
+        7:'257:01F13',
+        8:'169:08F5 170:08F9-10 174:01F13 220:08F74 221:08F76-77 323:03F134',
+        10:'229:01F13 331:03F134',
+        11:'119:01F13',
+        21:'140:03F131-132',
+        22:'179:01F13',
+        23:'173:02F131 174:03F131-134 204:01F13',
+        25:'99:25F22 117:01F13',
+        26:'99:03F131-132 106:03F134 114:25F22 115:01F13',
+        28:'242:28F1-5 247:28F7-12 253:28F14-18 309:28F84 366:28F169-170 414:28F223-232',
+        32:'114:01F13 140:02F131 153:03F134 159:25F22',
+        33:'117:01F13',
+        35:'162:35F38',
         37:'446:37F213-225',
+        50:'217:25F22',
         51:'185:51F110 186:51F115-116 188:51F118',
         52:'145:52F109 146:52F111 147:51F115 148:52F116-117',
         55:'168:52F109 169:55F110 170:52F111 171:55F113 172:52F116-117 174:55F116',
@@ -75,7 +91,9 @@ export default {
     },
     kinds:[
         girder,post,pier,masonry,scrap,
-        {name:'Wreck of a fight',placed:0,copies:wreckage.map(([tag,model,yaw])=>one(tag,model,yaw ? {yaw} : {}))},
+        // The pieces of a gate fill their storey. Their flat sides must stay inside its edges.
+        {name:'Wreck of a fight',placed:7509,copies:wreckage.map(([tag,model,yaw])=>
+            one(tag,model,{...(yaw && {yaw}),...(model.startsWith('gate-') && {scale:.998})}))},
         {name:'Ruined bathtub',placed:21,model:'ruined-bathtub',copies:[{cells:{'28F169':[0,0,0],'28F170':[1,0,0]},at:[24,12,1]}]},
         {name:'Brown mound',placed:6,model:'brown-mound',copies:[{cells:{'28F5':[0,0,0]}}]},
     ],

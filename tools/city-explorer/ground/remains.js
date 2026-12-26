@@ -420,7 +420,7 @@ const wrecks={
     'shattered-thicket':'07F212',
     'shattered-twin':'01F227',
     'shop-rubble-cairn':'12F234',
-    'shop-rubble-prong':'11F61 12F230 22F64 28F88',
+    'shop-rubble-prong':'11F61 12F230 28F88',
     'shop-rubble-slabs':'03F133 04F207 10F249 12F225 27F254',
     'tubes-rubble-boulder':'25F22 35F202',
     'tubes-rubble-pillar':'04F210 35F198',

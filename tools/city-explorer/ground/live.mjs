@@ -4,7 +4,7 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {loadModels, modelOf} from './library.js';
 import {prepare} from './model.js';
-import {bindings, fences, fittedModel, fixtures, inks, modelsOf, objects, propModels, wholes, wrecked} from './props.js';
+import {bindings, fences, fittedModel, fixtures, inks, modelsOf, objects, propModels, wholes, wrecked, wreckModels} from './props.js';
 import {tilesetStamp} from './stamps.mjs';
 import {surfaceMap, surfaces} from './surfaces.js';
 
@@ -43,7 +43,7 @@ globalThis.OffscreenCanvas = class {
     }
 };
 const wrecks = wrecked(pack);
-const {failed} = await loadModels([...new Set([...modelsOf(pack.id), ...wrecks.map(([, tag]) => fittedModel(tag))])], inks, {get: async id => {
+const {failed} = await loadModels([...new Set([...modelsOf(pack.id), ...wreckModels(wrecks)])], inks, {get: async id => {
     const file = readFileSync(new URL(`../models/glb/${id}.glb`, import.meta.url));
     return file.buffer.slice(file.byteOffset, file.byteOffset + file.length);
 }});

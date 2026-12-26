@@ -107,9 +107,13 @@ export const bindings=(set,style='vanilla')=>[
 ].sort((a,b)=>a[0]-b[0]);
 // The wrecks and heaps among the parts of a pack. Only the game's packs have them: the web viewer
 // puts them down by remains.js.
-const wreckTags=new Set(wreckage.map(([tag])=>tag));
-export const wrecked=({parts},style='enhanced')=>style==='enhanced' ? Object.values(parts ?? {})
-    .filter(([,,,tag])=>wreckTags.has(tag)).map(([sprite,,,tag])=>[sprite,tag]) : [];
+const wreckModel=new Map(wreckage);
+export const wrecked=({id,parts},style='enhanced')=>{
+    if (style!=='enhanced' || !parts) return [];
+    const bound=new Set(bindings(id.slice(0,2),style).map(([sprite])=>sprite));
+    return Object.values(parts).filter(([sprite,,,tag])=>wreckModel.has(tag) && !bound.has(sprite)).map(([sprite,,,tag])=>[sprite,tag]);
+};
+export const wreckModels=wrecks=>[...new Set(wrecks.map(([,tag])=>wreckModel.get(tag)))];
 // Sprites that a slope has besides its own, see group-corphq-hills.js.
 export const lent=(set,style)=>style==='enhanced' ? groups.flatMap(g=>unpack(g.lent?.[Number(set)])) : [];
 
@@ -331,7 +335,7 @@ export function propModels({set,vertices,atlas,views}, style='vanilla') {
     const wrecks=wrecked(set,style), list=[...bindings(set.id.slice(0,2),style),...wrecks], tags=new Map([...list,...lent(set.id.slice(0,2),style)]);
     if (!list.length) return {vertices,scene:map=>map};
     const models=new Map(), meshes=new Map(), chunks=[];
-    const coats=arrange(style==='enhanced' ? [...new Set([...modelsOf(set.id),...wrecks.map(([,tag])=>fittedModel(tag))])].filter(id=>modelOf(id)?.coat) : []), places=[];
+    const coats=arrange(style==='enhanced' ? [...new Set([...modelsOf(set.id),...wreckModels(wrecks)])].filter(id=>modelOf(id)?.coat) : []), places=[];
     let size=vertices.length;
     const store=({data,model,also=[],coat})=>{
         const spots=[model,...also].map(id=>coats.spots.get(id));
