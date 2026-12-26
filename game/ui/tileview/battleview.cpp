@@ -38,6 +38,7 @@
 #include "game/state/rules/battle/battlemapparttype.h"
 #include "game/state/rules/battle/damage.h"
 #include "game/state/rules/city/facilitytype.h"
+#include "game/state/savemanager.h"
 #include "game/state/shared/aequipment.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/tileobject_battlehazard.h"
@@ -3617,6 +3618,12 @@ void BattleView::orderHeal(BodyPart part)
 	auto unit = battle.battleViewSelectedUnits.front();
 
 	unit->useMedikit(*state, part);
+}
+
+bool BattleView::enterBackground()
+{
+	// A skirmish must not replace the campaign that the last automatic save holds.
+	return battle.skirmish || SaveManager().specialSaveGame(SaveType::Auto, state);
 }
 
 void BattleView::showStrategyMap(bool show)

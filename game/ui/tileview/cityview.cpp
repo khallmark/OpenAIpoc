@@ -44,6 +44,7 @@
 #include "game/state/rules/city/vammotype.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/rules/city/vequipmenttype.h"
+#include "game/state/savemanager.h"
 #include "game/state/shared/agent.h"
 #include "game/state/shared/doodad.h"
 #include "game/state/shared/organisation.h"
@@ -4134,6 +4135,8 @@ void CityView::initiateBuildingMission(sp<GameState> state, StateRef<Building> b
 	         state, building->owner, Building::getId(*state, building), inBuilding, raid,
 	         loadBattleBuilding(state, building, hotseat, raid, agents, nullptr))});
 }
+
+bool CityView::enterBackground() { return SaveManager().specialSaveGame(SaveType::Auto, state); }
 
 void CityView::showStrategyMap(bool show)
 {
