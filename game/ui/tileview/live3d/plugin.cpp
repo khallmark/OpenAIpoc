@@ -487,13 +487,15 @@ struct View
 		const std::function<void(const std::array<unsigned, 3> &)> finish =
 		    [&](const std::array<unsigned, 3> &targets)
 		{
-			finished = air.draw(targets, camera, frame, light, *city->light,
-			                    [&]
-			                    {
-				                    // The gates shine through the murk.
-				                    return (!alien || murk.draw(camera, size, light.night)) &&
-				                           fleet->drawGates(frame, camera);
-			                    });
+			finished = air.draw(
+			    targets, camera, frame, light, *city->light,
+			    [&]
+			    {
+				    // The gates shine through the murk.
+				    return (!alien || murk.draw(camera, size, light.night)) &&
+				           fleet->drawGates(frame, camera);
+			    },
+			    alien ? 1 : 0);
 		};
 		if (!gpu.render(city->mesh, camera, size, palette, nullptr,
 		                {CityMesh::Style::Upscaled, true, !dynamic && view.dusk, nullptr, &objects,
