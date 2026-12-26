@@ -105,12 +105,12 @@ const fight = (hash, seed, from, step, frames, setup='') => async (page, url) =>
 // stay whole, so this holds only the cost of the effects.
 const blasts = zoom => async (page, url) => {
     await ground(page, url, '02/plan0/2');
-    await page.run(`(async()=>{perf.arm(7,2);const {world,spans,impactAt,random}=await import('/ground/battle.js'),{arsenal}=await import('/ground/arsenal.js');
+    await page.run(`(async()=>{perf.arm(7,2);const {world,impactAt,random}=await import('/ground/battle.js'),{arsenal}=await import('/ground/arsenal.js');
         const t=perf.timeline(),at=t.blasts.find(b=>b.weapon==='launcher').at,map=perf.scene();
         for(const k of ['removals','debris','scorch','shots','hits','acts','blasts','particles','lights'])t[k].length=0;
         t.duration=40;const w=world(map);
         for(const [x,y] of [[0,0],[-20,10],[-30,35],[-40,-10],[-45,45],[-60,20],[-10,70],[-70,45]])
-            impactAt(t,w,{...arsenal.launcher,power:0},'launcher',5,{point:[at[0]+x,at[1]+y,at[2]],normal:[0,0,1],part:null},random(7),()=>[.5,.5,.5],spans(w),new Set(),{z:1});
+            impactAt(t,w,{...arsenal.launcher,power:0},'launcher',5,{point:[at[0]+x,at[1]+y,at[2]],normal:[0,0,1],part:null},random(7),()=>[.5,.5,.5],{until(){}});
         t.particles.sort((a,b)=>a.t-b.t);t.scorch.length=0;perf.focus(at,${zoom})})()`);
     return {frames: 60, body: 'return perf.frame(6.2+i*.001)'};
 };

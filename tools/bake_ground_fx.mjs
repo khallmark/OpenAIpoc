@@ -10,6 +10,7 @@ export function groundEffects(root, art) {
     const local = (src) => src.replace(/^import .*$/gm, '').replace(/^export /gm, '');
     const constants = (source, names) => Function('nearbyGLSL', 'flameGLSL', local(source) + `\nreturn {${names}}`)(nearbyGLSL, flameGLSL);
     const { weapons, suits, program, RISE } = constants(read('battle'), 'weapons,suits,program,RISE');
+    const { kinds, named, sets, strengthsOf } = constants(read('strengths'), 'kinds,named,sets,strengthsOf');
     const { arms, figure } = constants(read('arms'), 'arms,figure');
     const fx = constants(
         read('effects'),
@@ -30,9 +31,13 @@ export function groundEffects(root, art) {
         return `{${index},Kind::${kind},{${color}},${burst},${gap},${speed},${power},${radius},${blocks(arms[name])},
             ${tracer},${width},${casing},${size},${flame},${charge},{${tip}},{${exhaust}},{${core}},{${burn}},${brisk},${fume},${weapon.hit === 'fire' ? weapon.spread : 0}}`;
     });
+    const rows = Object.keys(sets).flatMap((set) =>
+        [...strengthsOf(set)].map(([code, kind]) => `{${+set},${code},${named.indexOf(kind)}}`));
     writeFileSync(
         art,
-        `constexpr double rise=${RISE};\nconst std::vector<Block> figures[]={${suits.map((s) => blocks(figure(s)))}};\nconst Cue cues[]={${cues}};\n`,
+        `constexpr double rise=${RISE};\nconst std::vector<Block> figures[]={${suits.map((s) => blocks(figure(s)))}};\nconst Cue cues[]={${cues}};
+        constexpr Strength kinds[]={${kinds.map((k) => `{${k}}`)}};
+        constexpr int partKinds[][3]={${rows}};\n`,
     );
     return fx;
 }
