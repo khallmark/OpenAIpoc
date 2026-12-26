@@ -364,11 +364,14 @@ struct View
 					all.push_back(found->second->rounds);
 				}
 			}
-			all.push_back(double(object.sprite.key));
+			const auto picture = [&](const OASprite &sprite)
+			{ all.insert(all.end(), {double(sprite.key), double(sprite.x), double(sprite.y)}); };
+			picture(object.sprite);
 			if (const auto *walker = object.walker)
 			{
-				all.insert(all.end(), {double(walker->action), double(walker->phase),
-				                       double(walker->shadow.key), double(walker->lower.key)});
+				all.insert(all.end(), {double(walker->action), double(walker->phase)});
+				picture(walker->shadow);
+				picture(walker->lower);
 				if (walker->action == OA_WALKER_IDLE)
 					all.push_back(frame.seconds);
 			}

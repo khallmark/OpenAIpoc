@@ -144,6 +144,7 @@ static void writeModels(const std::filesystem::path &directory)
 
 	// A small red plate on one bone, four units above its feet. Walk moves it forward
 	// fourteen units in two seconds. Slam and death lower it to the ground.
+	// An offset always comes with one length, as in the packs, so death has a time of its own.
 	const std::string walker =
 	    R"({"format":2,"names":["root"],"clips":{},"models":{"overspawn":{)"
 	    R"("kind":"alien","rig":"own","art":"","hands":1,"covers":["VEHICLETYPE_OVERSPAWN"],)"
@@ -151,7 +152,7 @@ static void writeModels(const std::filesystem::path &directory)
 	    R"("vertices":[0,4],"indices":[256,6],"pictures":[280,0],"errors":[],)"
 	    R"("parts":[["body",0,0,0,0,6,0,1,0,0,0,1,0,0,0,1]],)"
 	    R"("clips":{"idle":[2,[]],"walk":[2,[[0,0,2,344,352,0]]],)"
-	    R"("slam":[2,[[0,0,2,344,376,0]]],"dead":[0,[[0,0,1,344,388,0]]]}}}})";
+	    R"("slam":[2,[[0,0,2,344,376,0]]],"dead":[0,[[0,0,1,348,388,0]]]}}}})";
 	const uint32_t length = uint32_t(walker.size());
 	out.write(reinterpret_cast<const char *>(&length), sizeof(length));
 	out << walker;
@@ -296,6 +297,9 @@ static bool checkScene(const char *path)
 			TEST_REQUIRE(api->scene(view.get(), &frame, &image) && actor.drawn == OA_DRAWN_SPRITE &&
 			                 greenAt(66) && greenAt(80) && greenAt(94),
 			             "A missing walker must use all three sprite layers");
+			walker.lower.x -= 5;
+			TEST_REQUIRE(api->scene(view.get(), &frame, &image) && greenAt(52) && !greenAt(66),
+			             "Moving one sprite layer alone must repaint the city");
 			frame.objects = &object;
 			frame.seconds = 0;
 			TEST_REQUIRE(api->scene(view.get(), &frame, &image) &&
