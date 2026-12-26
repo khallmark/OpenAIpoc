@@ -47,10 +47,11 @@ static bool test_relation_bands()
 		Organisation::Relation relation;
 	};
 	const Case cases[] = {
-	    {-51.0f, Organisation::Relation::Hostile},    {-50.0f, Organisation::Relation::Unfriendly},
-	    {-26.0f, Organisation::Relation::Unfriendly}, {-25.0f, Organisation::Relation::Neutral},
-	    {24.0f, Organisation::Relation::Neutral},     {25.0f, Organisation::Relation::Friendly},
-	    {74.0f, Organisation::Relation::Friendly},    {75.0f, Organisation::Relation::Allied},
+	    {-51.0f, Organisation::Relation::Hostile},    {-50.0f, Organisation::Relation::Hostile},
+	    {-49.0f, Organisation::Relation::Unfriendly}, {-25.0f, Organisation::Relation::Unfriendly},
+	    {-24.0f, Organisation::Relation::Neutral},    {24.0f, Organisation::Relation::Neutral},
+	    {25.0f, Organisation::Relation::Friendly},    {74.0f, Organisation::Relation::Friendly},
+	    {75.0f, Organisation::Relation::Allied},
 	};
 	for (const auto &c : cases)
 	{

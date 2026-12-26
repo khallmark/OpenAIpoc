@@ -356,13 +356,13 @@ Keep Stores under 80% full. Land a loot craft only at a base with Stores, and a 
 
 ### 8.5 Bribes
 
-Nothing repairs a relation by itself [EXE F14]. Develop prices a bribe at `5 x points x clamp(balance / 1,000, 1, 400) + 17,000` at Superhuman, where the points take the relation to the next band edge (-50, -25, +25, +75) [ENGINE organisation.cpp `costOfBribeBy`, `bribedBy`]. The Cult, any taken-over organisation and any ally of the Aliens refuse. Read the price off the screen.
+Nothing repairs a relation by itself [EXE F14]. A bribe costs `points x 5 x (clamp(balance, 1,000, 400,000) / 10) / 100 + 17,000` at Superhuman, where the points rise in steps of 5 until the relation reaches the next band [EXE `FUN_00097234`; ENGINE organisation.cpp `costOfBribeBy`, `bribedBy`]. The Cult, any taken-over organisation and any ally of the Aliens refuse. Read the price off the screen.
 
 | ID | When | Then |
 | --- | --- | --- |
-| EC-30 | The Government reads Unfriendly or worse, is not taken over, and it is before Monday 00:00 | Pay if the price leaves the EC-2 critical-path reserve. Lifted to -50 it is no longer below -50 |
+| EC-30 | The Government reads Unfriendly or worse, is not taken over, and it is before Monday 00:00 | Pay if the price leaves the EC-2 critical-path reserve. One step out of Hostile is enough to keep the funding |
 | EC-31 | Megapol, Marsec, Transtellar or Superdynamics is hostile and not taken over | Pay under the "everything else" row |
-| EC-32 | An organisation offers a settlement after a quarrel | Accept only for the Government or the four above, under the same rows. **Engine today (F15b, open, softer):** an accepted offer on a positive relation jumps to 100 [ENGINE organisation.cpp `signTreatyWith`] |
+| EC-32 | An organisation offers a settlement after a quarrel | Accept only for the Government or the four above, under the same rows. An accepted offer lifts a negative relation to 0 and adds 25 to any other |
 
 ## 9. Funding protection
 
@@ -407,11 +407,11 @@ What moves the score [EXE SCORE-C1 to C7 unless marked]:
 
 It starts at 55 to 75 [ENGINE organisations.xml; gamestate.cpp]. The cut is 106 to 126 points away.
 
-| Act | Original | Engine today (F02 + F05, open, harsher) |
+| Act | Original | Engine today |
 | --- | --- | --- |
 | Deliberate hit on a building: tile survives / destroyed | -5 / -25 | -5 / -25 |
-| Stray hit: tile survives / destroyed | 0 / -5 | -5 / -25 |
-| A Government or Megapol craft destroyed | -10 | -30 |
+| Stray hit: tile survives / destroyed | 0 / -5 | 0 / -5 |
+| A Government or Megapol craft destroyed | -10 | -10 |
 | Investigating a building with no aliens in it | -9 | -9 |
 
 **EC-38.** Check the Government's band every Sunday 12:00 and after every takeover notice. Never fire at Government or Megapol craft. Spend the -9 investigations only as 03's containment ladder directs. Unfriendly or worse: EC-30.

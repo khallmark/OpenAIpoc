@@ -2,9 +2,11 @@
 #include "framework/framework.h"
 #include "framework/logger.h"
 #include "game/state/battle/battle.h"
+#include "game/state/city/city.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/gamestate.h"
 #include "game/state/gamestate_serialize.h"
+#include "game/state/rules/city/vehicletype.h"
 #include "game/state/shared/organisation.h"
 #include "library/strings.h"
 #include <cmath>
@@ -363,9 +365,6 @@ static bool test_vehicle_downed_relation_adjustment(sp<GameState> state)
 
 	state->current_battle = nullptr;
 
-	// Not hostile (isRelatedTo < -50 would be Hostile and take the -5 branch instead); this
-	// keeps us on the "lose 30 points" branch that matches the -30 delta the measured numbers
-	// below assume.
 	victimOrg->current_relations[attackerOrg] = 20.0f;
 	attackerOrg->current_relations[victimOrg] = 20.0f;
 
@@ -398,17 +397,17 @@ static bool test_vehicle_downed_relation_adjustment(sp<GameState> state)
 	state->vehicles.erase(victimVehicleId);
 	state->vehicles.erase(attackerVehicleId);
 
-	if (!nearlyEqual(thirdHigh->current_relations[attackerOrg], -11.1f))
+	if (!nearlyEqual(thirdHigh->current_relations[attackerOrg], -3.0f))
 	{
-		LogError("Expected a third party at relation 74 to the victim to move -11.1 toward the "
+		LogError("Expected a third party at relation 74 to the victim to move -3 toward the "
 		         "attacker, got {0}",
 		         thirdHigh->current_relations[attackerOrg]);
 		return false;
 	}
 
-	if (!nearlyEqual(thirdMid->current_relations[attackerOrg], -7.5f))
+	if (!nearlyEqual(thirdMid->current_relations[attackerOrg], -2.0f))
 	{
-		LogError("Expected a third party at relation 50 to the victim to move -7.5 toward the "
+		LogError("Expected a third party at relation 50 to the victim to move -2 toward the "
 		         "attacker, got {0}",
 		         thirdMid->current_relations[attackerOrg]);
 		return false;
@@ -421,28 +420,144 @@ static bool test_vehicle_downed_relation_adjustment(sp<GameState> state)
 		return false;
 	}
 
-	if (!nearlyEqual(thirdNeg->current_relations[attackerOrg], 7.5f))
+	if (!nearlyEqual(thirdNeg->current_relations[attackerOrg], 2.0f))
 	{
-		LogError("Expected a third party at relation -100 to the victim to move +7.5 toward "
+		LogError("Expected a third party at relation -100 to the victim to move +2 toward "
 		         "the attacker, got {0}",
 		         thirdNeg->current_relations[attackerOrg]);
 		return false;
 	}
 
-	// The single most player-visible part of the fix: the victim's own relation to the
-	// attacker must move by exactly the requested -30, not -45. Before f13df229 the victim
-	// was not excluded from its own ripple loop, and getRelationTo(self) returns 100, so it
-	// took an extra -15 hit as its own "ally".
-	if (!nearlyEqual(victimOrg->current_relations[attackerOrg], -10.0f))
+	// The victim is not its own ally, so it moves by exactly -10
+	if (!nearlyEqual(victimOrg->current_relations[attackerOrg], 10.0f) ||
+	    !nearlyEqual(attackerOrg->current_relations[victimOrg], 22.0f))
 	{
-		LogError("Expected victim's own relation to attacker to move by exactly -30 (20 -> "
-		         "-10), got {0}",
-		         victimOrg->current_relations[attackerOrg]);
+		LogError("Expected the victim's view to go from 20 to 10 and the attacker's to 22, got "
+		         "{0} and {1}",
+		         victimOrg->current_relations[attackerOrg],
+		         attackerOrg->current_relations[victimOrg]);
 		return false;
 	}
 
 	LogInfo("Vehicle downed relation adjustment test passed");
 	return true;
+}
+
+// UFO2P.EXE file 0xC2194: who the relation routine and its ripple leave out
+static bool test_ripple_exceptions(sp<GameState> state)
+{
+	LogInfo("Testing who a relation change leaves out...");
+
+	auto player = state->getPlayer();
+	auto aliens = state->getAliens();
+	auto megapol = state->getOrganisation("ORG_MEGAPOL");
+	auto marsec = state->getOrganisation("ORG_MARSEC");
+	auto cult = state->getOrganisation("ORG_CULT_OF_SIRIUS");
+	auto civilian = state->getCivilian();
+	const auto city = state->current_city;
+	bool ok = true;
+	const auto expect = [&](const char *what, const StateRef<Organisation> &who,
+	                        const StateRef<Organisation> &about, float value)
+	{
+		if (who->getRelationTo(about) != value)
+		{
+			LogError("{0}: expected {1}, got {2}", what, value, who->getRelationTo(about));
+			ok = false;
+		}
+	};
+	const auto reset = [&]
+	{
+		for (auto org : {marsec, cult, civilian})
+		{
+			org->current_relations[megapol] = 80;
+			org->current_relations[aliens] = 10;
+			org->current_relations[player] = 0;
+		}
+		megapol->current_relations[aliens] = 0;
+		megapol->current_relations[player] = 0;
+		marsec->takenOver = false;
+	};
+
+	reset();
+	megapol->adjustRelationTo(*state, player, -10, true);
+	expect("friend of the offended", marsec, player, -4);
+	expect("civilians", civilian, player, 0);
+
+	reset();
+	megapol->adjustRelationTo(*state, aliens, -10, true);
+	expect("a free organisation's view of the Aliens", marsec, aliens, 6);
+	expect("the Cult's view of the Aliens", cult, aliens, 10);
+	reset();
+	marsec->takenOver = true;
+	megapol->adjustRelationTo(*state, aliens, -10, true);
+	marsec->adjustRelationTo(*state, aliens, -10, true);
+	expect("a taken-over organisation's view of the Aliens", marsec, aliens, 10);
+
+	reset();
+	for (auto org : {marsec, cult})
+	{
+		org->current_relations[player] = 80;
+	}
+	player->adjustRelationTo(*state, megapol, -10, true);
+	expect("friends of X-COM", marsec, megapol, 80);
+
+	reset();
+	state->current_city = {state.get(), "CITYMAP_ALIEN"};
+	megapol->adjustRelationTo(*state, player, -10, true);
+	state->current_city = city;
+	expect("in the alien dimension", marsec, player, 0);
+	expect("the offended in the alien dimension", megapol, player, -10);
+
+	return ok;
+}
+
+// The Aliens already hate X-COM, so shooting down a UFO shows only in the ripple: their enemies
+// like X-COM better and their friends like it less.
+static bool test_ufo_ripple(sp<GameState> state)
+{
+	LogInfo("Testing the ripple of a downed UFO...");
+
+	auto player = state->getPlayer();
+	auto aliens = state->getAliens();
+	auto government = state->getOrganisation("ORG_GOVERNMENT");
+	auto cult = state->getOrganisation("ORG_CULT_OF_SIRIUS");
+	StateRef<City> city{state.get(), "CITYMAP_HUMAN"};
+	const auto place = [&](const char *type, const StateRef<Organisation> &owner)
+	{ return city->placeVehicle(*state, {state.get(), type}, owner, Vec3<float>{70, 70, 11}, 0); };
+	auto craft = place("VEHICLETYPE_VALKYRIE_INTERCEPTOR", player);
+	auto ufo = place("VEHICLETYPE_ALIEN_SCOUT", aliens);
+	const StateRef<Vehicle> attacker{state.get(), Vehicle::getId(*state, craft)};
+
+	government->current_relations[aliens] = -50;
+	government->current_relations[player] = 0;
+	cult->current_relations[aliens] = 100;
+	cult->current_relations[player] = 0;
+	const auto check = [&](const char *what, float wantGovernment, float wantCult)
+	{
+		if (government->getRelationTo(player) == wantGovernment &&
+		    cult->getRelationTo(player) == wantCult)
+		{
+			return true;
+		}
+		LogError("{0}: expected Government {1} and Cult {2}, got {3} and {4}", what, wantGovernment,
+		         wantCult, government->getRelationTo(player), cult->getRelationTo(player));
+		return false;
+	};
+	const auto damageTo = [&](int health)
+	{
+		bool soundHandled = false;
+		ufo->shield = 0;
+		ufo->applyDamage(*state, ufo->health - health, 0, soundHandled, attacker);
+	};
+
+	damageTo(ufo->type->crash_health);
+	bool ok = check("at the crash threshold", 0, 0);
+	damageTo(ufo->type->crash_health - 1);
+	ok &= check("below the crash threshold", 2, -10);
+	damageTo(0);
+	ok &= check("finished off", 3, -15);
+	craft->die(*state, true);
+	return ok;
 }
 
 int main(int argc, char **argv)
@@ -491,6 +606,8 @@ int main(int argc, char **argv)
 	ok &= test_long_term_event_gated(state);
 	ok &= test_daily_delta_unaffected(state);
 	ok &= test_vehicle_downed_relation_adjustment(state);
+	ok &= test_ripple_exceptions(state);
+	ok &= test_ufo_ripple(state);
 
 	if (!ok)
 	{

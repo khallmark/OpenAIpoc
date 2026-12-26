@@ -36,6 +36,32 @@ static bool test_bribe_cost()
 	TEST_REQUIRE(hostileCost > 0, "hostile bribe cost {0}", hostileCost);
 	TEST_REQUIRE(neutralCost > hostileCost, "neutral cost {0} should exceed hostile {1}",
 	             neutralCost, hostileCost);
+
+	// UFO2P.EXE file 0xF98D8: steps of five until the label changes, on a tenth of the balance
+	const struct
+	{
+		int balance, difficulty;
+		float relation;
+		int cost;
+	} cases[] = {
+	    {100000, 0, 0, 25 * 1 * 100 + 5000},    {2319503, 4, 0, 25 * 5 * 400 + 17000},
+	    {-100000, 0, -60, 15 * 1 * 100 + 5000}, {1999, 4, 74, 5 * 5 * 199 / 100 + 17000},
+	    {100000, 0, -50, 5 * 1 * 100 + 5000},
+	};
+	for (const auto &c : cases)
+	{
+		target->balance = c.balance;
+		state.difficulty = c.difficulty;
+		target->current_relations[otherRef] = c.relation;
+		TEST_CHECK(target->costOfBribeBy(state, otherRef) == c.cost,
+		           "balance {0}, difficulty {1}, relation {2}: {3}, expected {4}", c.balance,
+		           c.difficulty, c.relation, target->costOfBribeBy(state, otherRef), c.cost);
+	}
+
+	target->takenOver = true;
+	TEST_CHECK(target->costOfBribeBy(state, otherRef) == 0 &&
+	               !target->bribedBy(state, otherRef, 500000),
+	           "a taken-over organisation took a bribe");
 	return true;
 }
 
@@ -78,6 +104,13 @@ static bool test_sign_treaty()
 	             target->getRelationTo(otherRef));
 	TEST_REQUIRE(target->balance == 1000, "treaty bribe not applied");
 	TEST_REQUIRE(other->balance == 49000, "payer not charged");
+	for (const auto &[before, after] : {std::pair{0.0f, 25.0f}, {10.0f, 35.0f}})
+	{
+		target->current_relations[otherRef] = before;
+		target->signTreatyWith(state, otherRef, 1000, false);
+		TEST_CHECK(target->getRelationTo(otherRef) == after, "a treaty at {0} gave {1}, not {2}",
+		           before, target->getRelationTo(otherRef), after);
+	}
 
 	target->signTreatyWith(state, otherRef, 0, true);
 	TEST_REQUIRE(target->getRelationTo(otherRef) == 100.0f, "forceAlliance should be 100, got {0}",

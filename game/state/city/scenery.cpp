@@ -1145,18 +1145,20 @@ void Scenery::setPosition(const Vec3<float> &pos)
 }
 
 void Scenery::updateRelationWithAttacker(GameState &state, StateRef<Organisation> attackerOrg,
-                                         bool killed)
+                                         bool deliberate, bool killed)
 {
-	if (!attackerOrg)
+	// UFO2P.EXE file 0xB8A27: a stray shot offends only if it destroys something
+	auto ourOrg = building->owner;
+	if (ourOrg == attackerOrg || city.id == "CITYMAP_ALIEN" || (!deliberate && !killed))
 	{
 		return;
 	}
-	auto ourOrg = building->owner;
-
-	// Killing scenery is 4x as influential
-	float multiplier = killed ? 4.0f : 1.0f;
-	// Lose 5 points
-	ourOrg->adjustRelationTo(state, attackerOrg, -5.0f * multiplier, true);
+	ourOrg->adjustRelationTo(state, attackerOrg, deliberate && killed ? -25.0f : -5.0f, true);
+	if (deliberate && killed && attackerOrg != state.getPlayer() &&
+	    attackerOrg != state.getAliens() && attackerOrg->getRelationTo(ourOrg) < 95)
+	{
+		attackerOrg->adjustRelationTo(state, ourOrg, 5.0f);
+	}
 }
 
 bool Scenery::hitChargesCityDamage(const GameState &state, const UString &cityId,
@@ -1187,26 +1189,32 @@ bool Scenery::handleCollision(GameState &state, Collision &c)
 	{
 		chargeCityDamage(state, type->value);
 	}
+	// The hit may destroy the projectile's firer or this tile, so note who fired and why first
 	StateRef<Organisation> attackerOrg;
-	// Adjust relationships
+	bool deliberate = false;
 	if (!type->commonProperty && building && c.projectile->firerVehicle)
 	{
-		attackerOrg = c.projectile->firerVehicle->owner;
-		updateRelationWithAttacker(state, attackerOrg, false);
-		bool intentional =
-		    c.projectile->manualFire || (!c.projectile->firerVehicle->missions.empty() &&
-		                                 c.projectile->firerVehicle->missions.front().type ==
-		                                     VehicleMission::MissionType::AttackBuilding);
-		if (intentional || config().getBool("OpenApoc.NewFeature.ScrambleOnUnintentionalHit"))
+		const auto &firer = c.projectile->firerVehicle;
+		attackerOrg = firer->owner;
+		deliberate = c.projectile->manualFire ||
+		             (!firer->missions.empty() &&
+		              firer->missions.front().type == VehicleMission::MissionType::AttackBuilding &&
+		              firer->missions.front().targetBuilding == building);
+	}
+
+	const bool killed = applyDamage(state, c.projectile->damage);
+	if (attackerOrg)
+	{
+		updateRelationWithAttacker(state, attackerOrg, deliberate, killed);
+		if (deliberate || config().getBool("OpenApoc.NewFeature.ScrambleOnUnintentionalHit"))
 		{
 			building->underAttack(state, attackerOrg);
 		}
 	}
-
-	return applyDamage(state, c.projectile->damage, attackerOrg);
+	return false;
 }
 
-bool Scenery::applyDamage(GameState &state, int power, StateRef<Organisation> attackerOrg)
+bool Scenery::applyDamage(GameState &state, int power)
 {
 	if (!this->tileObject)
 	{
@@ -1245,9 +1253,8 @@ bool Scenery::applyDamage(GameState &state, int power, StateRef<Organisation> at
 		return false;
 	}
 
-	updateRelationWithAttacker(state, attackerOrg, true);
 	die(state, false);
-	return false;
+	return true;
 }
 
 void Scenery::die(GameState &state, bool forced)
