@@ -1,8 +1,8 @@
 // The fence of bars around the Spawning Chamber's nest. A bar stands on the outer edge of
 // its tile, three pixels wide and every six along the wall. You can see between them, so
 // the model takes the whole wall's place: a wall left behind it would show in the gaps.
-// The last bar lies .4 past the tile's end, as in the sprite.
-const model='wall-energy-bars', edge=.6, along=14.1;
+// The last bar lies .3 past the tile's end, as in the sprite.
+const model='wall-energy-bars', edge=.4, along=13.9;
 
 export default {
     runs:{40:'61:40L6 71:40R6'},
