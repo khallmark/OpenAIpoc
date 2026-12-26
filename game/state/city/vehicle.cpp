@@ -1711,28 +1711,6 @@ void Vehicle::dropCarriedVehicle(GameState &state)
 	carriedVehicle.clear();
 }
 
-void Vehicle::loadUnmannedUfoLoot(GameState &state, Vehicle &recovered)
-{
-	StateRef<Building> destination = homeBuilding;
-	if (!destination && !state.player_bases.empty())
-	{
-		destination = state.player_bases.begin()->second->building;
-	}
-	std::map<StateRef<VEquipmentType>, int> counts;
-	for (auto &e : recovered.loot)
-	{
-		if (e)
-		{
-			counts[e]++;
-		}
-	}
-	for (auto &entry : counts)
-	{
-		cargo.emplace_back(state, entry.first, entry.second, 0, nullptr, destination);
-	}
-	recovered.loot.clear();
-}
-
 void Vehicle::provideService(GameState &state, bool otherOrg)
 {
 	if (!currentBuilding)
@@ -3666,6 +3644,28 @@ int Vehicle::getMaxHealth() const
 }
 
 int Vehicle::getHealth() const { return this->health; }
+
+int Vehicle::getResaleValue(const GameState &state) const
+{
+	// UFO2P.EXE file 0xF0140. Damage lowers the price of the hull only, and ammunition is worth
+	// nothing.
+	const auto priceOf = [&state](const UString &id)
+	{
+		const auto economy = state.economy.find(id);
+		return economy == state.economy.end() ? 0 : economy->second.currentPrice;
+	};
+	int value = priceOf(type.id);
+	for (const auto &e : type->initial_equipment_list)
+	{
+		value -= priceOf(e.second.id);
+	}
+	value = value * getHealth() / getMaxHealth();
+	for (const auto &e : equipment)
+	{
+		value += priceOf(e->type.id);
+	}
+	return value;
+}
 
 int Vehicle::getMaxShield() const
 {

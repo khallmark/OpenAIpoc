@@ -146,11 +146,17 @@ void InitialGameStateExtractor::extractVehicles(GameState &state) const
 
 		if (i < 10)
 		{
-			vehicle->researchUnlock.emplace_back(&state,
-			                                     "RESEARCH_UNLOCK_ALIEN_CRAFT_CONTROL_SYSTEMS");
-			vehicle->researchUnlock.emplace_back(&state,
-			                                     "RESEARCH_UNLOCK_ALIEN_CRAFT_ENERGY_SOURCE");
-			vehicle->researchUnlock.emplace_back(&state, "RESEARCH_UNLOCK_ALIEN_CRAFT_PROPULSION");
+			// A Probe or Scout is recovered without a battle and teaches only its own type
+			// (UFO2P.EXE file 0x10E730)
+			if (i >= 2)
+			{
+				vehicle->researchUnlock.emplace_back(&state,
+				                                     "RESEARCH_UNLOCK_ALIEN_CRAFT_CONTROL_SYSTEMS");
+				vehicle->researchUnlock.emplace_back(&state,
+				                                     "RESEARCH_UNLOCK_ALIEN_CRAFT_ENERGY_SOURCE");
+				vehicle->researchUnlock.emplace_back(&state,
+				                                     "RESEARCH_UNLOCK_ALIEN_CRAFT_PROPULSION");
+			}
 			vehicle->researchUnlock.emplace_back(&state,
 			                                     format("RESEARCH_UNLOCK_UFO_TYPE_{0}", i + 1));
 		}

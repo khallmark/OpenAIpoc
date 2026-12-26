@@ -39,8 +39,8 @@ inline void applyDeterministicTestConfig()
 {
 	config().set("OpenApoc.NewFeature.SeedRng", false);
 	config().set("Config.Save", false);
-	config().set("OpenApoc.NewFeature.FerryChecksRelationshipWhenBuying", true);
-	config().set("OpenApoc.NewFeature.CallExistingFerry", true);
+	config().set("OpenApoc.NewFeature.FerryChecksRelationshipWhenBuying", false);
+	config().set("OpenApoc.NewFeature.CallExistingFerry", false);
 }
 
 inline bool loadStartedGameState(GameState &state, const UString &common, const UString &gamestate)

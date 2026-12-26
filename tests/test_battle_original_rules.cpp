@@ -15,6 +15,7 @@
 #include "framework/configfile.h"
 #include "framework/filesystem.h"
 #include "framework/framework.h"
+#include "game/state/battle/ai/aidecision.h"
 #include "game/state/battle/battle.h"
 #include "game/state/battle/battledoor.h"
 #include "game/state/battle/battlemappart.h"
@@ -387,6 +388,42 @@ static bool test_stunned_objective_unit_is_neutralised()
 		    state.eventFromBattle ==
 		        (stunned ? GameEventType::MissionCompletedBuildingAlien : GameEventType::None),
 		    "raid credit must reflect the objective before cleanup (stunned={0})", stunned);
+	}
+	return true;
+}
+
+// UFO2P.EXE file 0x115C06: a lost or abandoned recovery teaches nothing, and the wreck is gone
+static bool test_only_a_won_recovery_unlocks()
+{
+	auto &state = *g_state;
+	auto city = state.cities["CITYMAP_HUMAN"];
+	StateRef<VehicleType> type;
+	for (const auto &[id, candidate] : state.vehicle_types)
+	{
+		if (candidate->battle_map && !candidate->researchUnlock.empty())
+		{
+			type = {&state, id};
+			break;
+		}
+	}
+	TEST_REQUIRE((bool)type, "no UFO type with a battle map");
+	const auto topic = type->researchUnlock.front();
+	const bool known = topic->isComplete();
+	TEST_REQUIRE(!known, "{0} is already unlocked", topic.id);
+	for (bool won : {false, true})
+	{
+		auto wreck = city->createVehicle(state, type, state.getAliens());
+		const auto id = Vehicle::getId(state, wreck);
+		auto battle = makeBattle(state, Battle::MissionType::UfoRecovery);
+		battle->mission_location_vehicle = {&state, id};
+		makeUnit(state, battle, won ? state.getPlayer() : state.getAliens(),
+		         won ? findSoldierType(state) : StateRef<AgentType>{&state, "AGENTTYPE_ANTHROPOD"});
+		battle->playerWon = won;
+		Battle::finishBattle(state);
+		Battle::exitBattle(state);
+		TEST_CHECK(topic->isComplete() == won, "recovery won={0}, {1} unlocked={2}", won, topic.id,
+		           topic->isComplete());
+		TEST_CHECK(state.vehicles.find(id) == state.vehicles.end(), "the wreck is still there");
 	}
 	return true;
 }
@@ -940,6 +977,69 @@ static bool test_older_saves_get_the_right_parts()
 	return true;
 }
 
+// Reinforcements roll their equipment on arrival. Drawing a held item whose images are not
+// loaded crashed alien building raids, so every item has to be ready before any arrive.
+static bool test_reinforcement_items_can_be_drawn()
+{
+	auto &state = *g_state;
+	TEST_REQUIRE(!state.getAliens()->guard_types_reinforcements.empty(),
+	             "aliens have no reinforcement types");
+	auto battle = makeBattle(state, Battle::MissionType::RaidAliens);
+	battle->battle_map = {&state, "BATTLEMAP_40spawn"};
+	battle->size = {20, 20, 2};
+	battle->initBattle(state, true);
+	int drawable = 0;
+	for (auto &e : state.agent_equipment)
+	{
+		for (auto &pack : {e.second->held_image_pack, e.second->body_image_pack})
+		{
+			if (!pack.id.empty())
+			{
+				TEST_REQUIRE(state.battle_unit_image_packs.count(pack.id), "{0} needs {1}", e.first,
+				             pack.id);
+				drawable++;
+			}
+		}
+	}
+	TEST_REQUIRE(drawable > 0, "no item has battle images");
+	// The rolled items include pods that hatch a brainsucker during the battle.
+	const StateRef<AgentType> brainsucker = {&state, "AGENTTYPE_BRAINSUCKER"};
+	TEST_REQUIRE(state.battle_unit_image_packs.count(brainsucker->shadow_pack.id),
+	             "a hatched brainsucker needs {0}", brainsucker->shadow_pack.id);
+	for (auto &appearance : brainsucker->image_packs)
+	{
+		for (auto &part : appearance)
+		{
+			TEST_REQUIRE(state.battle_unit_image_packs.count(part.second.id),
+			             "a hatched brainsucker needs {0}", part.second.id);
+		}
+	}
+	for (auto &pack : brainsucker->animation_packs)
+	{
+		TEST_REQUIRE(state.battle_unit_animation_packs.count(pack.id),
+		             "a hatched brainsucker needs {0}", pack.id);
+	}
+	state.current_battle = nullptr;
+	return true;
+}
+
+// An AI decision keeps the grenade it was made for. Acting on it again after the throw crashed.
+static bool test_ai_does_not_reuse_a_thrown_grenade()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidAliens);
+	auto alien = makeUnit(state, battle, state.getAliens(), {&state, "AGENTTYPE_ANTHROPOD"});
+	AIAction action;
+	action.type = AIAction::Type::AttackGrenade;
+	action.item = mksp<AEquipment>();
+	const auto held = alien->agent->equipment.size();
+	alien->executeAIAction(state, action);
+	TEST_REQUIRE(alien->missions.empty() && alien->agent->equipment.size() == held,
+	             "alien acted on a grenade it no longer holds");
+	state.current_battle = nullptr;
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -972,6 +1072,7 @@ int main(int argc, char **argv)
 	    {"gate_victory_requires_last_generator", test_gate_victory_requires_last_generator},
 	    {"spawn_objectives_can_recover", test_spawn_objectives_can_recover},
 	    {"stunned_objective_unit_is_neutralised", test_stunned_objective_unit_is_neutralised},
+	    {"only_a_won_recovery_unlocks", test_only_a_won_recovery_unlocks},
 	    {"building_battle_aliens_do_not_return", test_building_battle_aliens_do_not_return},
 	    {"battle_units_scale_with_difficulty", test_battle_units_scale_with_difficulty},
 	    {"natural_armour_is_on_the_right_part", test_natural_armour_is_on_the_right_part},
@@ -983,6 +1084,8 @@ int main(int argc, char **argv)
 	    {"hit_location", test_hit_location},
 	    {"blasts", test_blasts},
 	    {"older_saves_get_the_right_parts", test_older_saves_get_the_right_parts},
+	    {"reinforcement_items_can_be_drawn", test_reinforcement_items_can_be_drawn},
+	    {"ai_does_not_reuse_a_thrown_grenade", test_ai_does_not_reuse_a_thrown_grenade},
 	});
 	// The synthetic battles carry no mission location; ~GameState() would exit them.
 	g_state->current_battle = nullptr;

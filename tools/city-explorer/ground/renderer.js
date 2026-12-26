@@ -716,8 +716,9 @@ vec3 lightMaterial(vec3 paint, int number) {
 #ifdef FIXED_LAMPS
         if (relit) rgb=mix(rgb,min(vec3(1.),albedo*1.4+.08),lampShine(sprite,albedo)*min(1.,glow));
 #endif
-        // Alien and craft lights keep the glow and pulse of the composite pass.
-        if (relit && number==17 && (profile==2 || profile==3)) {
+        // Alien and craft lights keep the glow and pulse of the composite pass, and so
+        // does the vivid tissue around them.
+        if (relit && (number==17 || number==24) && (profile==2 || profile==3)) {
             emission=vividOf(paint)*(profile==2 ? 1. : .7);
             rgb=mix(rgb,paint*(1.+.4*glow),emission*glow*.55);
         }
@@ -822,9 +823,12 @@ vec3 liftFinish(vec3 base) {
     // Roll off bright reflections so the brushed surface stays visible.
     return rgb-.65*max(rgb-.87,vec3(0.));
 }
+// How level a smooth normal is. A level top mirrors one single spot of the room at a
+// time, so a light in it would turn the whole top white at some camera angles.
+float levelTop(vec3 n) { return smoothstep(.97,.995,n.z); }
 // What a polished prop mirrors: a dim floor, paler walls and two rows of
-// ceiling lights. Rough surfaces blur it.
-vec3 roomMirror(vec3 ray, float rough) {
+// ceiling lights. Rough surfaces blur it. A level top shows none of the lights, see levelTop.
+vec3 roomMirror(vec3 ray, float rough, float top) {
     vec3 room=relit ? mix(roomLight,skyLight,exposure) : vec3(.74);
     float soft=mix(.05,.6,rough);
     vec3 view=room*mix(.3,.92,smoothstep(-.55-soft,.5+soft,ray.z));
@@ -835,7 +839,7 @@ vec3 roomMirror(vec3 ray, float rough) {
     float bay=max(dot(normalize(ray.xy+.0001),vec2(.35,-.94)),dot(normalize(ray.xy+.0001),vec2(-.98,.2)));
     float window=level*smoothstep(.93-.5*rough,.97+.03*rough,bay);
     float strip=(1.-smoothstep(.2-.15*rough,.2+soft,across))*smoothstep(-.1,.25,ray.z)*(1.-smoothstep(2.2,4.,abs(dot(q,vec2(.6,.8)))));
-    return view+(room+.25)*(strip*mix(1.25,.25,rough)+window*mix(1.1,.22,rough));
+    return view+(room+.25)*(1.-top)*(strip*mix(1.25,.25,rough)+window*mix(1.1,.22,rough));
 }
 // The bumps of a library model, as models/live.js draws them.
 vec3 bumped(vec3 n, vec3 p, vec2 bump) {
@@ -923,9 +927,11 @@ vec3 propSurface(vec3 paint) {
     float fresnel=m.y+(1.-m.x)*(1.-m.y)*rim;
     vec3 tint=mix(vec3(1.),paint/max(.35,max(paint.r,max(paint.g,paint.b)))*1.08,m.z);
     // Corners hide the room from the mirror as well.
-    vec3 seen=roomMirror(mirror,m.x)*mix(.12,1.,openness*openness);
+    float top=levelTop(normalize(smoothed));
+    vec3 seen=roomMirror(mirror,m.x,top)*mix(.12,1.,openness*openness);
     vec3 rgb=body*mix(1.-fresnel*.35,.42,m.z)+seen*tint*fresnel*mix(1.,1.15,m.z);
-    rgb+=light*tint*lobe*sunlit*mix(1.4,.1,sqrt(m.x))*(m.z>.5 ? 1.3 : 1.);
+    // Indoors the key light stands for a whole ceiling, as on floors.
+    rgb+=light*tint*lobe*sunlit*(1.-top*(relit ? 1.-exposure : 1.))*mix(1.4,.1,sqrt(m.x))*(m.z>.5 ? 1.3 : 1.);
     rgb+=paint*m.w*pow(1.-facing,2.5)*shade*(relit ? roomLight : vec3(.75));
     // Leaves glow a little where the light comes through them.
     if (coating==13 || coating==15) rgb+=paint*vec3(.5,.62,.2)*light*max(0.,-dot(n,key)+.35)*.5;
@@ -944,7 +950,7 @@ vec4 clearPane(vec3 paint) {
     lightSurface(paint); // Finds the sky exposure.
     float rim=pow(1.-clamp(dot(n,eye),0.,1.),5.);
     vec3 level=relit ? min(vec3(1.),mix(roomLight,skyLight,exposure)+.5*keyLight) : vec3(1.);
-    return vec4(mix(paint*level,roomMirror(reflect(-eye,n),.6),.3+.7*rim),paneAlpha+.6*rim);
+    return vec4(mix(paint*level,roomMirror(reflect(-eye,n),.6,levelTop(n)),.3+.7*rim),paneAlpha+.6*rim);
 }
 // Screens, lamps and light cones on the reusable props. Neighbors start at
 // different points in the cycle.
@@ -963,7 +969,7 @@ vec4 propLight(vec3 paint) {
         else`}
         rgb=rgb*1.18+.13*exp(-40.*roll*roll)+.03*sin(world.z*18.);
         // Enhanced screens sit behind curved glass.
-        if (coating>=0) rgb=rgb*1.08+.2*roomMirror(reflect(-vec3(angle.xy*angle.w,angle.z),normalize(smoothed+vec3(0.,0.,.18*sin(world.z*.9)))),.1);
+        if (coating>=0) rgb=rgb*1.08+.2*roomMirror(reflect(-vec3(angle.xy*angle.w,angle.z),normalize(smoothed+vec3(0.,0.,.18*sin(world.z*.9)))),.1,0.);
         return vec4(rgb,1.);
     }
     if (effect==2) return vec4(paint*(1.16+.1*sin(t*2.2))+.05,1.);
@@ -984,8 +990,8 @@ void shade() {
     if (passView==5) {
         vec4 paint=texelFetch(atlas,ivec2(paintUV()*across),0);
         if ((decal || (cutout!=0 && !glazing)) && paint.a<.5) discard;
-        // A library model's picture has no name, but its lamps are lights.
-        int shown=coating==16 ? (grainway.x<0. ? 17 : 0) : coating>=0 ? coating+1 : known;
+        // A library model brings its own finish and needs no name. Its lamps are lights.
+        int shown=coating==16 ? (grainway.x<0. ? 17 : -1) : coating>=0 ? coating+1 : known;
         color=vec4(chartOf(shown)*(.62+.38*abs(dot(normal,normalize(vec3(.35,.55,.8))))),1.);
         return;
     }
@@ -1766,8 +1772,8 @@ function halved(from, size) {
     return out;
 }
 
-// Enhanced compiles the scene again with this in front, so Vanilla and the
-// native viewer run the same code as before.
+// Enhanced compiles the scene again with this in front, so Vanilla runs the same
+// code as before. So do native battles whose pack has materials.
 const surfaceHeader = `#version 300 es
 #define SURFACES
 precision highp float;

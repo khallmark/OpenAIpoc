@@ -37,6 +37,7 @@ Tags: **[EXE id]** bound to the 1997 binaries, the id being a validation key (pr
 | Prices | One price per row for buying and selling. Buying from a maker whose view of X-COM is -50 or lower is refused. An unresearched alien item sells for 0 | [EXE F-M5] |
 | Cancel and demolish | Cancelling a build refunds `cost x days left / build days`. A finished facility refunds nothing | [EXE G9] |
 | Undelivered order | Refunded after 6 game hours | [ENGINE game/state/city/vehicle.h `TICKS_CARGO_TTL`] |
+| Who delivers | The maker sends a purchase on its own transport, so a hostile Transtellar does not stop it. Transtellar carries only transfers between bases | [EXE UFO2P file 0xF340C, 0xF1E98]; [ENGINE buyandsellscreen.cpp, organisation.cpp] |
 
 Facilities [ENGINE facility_types.xml]:
 
@@ -84,7 +85,7 @@ A lab or workshop produces the sum of its seated skills each hour. Skill is fixe
 
 ## 3. The spending rule
 
-**EC-1 Day-1 list.** These purchases are committed before any income is seen. The list and its arithmetic are 08 section 3. The Stormdog is priced as develop pays it; at the original's 6,000 the balance is 67,610. On a build before fix G4 the Hoverbike row is dropped (EC-5).
+**EC-1 Day-1 list.** These purchases are committed before any income is seen. The list and its arithmetic are 08 section 3. The table counts the Stormdog at 10,830; develop now pays the original's 6,000, so the balance is 67,610. On a build before fix G4 the Hoverbike row is dropped (EC-5).
 
 | Day 1 | Amount |
 | --- | --- |
@@ -124,7 +125,7 @@ From milestone **First hull sold** 08's cash grows by about 100,000 a week and i
 | Valkyrie (Lancer, Janitor array, Passenger and Cargo Modules; 8 + 4 seats) | Keep | The only flying troop carrier; squad A's |
 | Wolfhound APC (14 seats, Cargo Module, GLM array, road only) | **Keep** | The Cult-raid carrier. Selling it pays 10,250 (08); a second Valkyrie costs 75,000. It cannot start a UFO recovery [ENGINE game/state/city/vehiclemission.cpp `canRecoverVehicle`]. Road access to a temple: [MEASURE] |
 | 2 Phoenix hovercars (4 seats, Bolter, Janitor array) | Keep | 03's air arm |
-| Stormdog (road, Airguard cannon) | Sell | 6,000 by the original's rule: `(price - default equipment) x health / constitution + installed equipment` [EXE F-M7]. **Engine today (F-M7, open):** 10,830, because loaded ammunition is paid for and health is ignored [ENGINE game/ui/general/transactioncontrol.cpp] |
+| Stormdog (road, Airguard cannon) | Sell | 6,000 by the original's rule: `(price - default equipment) x health / constitution + installed equipment` [EXE F-M7]. **Engine today:** matches (`Vehicle::getResaleValue`) |
 | 500 Airguard rounds, 500 Elerium-115 | Sell: 4,000 and 10,000 | The Stormdog was the only Airguard user; every starting engine burns Fusion Powerfuel [ENGINE vehicle_equipment.xml] |
 | 150 Janitor missiles, 50 GLM, 1,000 Fusion Powerfuel, 2 spare Bolters, 2 spare Lancers; 20 each of AP, stun and smoke grenades | Keep | Air arm, Wolfhound, fuel, loadouts |
 | Psi-Gym | Demolish | 900 a week, refunds nothing. 03 may keep it only for a declared psi cadre |
@@ -157,7 +158,7 @@ When the Bio-Transport Module is done the Workshop builds two (700 and 4,000 man
 
 **Original** [EXE RR-10]: once a day, for each of the four classes, the oldest third of the listed applicants may leave and up to three arrive, whatever any organisation thinks of X-COM. Mean 1.5 arrivals a class a day. Employed plus listed are capped at 100 agents and 50 per technical class inside 180 persons [EXE RR-09]. A base refuses a seventh small lab or workshop and a fifth large one [EXE F-M12].
 
-**Engine today (RR-09 + RR-10 + F-M12, open, softer).** Each organisation rolls for new applicants with chance `25 + relation` percent (half of `50 + relation` when negative), a hostile organisation supplies nobody, a third of the unhired leave each day, and there are no caps [ENGINE game/state/shared/organisation.cpp `updateHirableAgents`]. At start relations that is 2.29 soldiers and 2.57 per technical class a day [DERIVED 08 section 2.1]. 08's late case multiplies supply by 0.6, which is the original's 1.5. The harness keeps inside the original's caps itself; 08's peak of 45 soldiers and 40 technicians is well inside them.
+The engine does the same [ENGINE game/state/gamestate.cpp `updateApplicants`; game/state/city/base.cpp `canBuildFacility`]. 08's peak of 45 soldiers and 40 technicians is well inside the caps. Its section 2.1 still counts with the engine's earlier supply of 2.29 soldiers and 2.57 per technical class a day; its late case multiplies that by 0.6, which is the original's 1.5.
 
 ### 5.2 Rules
 
@@ -183,7 +184,7 @@ When the Bio-Transport Module is done the Workshop builds two (700 and 4,000 man
 | People move between bases by road taxi, or air taxi where no road connects; not at all if Transtellar is hostile | [ENGINE game/state/city/building.cpp `taxiFor`] |
 | A finished non-craft job halts if the unit would overflow Stores. A finished craft appears at the workshop's base and needs no Stores | [ENGINE research.cpp `Lab::update`] |
 | A base is destroyed when an attack arrives and nobody stands in the building. Any employee counts; people aboard a parked craft do not, and healthy soldiers stay aboard after landing, so disembark them | [EXE BD17]; [ENGINE vehiclemission.cpp, organisation.cpp `currentAgents.empty()`; vehicle.cpp] |
-| A defence that is lost or abandoned removes the base; the game is lost when the last one goes. The original re-homes the people to the next base [EXE BD14a]. **Engine today (BD14a + BD16, open, harsher):** everyone and every craft inside dies | [ENGINE base.cpp `Base::die`] |
+| A defence that is lost or abandoned removes the base; the game is lost when the last one goes. The original re-homes the people to the next base [EXE BD14a]. The engine matches | [ENGINE base.cpp `Base::die`] |
 | When three or more aliens move in one hour they may go to one of the first 15 intact buildings within 14 tiles. Entering a base's building exposes the base with chance 5% a mover; it starts no defence | [EXE BD06]; [ENGINE building.cpp `alienMovement`] |
 
 ### 6.2 The eight sites

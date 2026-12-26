@@ -22,7 +22,9 @@
 #include "game/state/shared/aequipment.h"
 #include "game/state/shared/agent.h"
 #include "game/state/shared/organisation.h"
+#include "game/ui/base/buyandsellscreen.h"
 #include "game/ui/general/aequipscreen.h"
+#include "game/ui/general/transactioncontrol.h"
 #include "tests/test_helpers.h"
 
 using namespace OpenApoc;
@@ -303,6 +305,72 @@ static bool test_named_refit_and_roster()
 	return true;
 }
 
+class Market : public BuyAndSellScreen
+{
+  public:
+	using BuyAndSellScreen::BuyAndSellScreen;
+	bool order(const UString &id, int count)
+	{
+		setDisplayType(Type::AgentEquipment);
+		for (auto &c : transactionControls[Type::AgentEquipment])
+		{
+			if (c->itemId == id)
+			{
+				// The balance is what the right side ends up with
+				c->tradeState.setBalance(c->tradeState.getBalance() +
+				                         (getRightIndex() == ECONOMY_IDX ? -count : count));
+				updateFormValues();
+				return true;
+			}
+		}
+		return false;
+	}
+	void confirm() { closeScreen(); }
+};
+
+// UFO2P.EXE file 0xF340C: the maker sends its own transport, so Transtellar cannot stop a purchase
+static bool test_makers_deliver_without_transtellar()
+{
+	auto &state = *g_state;
+	auto player = state.getPlayer();
+	StateRef<AEquipmentType> item{&state, "AEQUIPMENTTYPE_MEGAPOL_AUTO_CANNON"};
+	auto maker = item->manufacturer;
+	StateRef<Organisation> transtellar{&state, "ORG_TRANSTELLAR"};
+	state.current_base = {&state, state.player_bases.begin()->first};
+	auto base = state.current_base;
+	auto &economy = state.economy[item.id];
+	economy.currentStock = 5;
+	economy.weekAvailable = 1;
+	player->balance = 100000;
+	const float before = transtellar->getRelationTo(player);
+	transtellar->current_relations[player] = -100;
+	for (auto &v : state.vehicles)
+	{
+		TEST_REQUIRE(v.second->owner != transtellar || !v.second->type->provideFreightCargo ||
+		                 v.second->owner->isRelatedTo(player) == Organisation::Relation::Hostile,
+		             "a friendly freighter is left");
+	}
+	const auto stock = base->inventoryAgentEquipment[item.id];
+
+	auto market = mksp<Market>(g_state);
+	market->begin();
+	TEST_REQUIRE(market->order(item.id, 2), "{0} is not on sale", item.id);
+	market->confirm();
+	TEST_CHECK(player->balance == 100000 - 2 * economy.currentPrice && economy.currentStock == 3,
+	           "the order was refused: balance {0}, stock {1}", player->balance,
+	           economy.currentStock);
+
+	for (int i = 0; i < 2 * TICKS_PER_HOUR && base->inventoryAgentEquipment[item.id] == stock;
+	     i += TICKS_PER_SECOND)
+	{
+		state.update(TICKS_PER_SECOND);
+	}
+	TEST_CHECK(base->inventoryAgentEquipment[item.id] == stock + 2, "{0} of 2 delivered from {1}",
+	           base->inventoryAgentEquipment[item.id] - stock, maker.id);
+	transtellar->current_relations[player] = before;
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -327,8 +395,10 @@ int main(int argc, char **argv)
 	{
 		return EXIT_FAILURE;
 	}
-	const int rc = runTestSuite({{"select and equip by name", test_select_and_equip_by_name},
-	                             {"named refit and roster", test_named_refit_and_roster}});
+	const int rc = runTestSuite(
+	    {{"select and equip by name", test_select_and_equip_by_name},
+	     {"named refit and roster", test_named_refit_and_roster},
+	     {"makers deliver without transtellar", test_makers_deliver_without_transtellar}});
 	g_state.reset();
 	UI::unload();
 	return rc;

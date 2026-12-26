@@ -48,8 +48,8 @@ Totals: 20 Cult raids, 23 sweeps, 24 hulls sold, 45 soldiers and 40 technicians 
 | Ammunition rows | Auto Cannon AP clip 21.8 a week (24 rounds); Megapol Plasma Pod 18.1 (42 shots, week 2); Auto Cannon HE and IN clips 21.8 each. No pod or clip recharges | [DERIVED; ENGINE agent_equipment.xml] |
 | Other rows | AP grenade 23 a week, medi-kit 5.5, Hoverbike 6.8 (min 4), Janitor missile 86 (min 50) | [DERIVED] |
 | Starters' weapons | 2 Auto Cannons, 2 Laser Snipers, 2 M4000, 2 Stun Grapples, 2 Lawpistols: two lethal kits | [ENGINE gamestate.xml `initial_agent_equipment`] |
-| Applicants | New each midnight at start relations: 2.29 human soldiers (1.0 of them from Megapol), 2.57 per technical class; a third of the unhired leave each day | [ENGINE organisations.xml `hirableAgentTypes`; game/state/shared/organisation.cpp `updateHirableAgents`] |
-| Healing | 0.8 health an hour at the home base while its Medical Bay is not over capacity; none on the day of a battle | [ENGINE game/state/shared/agent.cpp `updateHourly`] |
+| Applicants | New each midnight whatever the relations: 1.5 on average per class (human soldiers and each technical class), plus 0.5 Hybrids and 0.5 Androids while the Mutant Alliance and S.E.L.F. are at 0 or better; each day 0 to a third plus one of each class leave | [ENGINE game/state/gamestate.cpp `updateApplicants`] |
+| Healing | 20 health at midnight after a full day at the home base, for up to ten wounded per Medical Bay | [ENGINE game/state/shared/agent.cpp `updateHourly`, `updateDaily`] |
 | Craft seats | Valkyrie 8 + 4 (Passenger Module), with a Cargo Module; Wolfhound APC 14, Cargo Module, road only; Bio-Transport 4, so three Passenger Modules for 16 | [ENGINE vehicle_types.xml, vehicle_equipment.xml, gamestate.xml `initial_vehicles`] |
 | Hull sale | 34,000. A craft sale pays the current price and writes no stock, so the weekly price rule never lowers it | [ENGINE economy.xml; game/ui/base/buyandsellscreen.cpp `executeOrders`] |
 | Start site | One of eight buildings at random, 22 to 32 cells. The two smallest (22 cells) have six free 1x1 cells once the Psi-Gym is gone | [ENGINE base_layouts.xml; data/difficulty4_patch buildings.xml] |
@@ -113,7 +113,7 @@ Soldiers that must be present to field the garrison target after staff dilution.
 | Their armour, 2 AP grenades, medi-kit and sidearm each; 3 Auto Cannons with clips | -8,890 |
 | Balance at the end of Day 1 | 72,440 |
 
-   The Stormdog is 10,830 of the sales, a price the engine sets (F-M7, open); the original's formula gives 6,000.
+   These figures count the Stormdog at 10,830, which develop paid when the model ran. It now pays the original's 6,000 (F-M7), so the balance is 67,610.
 
    Kept, not sold: the Wolfhound (the Cult-raid carrier), the Valkyrie, both Phoenixes. Demolished: the Psi-Gym (900 a week, no refund).
 2. **Spending rule.** Keep 20,000 at all times. From the first Monday a purchase must also leave one Monday of pay and upkeep, counting no income, because a funding cut is announced only on the Monday it happens. The two spares count as garrison from the second Monday: held to the stricter test below, base 2's garrison falls short. Squad B and other buys off the critical path leave 1.5 Mondays plus 10,000. Hull materials are exempt from the floor: 12,000 returns 34,000 in two days. Lethal kit for a soldier already in a garrison or squad is bought down to the floor.
@@ -123,7 +123,7 @@ Soldiers that must be present to field the garrison target after staff dilution.
 6. **Sorties.** One sortie a day for the whole force: the model's stand-in for travel and repair. Emergency sweeps under 03's ladder may fly more often; the model does not book them. Squad A (10) flies the Valkyrie: recoveries and sweeps. Cult raids use the Wolfhound and 8 raiders with guns: squad B when it has 8, otherwise squad A. Alien-building raids use both squads on the Bio-Transport. A sweep that finds the day booked flies the next free day.
 7. **Ammunition.** Every gun is bought with three clips. Each battle spends one clip per soldier with a gun: AP clips and plasma pods first, HE and IN clips when those run out. The model keeps AP clips and pods in one pool and lets HE and IN clips feed any gun; in the game pods fit only the Plasma Gun and the others only the Auto Cannon, and HE destroys loot. So ammunition is tighter than shown. A battle with no clips left is a broken constraint.
 8. **Seats.** A lab or workshop seat produces only when its facility is finished and its technician is hired and housed at that base. Staff for a 2x2 facility are hired in its last three build days. Moved staff lose a day.
-9. **Research** follows the original unlock rules: a manned recovery for the three systems, a Transporter for UFO type 3, the rollover crossing, one alien-building topic per won raid. **Engine today:** a Probe or Scout wreck also unlocks the systems (RR-12, RR-13); the schedule does not use it.
+9. **Research** follows the original unlock rules: a manned recovery for the three systems, a Transporter for UFO type 3, the rollover crossing, one alien-building topic per won raid.
 
 ## 4. Decisions
 

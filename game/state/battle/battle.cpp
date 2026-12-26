@@ -2868,7 +2868,6 @@ void Battle::finishBattle(GameState &state)
 	// Process player agents
 	// - strip them of bio items and artifacts
 	// - strip dead ones
-	// - mark as fought
 	// - give mission to return if need to
 	for (auto &u : state.current_battle->units)
 	{
@@ -2876,7 +2875,6 @@ void Battle::finishBattle(GameState &state)
 		{
 			continue;
 		}
-		u.second->agent->recentlyFought = true;
 		std::list<sp<AEquipment>> itemsToStrip;
 		for (auto &e : u.second->agent->equipment)
 		{
@@ -3279,7 +3277,9 @@ void Battle::exitBattle(GameState &state)
 	// List of vehicle loot
 	std::map<StateRef<VEquipmentType>, int> vehicleLoot;
 
-	if (state.current_battle->mission_type == MissionType::UfoRecovery)
+	// UFO2P.EXE file 0x115C06: only a won recovery gives up the craft's equipment and secrets
+	if (state.current_battle->mission_type == MissionType::UfoRecovery &&
+	    state.current_battle->playerWon)
 	{
 		auto vehicle = state.current_battle->mission_location_vehicle;
 		for (auto &e : vehicle->loot)
@@ -3715,9 +3715,12 @@ void Battle::exitBattle(GameState &state)
 		{
 			state.eventFromBattle = GameEventType::MissionCompletedVehicle;
 			auto vehicle = state.current_battle->mission_location_vehicle;
-			for (auto &u : vehicle->type->researchUnlock)
+			if (state.current_battle->playerWon)
 			{
-				u->forceComplete(&state);
+				for (auto &u : vehicle->type->researchUnlock)
+				{
+					u->forceComplete(&state);
+				}
 			}
 			vehicle->die(state, true);
 			break;
@@ -3786,6 +3789,12 @@ void Battle::unloadResources(GameState &state)
 	unloadAnimationPacks(state);
 }
 
+bool Battle::expectsReinforcements() const
+{
+	return std::any_of(participants.begin(), participants.end(),
+	                   [](const auto &o) { return !o->guard_types_reinforcements.empty(); });
+}
+
 void Battle::loadImagePacks(GameState &state)
 {
 	if (state.battle_unit_image_packs.size() > 0)
@@ -3833,6 +3842,19 @@ void Battle::loadImagePacks(GameState &state)
 					}
 				}
 			}
+		}
+	}
+
+	// Reinforcements arrive during the battle with equipment rolled then, so any item may be drawn
+	// and any pod may hatch a brainsucker.
+	if (expectsReinforcements())
+	{
+		imagePacks.insert(brainsucker);
+		imagePacks.insert(brainsucker + "s");
+		for (const auto &e : state.agent_equipment)
+		{
+			imagePacks.insert(BattleUnitImagePack::getNameFromID(e.second->body_image_pack.id));
+			imagePacks.insert(BattleUnitImagePack::getNameFromID(e.second->held_image_pack.id));
 		}
 	}
 
@@ -4006,6 +4028,10 @@ void Battle::loadAnimationPacks(GameState &state)
 				}
 			}
 		}
+	}
+	if (expectsReinforcements())
+	{
+		animationPacks.insert(brainsucker);
 	}
 	// Load all used animation packs
 	for (auto &animationPackName : animationPacks)

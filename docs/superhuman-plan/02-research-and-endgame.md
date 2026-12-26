@@ -13,7 +13,7 @@ What to research and in which lab, how to staff it, which UFOs to recover, what 
 5. **Entry to the alien dimension is gated on that kit**, not on Disruptor armour and not on Toxin B (RS-31).
 6. **Cult raids feed research.** Cult guards carry Heavy Launchers from the start, Disruptor Guns from the Monday of week 5, Devastators from week 7, Vortex Mines and Personal Shields from week 8. Those are the specimens for every weapon topic worth doing.
 7. **Engine today, harder than the original:** raids get four reinforcements per interval instead of one (TD12).
-8. **Engine today, softer than the original:** a Probe or Scout wreck unlocks the three alien-system topics, and so does a lost manned landing (RR-12, RR-13).
+8. A Probe or Scout wreck unlocks only its own topic, and a lost manned landing unlocks nothing, in the engine as in the original (RR-12, RR-13).
 9. **Engine today, different at raid 6:** UFO growth stops at the Organic Factory, raid 8, not the Control Chamber, raid 6, and the retaliation wave does not exist (UFO_GROWTH_STOP, VC-10).
 
 ## 1. Conventions
@@ -52,7 +52,7 @@ Hours, prerequisites and scores are the generated `research.xml`; tests/test_cit
 - **The chain is where the time goes.** 390,000 man-hours is 487 hours in a 10-seat lab and 975 hours in a 5-seat lab. 08 puts a raid cycle at about 4.4 days with 48 hours of preparation; without the Advanced Biochemistry Lab victory is 19 days later (08 section 9).
 - Research score counts toward funding only. It does not arm the aliens: alien infantry gear follows lifetime tactical-mission score, and guard kit follows the week [EXE SCORE-EQLEVEL, TD6].
 
-> **Engine today (RR-12, RR-13; softer).** Every UFO type carries the three system unlocks [ENGINE tools/extractors/extract_vehicles.cpp]. Recovering a Probe or Scout wreck completes them with no battle [ENGINE game/ui/tileview/cityview.cpp `UfoRecoveryBegin`], and a manned recovery completes them whatever the result [ENGINE game/state/battle/battle.cpp `exitBattle`, case `UfoRecovery`]. In the original only a won manned mission does. Rule: research the topics when they are listed, never plan on the shortcut, never abort a landing to farm it, and log which event listed them so 06 can separate the runs. 08 does not use it.
+> **Engine today (RR-12, RR-13).** Matches: only a won manned recovery completes the three system unlocks.
 
 ## 3. Research order, labs and staff
 
@@ -66,7 +66,7 @@ Hours, prerequisites and scores are the generated `research.xml`; tests/test_cit
 | RS-4 | A 2x2 facility's topic completes | Order the facility that hour if base 2 exists and 01's spending rule passes. Order: Advanced Workshop, Advanced Quantum Lab, Advanced Biochemistry Lab. | Nine midnights is the longest wait on the path. 08 section 4. |
 | RS-5 | A topic needs an item or a specimen | The item must be in the stores of the lab's own base. Home the recovery craft at that base or transfer the item a day ahead. | [ENGINE research.cpp `ItemDependency::satisfied`] reads the lab's base. |
 | RS-6 | A life-form topic can start | Start it only if you accept losing the specimen: starting consumes it, and completing a live topic leaves the dead one for the autopsy. Never sell the last unit of an item an open topic needs. | One live specimen feeds two topics [ENGINE research.cpp `produceRemains`]. |
-| RS-7 | Building or hiring | Hold to the original's caps: six 5-seat and four 10-seat labs or workshops per base, 50 people per technical class, 180 people in all. | [EXE F-M12, RR-09]. **Engine today:** no cap exists; the harness limits itself. |
+| RS-7 | Building or hiring | Hold to the original's caps: six 5-seat and four 10-seat labs or workshops per base, 50 people per technical class, 180 people in all. | [EXE F-M12, RR-09]. The engine refuses the rest. |
 
 ### 3.2 Queues
 
@@ -110,9 +110,9 @@ Hours, prerequisites and scores are the generated `research.xml`; tests/test_cit
 | RS-10 | Always | Technicians do not fly, fight or transfer while their lab has work. A technician away from the home building produces nothing; a moved one loses a day. |
 | RS-11 | A lab has no startable topic for three days | Move its staff to a lab with work. Do not dismiss unless 01's cut ladder says so. |
 
-Applicant supply is 2.57 per technical class a day at start relations, and a third of the unhired leave each day (08 section 2.1). **Engine today (RR-10; mixed):** supply depends on relations and stops from hostile or taken-over organisations; the original's is flat [EXE RR-10].
+Applicant supply is 1.5 per technical class a day, whatever the relations, and up to a third of the unhired leave each day [EXE RR-10; ENGINE game/state/gamestate.cpp `updateApplicants`]. 08 section 2.1 still counts with 2.57.
 
-> **Engine today (BD14a+BD16; harsher).** A lost base defence kills everyone present, lab staff included, even when another base stands. The research campus is as safe as its garrison (03).
+> **Engine today (BD14a+BD16).** Matches: a lost base's lab staff survive if another base stands, but the labs and their projects' places are lost.
 
 ### 3.4 Fillers: kit first, then score
 

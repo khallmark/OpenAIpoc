@@ -96,14 +96,13 @@ class Agent : public StateObject<Agent>,
 	bool hasTeleporter() const;
 
 	// Training
-	unsigned trainingPhysicalTicksAccumulated = 0;
-	unsigned trainingPsiTicksAccumulated = 0;
+	int physicalTrainingPoints = 0;
+	int psiTrainingPoints = 0;
 	TrainingAssignment trainingAssignment = TrainingAssignment::None;
 
 	bool recentlyHired = false;
 	bool recentlyTransferred = false;
-	bool recentlyFought = false;
-	float healingProgress = 0.0f;
+	int healingPoints = 0;
 
 	void assignTraining(TrainingAssignment assignment);
 
@@ -195,6 +194,8 @@ class Agent : public StateObject<Agent>,
 
 	void die(GameState &state, bool silent = false);
 	bool isDead() const;
+	// Looking for work with X-COM
+	bool isApplicant(const GameState &state) const;
 	void handleDeath(GameState &state);
 
 	// for agents spawned specifically for the current battle, like turrets
@@ -214,8 +215,12 @@ class Agent : public StateObject<Agent>,
 	void updateHourly(GameState &state);
 	void updateMovement(GameState &state, unsigned ticks);
 
-	void trainPhysical(GameState &state, unsigned ticks);
-	void trainPsi(GameState &state, unsigned ticks);
+	// Each is one day of training
+	void trainPhysical(GameState &state);
+	void trainPsi(GameState &state);
+	// In the home building, or in a craft parked there
+	bool isAtHome() const;
+	bool isWounded() const;
 
 	StateRef<BattleUnitAnimationPack> getAnimationPack() const;
 	// If item was fired before, it should be passed here, and it will remain dominant unless it was

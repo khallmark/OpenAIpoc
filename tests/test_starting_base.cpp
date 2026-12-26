@@ -162,6 +162,179 @@ void checkConstruction(GameState &state)
 	throw std::runtime_error("No free tile to test later construction");
 }
 
+// UFO2P.EXE file 0xCB914: six small and four large labs or workshops, and never the last credit
+void checkConstructionLimits(GameState &state)
+{
+	auto base = state.current_base;
+	const auto facilities = base->facilities;
+	const auto balance = state.getPlayer()->balance;
+	const char *small[] = {"FACILITYTYPE_BIOCHEMISTRY_LAB", "FACILITYTYPE_QUANTUM_PHYSICS_LAB",
+	                       "FACILITYTYPE_WORKSHOP"};
+	const char *large[] = {"FACILITYTYPE_ADVANCED_BIOCHEMISTRY_LAB",
+	                       "FACILITYTYPE_ADVANCED_QUANTUM_PHYSICS_LAB",
+	                       "FACILITYTYPE_ADVANCED_WORKSHOP"};
+	const auto build = [&](const char *id)
+	{
+		const StateRef<FacilityType> type{&state, id};
+		auto result = Base::BuildError::Occupied;
+		for (int i = 0; i < Base::SIZE * Base::SIZE; i++)
+		{
+			const auto error = base->canBuildFacility(type, {i % Base::SIZE, i / Base::SIZE});
+			if (error != Base::BuildError::Occupied && error != Base::BuildError::OutOfBounds)
+			{
+				result = error;
+			}
+		}
+		return result;
+	};
+	const auto fill = [&](const auto &ids, int count)
+	{
+		// Out of the way, so that only the number of labs matters
+		base->facilities.clear();
+		for (int i = 0; i < count; i++)
+		{
+			auto lab = mksp<Facility>(StateRef<FacilityType>{&state, ids[i % 3]});
+			lab->pos = {-8, -8};
+			base->facilities.push_back(lab);
+		}
+	};
+	state.getPlayer()->balance = 1000000;
+	fill(small, 5);
+	check(build(small[2]) == Base::BuildError::NoError, "A sixth small lab was refused");
+	fill(small, 6);
+	check(build(small[0]) == Base::BuildError::TooManyLabs, "A seventh small lab was allowed");
+	check(build(large[0]) == Base::BuildError::NoError, "Small labs count against large ones");
+	check(build("FACILITYTYPE_LIVING_QUARTERS") == Base::BuildError::NoError,
+	      "The lab limit stops other construction");
+	fill(large, 3);
+	check(build(large[1]) == Base::BuildError::NoError, "A fourth large lab was refused");
+	fill(large, 4);
+	check(build(large[2]) == Base::BuildError::TooManyLabs, "A fifth large lab was allowed");
+
+	const StateRef<FacilityType> quarters{&state, "FACILITYTYPE_LIVING_QUARTERS"};
+	state.getPlayer()->balance = quarters->buildCost;
+	check(build("FACILITYTYPE_LIVING_QUARTERS") == Base::BuildError::NoMoney,
+	      "Construction took the last credit");
+	state.getPlayer()->balance = quarters->buildCost + 1;
+	check(build("FACILITYTYPE_LIVING_QUARTERS") == Base::BuildError::NoError,
+	      "Construction with one credit left was refused");
+	base->facilities = facilities;
+	state.getPlayer()->balance = balance;
+}
+
+// UFO2P.EXE file 0xF0140: ammunition is worth nothing, and damage lowers the price of the hull only
+void checkCraftSale(GameState &state)
+{
+	const auto found = std::find_if(state.vehicles.begin(), state.vehicles.end(), [](const auto &v)
+	                                { return v.second->type.id == "VEHICLETYPE_STORMDOG"; });
+	check(found != state.vehicles.end(), "No starting Stormdog");
+	auto &craft = *found->second;
+	check(craft.getResaleValue(state) == 6000, "A new Stormdog sells for the wrong price");
+
+	int gear = 0;
+	for (const auto &e : craft.equipment)
+	{
+		gear += state.economy[e->type.id].currentPrice;
+	}
+	check(gear > 0 && gear < 6000, "The Stormdog has no equipment to price");
+	const auto health = craft.health;
+	craft.health = craft.getMaxHealth() / 2;
+	check(craft.getResaleValue(state) == gear + (6000 - gear) * craft.health / craft.getMaxHealth(),
+	      "A damaged Stormdog sells for the wrong price");
+	craft.health = health;
+}
+
+// UFO2P.EXE files 0xCE5A8 (hourly) and 0xCE6FC (midnight)
+void checkTraining(GameState &state)
+{
+	const auto home = state.current_base->building;
+	std::vector<sp<Agent>> squad;
+	for (const auto &[id, agent] : state.agents)
+	{
+		if (agent->owner == state.getPlayer() && agent->type->role == AgentType::Role::Soldier)
+		{
+			squad.push_back(agent);
+			agent->trainingAssignment = TrainingAssignment::None;
+		}
+	}
+	const auto facilities = state.current_base->facilities;
+	for (const auto *id : {"FACILITYTYPE_TRAINING_AREA", "FACILITYTYPE_MEDICAL_BAY"})
+	{
+		auto facility = mksp<Facility>(StateRef<FacilityType>{&state, id});
+		facility->buildTime = 0;
+		state.current_base->facilities.push_back(facility);
+	}
+	const auto rooms = state.current_base->getCapacityTotal(FacilityType::Capacity::Training);
+	check(rooms >= 10 && squad.size() >= 2, "Nowhere or nobody to train");
+	auto &trainee = *squad[0];
+	auto &wounded = *squad[1];
+	for (auto *a : {&trainee, &wounded})
+	{
+		a->currentVehicle = nullptr;
+		a->currentBuilding = home;
+		a->trainingAssignment = TrainingAssignment::Physical;
+		a->current_stats.health = a->modified_stats.health = 60;
+		a->current_stats.strength = a->current_stats.reactions = 1;
+		a->current_stats.accuracy = 96;
+		a->current_stats.stamina = 500;
+	}
+	wounded.modified_stats.health = 30;
+	check(state.current_base->getCapacityUsed(state, FacilityType::Capacity::Training) == 1,
+	      "The wounded take up room in training");
+
+	const auto hours = [&](int count)
+	{
+		for (int i = 0; i < count; i++)
+		{
+			trainee.updateHourly(state);
+			wounded.updateHourly(state);
+		}
+	};
+	const int days = 40;
+	for (int day = 1; day <= days; day++)
+	{
+		hours(24);
+		check(trainee.current_stats.strength <= day, "Training counted before midnight");
+		trainee.updateDaily(state);
+		if (day == 1)
+		{
+			check(wounded.modified_stats.health == 30, "The wounded healed before midnight");
+			wounded.updateDaily(state);
+			check(wounded.modified_stats.health == 50, "A day in bed is not worth 20 health");
+			check(wounded.current_stats.strength == 1, "The wounded trained");
+		}
+	}
+	// One chance a day of nearly 100% for strength, and 75% for 10 stamina
+	check(trainee.current_stats.strength > days / 2 && trainee.current_stats.strength <= days + 1,
+	      "Training does not give one chance a day");
+	check(trainee.current_stats.stamina > 600 && trainee.current_stats.stamina <= 900,
+	      "Training gives the wrong stamina");
+	check(trainee.current_stats.accuracy == 96, "Training took accuracy over 96");
+
+	// Three hours is not enough for a day's training, but it is kept
+	trainee.current_stats.strength = 0;
+	hours(3);
+	trainee.updateDaily(state);
+	check(trainee.current_stats.strength == 0, "Three hours counted as a day's training");
+	hours(1);
+	trainee.updateDaily(state);
+	check(trainee.current_stats.strength == 1, "Training time was lost overnight");
+
+	// Psi skills stop at three times the first value, and at 100
+	trainee.initial_stats.psi_attack = trainee.initial_stats.psi_defence = 60;
+	trainee.initial_stats.psi_energy = 60;
+	trainee.current_stats.psi_attack = trainee.current_stats.psi_defence = 98;
+	trainee.current_stats.psi_energy = 99;
+	for (int i = 0; i < 100; i++)
+	{
+		trainee.trainPsi(state);
+	}
+	check(trainee.current_stats.psi_attack == 100 && trainee.current_stats.psi_defence == 99 &&
+	          trainee.current_stats.psi_energy == 100,
+	      "Psi training passed its limits");
+	state.current_base->facilities = facilities;
+}
+
 // A committed layout must support assignment and completion of lab work.
 void checkLabWork(const sp<GameState> &state)
 {
@@ -479,6 +652,9 @@ void testDifficulty(int difficulty)
 		{
 			state->fillOrgStartingProperty();
 			checkSave(state);
+			checkCraftSale(*state);
+			checkConstructionLimits(*state);
+			checkTraining(*state);
 			checkConstruction(*state);
 			checkLabWork(state);
 		}
