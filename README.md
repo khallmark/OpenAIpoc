@@ -26,14 +26,16 @@ It is a working branch. Its commits are unsigned and it has a merge commit. For 
    or voxels any more (`census.mjs`).
 8. The reviewed fixes of the port, office, slum, mill and civic orbs, without the warehouse, and a bake (360c0a029).
 9. A wall behind the straight galleries, map-side shades for the gallery ends, catwalk 209 at y = -2, and a bake (77ceff5fc).
+10. Two merges of develop, with #544, and a new export of the ruins of Toronto (e56f3bb07, f51b8e018), and the recipe check fitted to
+    develop's (1a9cd272a). f51b8e018 alone fails that check.
 
-`city-wip/joined` and `city-wip/joined-fixes` are both at 77ceff5fc. The three city tests, `validate.mjs`, the recipe check and the
+`city-wip/joined` and `city-wip/joined-fixes` are both at 1a9cd272a. The three city tests, `validate.mjs`, the recipe check and the
 game against the web City pass there. `city-wip/joined-next` is an older step.
 
 ## Next
 
 1. Wait for the full CI on #546, and for the release thread to merge #556. Fix what CI finds.
-2. Once #544 is in, export the ruins of Toronto again (below) and bake.
+2. If the ruins of Toronto change on develop again, export them again (below).
 3. Make a new branch on develop with signed commits and no merge commits (`signpush.py`), in PRs that people can review. Tell the
    release thread, https://ampcode.com/threads/T-01a2b1d6-17bc-733d-8f93-b5b3b0a7bd95, before and after each merge.
 
@@ -105,7 +107,7 @@ compares two bakes, and `rows.mjs BAKE` counts the rows used in the paint sheet 
 
 ## Toronto
 
-Export the ruins last, once the open Toronto PR (#544) is in, because it changes `toronto.cpp`.
+Last done at e56f3bb07. `shared.glb` came out byte for byte as on develop, which shows that the recipe is right.
 `layouts.py` and `dump.cpp` come from Claude's modeling support.
 
     uv run layouts.py PRIVATE/cd.iso        # writes layout-1.i32 to layout-5.i32 here; keep them private
