@@ -21,7 +21,9 @@ set(CITY_MODELS "${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-wall.glb"
 	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-vent.glb"
 	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-port.glb"
 	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-terminal.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-tubes.glb")
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-tubes.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-street.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-plants.glb")
 foreach(model IN LISTS CITY_MODELS)
 	if(NOT EXISTS "${model}")
 		message(FATAL_ERROR "City model ${model} is missing. The game cannot draw its city without it.")

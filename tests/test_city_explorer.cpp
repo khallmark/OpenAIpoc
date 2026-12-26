@@ -574,6 +574,65 @@ static bool portTowers()
 	return true;
 }
 
+// Both light maps find a street lamp by its shape alone, and hang its light at its tenth face.
+static bool streetLamps()
+{
+	const City3D::Pictures picture{
+	    {"tile", [](double u, double v) { return City3D::tileUV(14, u, v); }}};
+	for (const std::string name : {"lamp-even", "lamp-odd"})
+	{
+		const auto lamp = City3D::authored(name, picture);
+		double low = INFINITY, high = -INFINITY;
+		for (const auto &q : lamp->quads)
+			for (const auto &p : q.points)
+			{
+				low = std::min(low, p.z);
+				high = std::max(high, p.z);
+			}
+		TEST_REQUIRE(lamp->quads.size() == 11 && low == 2 && std::abs(high - 15.6) <= .01,
+		             "The lights no longer recognize " + name);
+		const auto &head = lamp->quads[9].points;
+		const auto middle = (head[0] + head[2]) * .5;
+		const City3D::Point even{8.5, -14, high}, odd{-14, 8.5, high};
+		TEST_REQUIRE(glm::length(middle - (name == "lamp-odd" ? odd : even)) < 1e-3,
+		             "The light must hang at the head of " + name);
+	}
+	return true;
+}
+
+// A garden or grove belongs to one storey. Only its tall trees reach into the next, and they
+// have a low form for under a road or a tube. All of its paint is on the sheet of the plants.
+static bool gardensAndGroves()
+{
+	for (int t = 94; t < 110; t++)
+	{
+		const auto name = (t < 98 ? "park-" : "grove-") + std::to_string(t);
+		TEST_REQUIRE(City3D::hasAuthored(name + "-tall") == City3D::hasAuthored(name + "-low"),
+		             name + " needs a low form of its tall trees");
+		for (const std::string form : {"", "-low", "-tall"})
+		{
+			if (!City3D::hasAuthored(name + form))
+				continue;
+			bool painted = true;
+			const auto plants = City3D::authored(name + form, {{"plants", [&](double u, double v)
+			                                                    {
+				                                                    painted &= u >= 0 && u <= 160 &&
+				                                                               v >= 0 && v <= 240;
+				                                                    return City3D::UV{u, v};
+			                                                    }}});
+			double high = 0;
+			for (const auto &q : plants->quads)
+				for (const auto &p : q.points)
+					high = std::max(high, p.z);
+			TEST_REQUIRE(painted, name + form + " has paint outside its sheet");
+			// The statue of the monument is taller than its storey, and nothing stands above it.
+			TEST_REQUIRE(t == 97 || (form == "-tall") == (high > 15.001),
+			             name + form + " has the wrong height");
+		}
+	}
+	return true;
+}
+
 int compareCityExplorer(bool frames);
 int compareGroundExplorer(bool desktop);
 int main(int argc, char **argv)
@@ -605,6 +664,8 @@ int main(int argc, char **argv)
 	                     {"Closed ends of the city wall", wallEnds},
 	                     {"Joins of the people tubes", tubeRims},
 	                     {"Towers and wings of the Space Port", portTowers},
+	                     {"Street lamps carry their light", streetLamps},
+	                     {"Gardens and groves", gardensAndGroves},
 	                     {"Two-tile sun bed", narrowSunBed},
 	                     {"District rotunda and entrance", rotundaCourses},
 	                     {"Twin plant fin joints", plantFinJoints},

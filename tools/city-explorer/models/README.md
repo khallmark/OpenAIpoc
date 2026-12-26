@@ -27,6 +27,8 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `city-terminal.glb` | The terminal of the Space Port, its two towers with their wings, and the outer sides of a shaft, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-vent.glb` | The vent in the city wall, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-tubes.glb` | The people tubes, their junctions and the transfer towers, see [City parts](#city-parts). The file is the source, no script makes it |
+| `city-street.glb` | The street lamps and the lift shaft, see [City parts](#city-parts). The file is the source, no script makes it |
+| `city-plants.glb` | The park gardens, the monument and the groves, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-wall.glb` | The sections of the city wall, see [City parts](#city-parts). The file is the source, no script makes it |
 | `curtain.glb` | The city wall's transparent air seal. `straight` and `bend` share the filament texture. Their origins sit on the cap, 14 units above the tile base. Rebuild `models.dat` with `tools/bake_live3d.py` after editing this file. |
 | `../fields.js` | Shields and cloaks, for this page, City, Battlescape and their ray tracers |
@@ -280,11 +282,12 @@ they have no pictures, levels or `extras`, and `validate.mjs` does not read them
   16 / √1.5, about 13.06, high.
 - The material `ink-26` is colour 26 of the game's palette. The paint is laid on
   from the player's own data, so the colour in the file is only a preview.
-- The numbers in `port-wall-484` and `port-dish-497` are the original map part each one stands for.
 - Any other material names a picture that the code lays on from the player's own data, because the
   original art stays out of Git. `tile` is the original picture of the part itself, 65 by 49 texels.
+  `plants` holds the park floors and the crowns of the trees, see `vegetation.js`.
   `TEXCOORD_0` is the place in the picture, with 256 texels to 1. To see it in Blender, put the
   picture in the top left corner of an image of 256 by 256.
+- The numbers in `port-wall-484`, `port-dish-497` and `grove-98` are the original map part each one stands for.
 - `COLOR_0` is the fixed light of a face, in grey. Its first corner counts. A face that is
   brighter than white has an alpha below 1: its light is the grey divided by the alpha.
 - `city-tubes.glb` is a kit, and the code puts one shape together for each tile. `tube-ns`, `tube-ew`
@@ -301,6 +304,12 @@ they have no pictures, levels or `extras`, and `validate.mjs` does not read them
   `port-tower` stands at each end, or a `port-tower-low` without glass where the map has two levels less.
   `port-shaft-sides` belongs around `port-shaft`.
 - `port-wing-498` and `port-wing-509` reach 3.4 into the next tile, because the tower is narrower than its tile.
+- `grove-98` has the trees that fit into one storey. `grove-98-tall` adds those that reach into the
+  storey above, and `grove-98-low` has their low form, for a grove with something above it. Parks
+  are the same. All of it still belongs to the one tile.
+- `lamp-even` and `lamp-odd` are the lamps of streets with an even and an odd part number. The lights
+  find a lamp by its 11 faces, its foot at 2 and its top at 15.6, and shine from its tenth
+  face, the top of the head. Keep the order of the materials.
 - Two triangles that follow each other and share the first and last corner of the
   first one are one quad. Indices and `COLOR_0` have 16 bits, and nothing is
   interleaved, as Blender exports them. Choose **Active Vertex Color** in the exporter. A
