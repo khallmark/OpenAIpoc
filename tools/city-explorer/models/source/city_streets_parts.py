@@ -1,5 +1,8 @@
 """The paved streets, parts 14 to 30 and 43 to 51. Cars ride on them, so keep every surface.
 
+The junctions 43 to 47 are as narrow as the bridges they join. The approaches 48 to 51
+are that narrow at one end and as wide as a street at the other.
+
 straight, tee and crossing are pictures of road, with u along it from 0 to 32 and v
 across it from -16 to 16. girder is the ribbed trim, with u in ribs and v down it.
 
@@ -17,8 +20,12 @@ TOP, DEPTH = 2, 2
 # Quarter turns of the tees and of the bends, whose curve starts around (-16, -16).
 TEES = {26: 0, 27: 1, 28: 2, 29: 3, 43: 0, 44: 1, 45: 2, 46: 3}
 BENDS = {22: 0, 23: 2, 24: 1, 25: 3}
-CROSSINGS = (30, 47)
-RAISED = (19, 43, 44, 45, 46, 47, 48, 49, 50, 51)
+HALF, EDGE = 11, 16  # From the middle to the side of a bridge and of a street
+# Each approach is wide at one end of its road: along x or y, towards + or -. Its sprite places
+# the two slants, on the - and + side of the road, by where they leave the narrow deck.
+APPROACHES = {48: ("x", -1, (-2, -6)), 49: ("y", -1, (-2, -6)),
+              50: ("x", 1, (-2, 2)), 51: ("y", 1, (-2, 2))}
+STEEL = 86
 
 
 def turn(x, y, k):
@@ -55,13 +62,92 @@ def bend(part, k):
         quad((arc(i, 27), edge(i), edge(j), arc(j, 27)), (u, 11), (u, 16), (v, 16), (v, 11))
 
 
+def girder(part, b, a):
+    """The ribbed side of a deck between two corners of its top, with a rib every 4 units."""
+    (x, y), (X, Y), length = a, b, math.dist(a, b)
+    # The ribs run on from tile to tile, except round the slant of an approach.
+    u = 0 if x != X and y != Y else (16 + (x * (X - x) + y * (Y - y)) / length) / 4
+    v = u + length / 4
+    part.quad((*a, TOP), (*b, TOP), (*b, TOP - DEPTH), (*a, TOP - DEPTH),
+              mapped("girder", (u, 0), (v, 0), (v, 1), (u, 1)))
+
+
+def slab(part, corners, paint):
+    """A piece of a deck with its underside. Corners go round like those of a top."""
+    part.quad(*((x, y, TOP) for x, y in corners), paint)
+    part.quad(*((x, y, TOP - DEPTH) for x, y in corners[::-1]), STEEL, .87)
+
+
+def junction(part, picture, k):
+    """Bands as wide as a bridge that cross, with the corners between them left open."""
+    def paint(x, y, z):
+        along, across = turn(x, y, k)
+        return along + 16, across
+
+    arms = [0, 2, 3] + [1] * (picture == "crossing")  # Towards +x, -x, -y and +y before the turn
+    for i in range(4):
+        a, b, c, d = (turn(*p, i - k) for p in ((HALF, -HALF), (EDGE, -HALF), (EDGE, HALF), (HALF, HALF)))
+        if i in arms:
+            slab(part, (a, b, c, d), (picture, paint))
+            for p, q in ((a, b), (b, c), (c, d)):
+                girder(part, p, q)
+        else:
+            girder(part, a, d)
+    slab(part, ((-HALF, -HALF), (HALF, -HALF), (HALF, HALF), (-HALF, HALF)), (picture, paint))
+
+
+def approach(part, axis, wide, starts):
+    """A bridge that widens to a street, with a slant of 45 degrees on each side."""
+    def point(s, w):
+        return (s, w) if axis == "x" else (w, s)
+
+    def paint(x, y, z):
+        return (x + 16, y) if axis == "x" else (16 - y, x)
+
+    def ring(*corners):
+        """The corners in the order of a top."""
+        around = [point(*c) for c in corners]
+        area = sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(around, around[1:] + around[:1]))
+        return around if area > 0 else around[::-1]
+
+    cuts = sorted({-EDGE, EDGE, *starts})
+    for s, e in zip(cuts, cuts[1:]):
+        slab(part, ring((s, -HALF), (e, -HALF), (e, HALF), (s, HALF)), ("straight", paint))
+    for side, start in zip((-1, 1), starts):
+        inner, outer, tip = side * HALF, side * EDGE, start + wide * (EDGE - HALF)
+        # Every corner of the deck is a corner of the walk too, so no seam can open between them.
+        kerb = [s for s in cuts if (s - start) * wide >= 0][::wide]    # From the slant to the wide end
+        for s, e in zip(kerb, kerb[1:-1]):
+            slab(part, ring((s, inner), (e, inner), (tip, outer), (tip, outer)), ("straight", paint))
+        slab(part, ring((kerb[-2], inner), (tip, outer), (wide * EDGE, outer), (wide * EDGE, inner)), ("straight", paint))
+        bare = [s for s in cuts if (s - start) * wide <= 0]
+        edges = [((s, inner), (e, inner)) for s, e in zip(bare, bare[1:])]
+        edges += [((start, inner), (tip, outer)), ((tip, outer), (wide * EDGE, outer)),
+                  ((wide * EDGE, outer), (wide * EDGE, inner))]
+        for a, b in edges:
+            a, b = point(*a), point(*b)
+            # Go round the middle of the deck the same way as its top.
+            if a[0] * b[1] - a[1] * b[0] < 0:
+                a, b = b, a
+            girder(part, a, b)
+    for s in (-EDGE, EDGE):
+        a, b = point(s, -HALF), point(s, HALF)
+        girder(part, *((a, b) if a[0] * b[1] - a[1] * b[0] > 0 else (b, a)))
+
+
 def street(tile):
     part = Part(f"scenery-{tile}")
+    if tile in APPROACHES:
+        approach(part, *APPROACHES[tile])
+        return part
+    if tile >= 43:
+        junction(part, "tee" if tile in TEES else "crossing", TEES.get(tile, 0))
+        return part
     if tile in BENDS:
         bend(part, BENDS[tile])
     else:
-        picture = "tee" if tile in TEES else "crossing" if tile in CROSSINGS else "straight"
-        k = TEES.get(tile, 0 if tile in CROSSINGS else tile % 2)
+        picture = "tee" if tile in TEES else "crossing" if tile == 30 else "straight"
+        k = TEES.get(tile, 0 if tile == 30 else tile % 2)
 
         def road(x, y, z):
             along, across = turn(x, y, k)
@@ -71,40 +157,37 @@ def street(tile):
     # The code turned a bend together with its sides, so start them at the same corner.
     for i in range(4):
         a, b = (turn(x, -16, i + BENDS.get(tile, 0)) for x in (-16, 16))
-        paint = mapped("girder", (0, 0), (8, 0), (8, 1), (0, 1)) if tile in RAISED else 26
-        part.quad((*a, TOP), (*b, TOP), (*b, TOP - DEPTH), (*a, TOP - DEPTH), paint)
-    if tile == 19:
-        for x in (-12, 12):
-            for y in (-9, 9):
-                leg(part, x, y)
-    if tile == 18:
+        if tile == 19:
+            girder(part, a, b)
+        else:
+            part.quad((*a, TOP), (*b, TOP), (*b, TOP - DEPTH), (*a, TOP - DEPTH), 26)
+    if tile in (18, 19):
         for i in (-1, 1):
             for j in (-1, 1):
-                strut(part, i, j)
+                strut(part, i, j, tile == 19)
     return part
 
 
-def leg(part, x, y):
-    """A post from the road up to the deck of the level above."""
-    ring = [(x + 1.8 * i, y + 1.8 * j) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    for i, (ink, light) in enumerate(((84, .86), (85, .83), (81, 1), (79, .97))):
-        a, b = ring[i], ring[(i + 1) % 4]
-        part.quad((*a, TOP), (*b, TOP), (*b, 16), (*a, 16), ink, light)
-
-
-
-def strut(part, i, j):
-    """A ribbed leg that leans outwards along y. Its top is the foot of crosshead 949 in
-    city_supports_parts.py. The painted leg leans further, but the voxels stand upright."""
-    low, high, r, s, rib = 7.7, 11.7, 9, 10.4, 12.6
+def strut(part, i, j, turned):
+    """A ribbed leg that leans outwards across the road. On street 18 its top is the foot of
+    crosshead 949 in city_supports_parts.py. Its foot stays on the sidewalk, inside the tile."""
+    low, high, r, s, rib, lean = 6, 10, 7.3, 8.7, 10.9, 6
     ring = [(low, low), (high, low), (high, r), (rib, r), (rib, s), (high, s),
             (high, high), (s, high), (s, rib), (r, rib), (r, high), (low, high)]
-    if i * j < 0:
+
+    def place(x, y, z):
+        # Between the foot and the top the leg leans along y, or along x when it is turned.
+        if z == TOP:
+            y = min(y + lean, EDGE)
+        return (j * y, i * x, z) if turned else (i * x, j * y, z)
+
+    # Each mirror image, and the exchange of the axes, turns the corners the other way round.
+    back = (i * j < 0) != turned
+    if back:
         ring.reverse()
     for (x, y), (X, Y) in zip(ring, ring[1:] + ring[:1]):
-        a, b = (i * x, j * y), (i * X, j * Y)
-        foot = [(p, q + j * (.8 if abs(q) == rib else 1.3)) for p, q in (a, b)]
-        across, along = b[1] - a[1], a[0] - b[0]    # Where the face looks
+        a, b, c, d = place(x, y, TOP), place(X, Y, TOP), place(X, Y, 16), place(x, y, 16)
+        across, along = c[1] - d[1], d[0] - c[0]    # Where the face looks
         bright = along > 0 or across < 0
         light = (1 if along > 0 else .86) if along else (.87 if across > 0 else .97)
         if rib in (x, y) and rib in (X, Y):
@@ -113,10 +196,10 @@ def strut(part, i, j):
             ink = 80 if bright else 84
         else:
             ink = 80 if bright else 83
-        part.quad((*foot[0], TOP), (*foot[1], TOP), (*b, 16), (*a, 16), ink, light)
+        part.quad(a, b, c, d, ink, light)
     for x, X, y, Y in ((low, high, low, high), (high, rib, r, s), (r, s, high, rib)):
-        corners = [(i * x, j * y, 16), (i * X, j * y, 16), (i * X, j * Y, 16), (i * x, j * Y, 16)]
-        part.quad(*corners[::i * j], 77)
+        corners = [place(*c, 16) for c in ((x, y), (X, y), (X, Y), (x, Y))]
+        part.quad(*corners[::-1 if back else 1], 77)
 
 
 export("city-streets.glb", [street(tile) for tile in (*range(14, 31), *range(43, 52))])
