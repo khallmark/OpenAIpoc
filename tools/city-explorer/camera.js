@@ -552,7 +552,7 @@ function keepView(){
  target.hash='';
  for(const key of ['battle','t','cam'])target.searchParams.delete(key);
  saveView(target);
- history.replaceState(null,'',target);
+ history.replaceState(history.state,'',target);
 }
 const params=url.searchParams,saved=params.get('view')?.split(',').map(Number);
 const resume=!initial && saved?.length===6 && saved.every(Number.isFinite) && saved[5]>0 && saved[5]<=18;

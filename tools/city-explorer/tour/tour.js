@@ -100,7 +100,10 @@ export async function mountTour(page){
   page.carry(params);
   if(scene.view==='city')for(const key of ['view','fit'])params.delete(key);
   if(!page.here(scene)){keep();travel(scene,scene.id);return}
-  params.set('tour',scene.id);page.write();paint();
+  params.set('tour',scene.id);page.write();
+  // A browser that drops this page loads it again on Back.
+  history.replaceState({...history.state,tour:{home,playing:player.playing}},'');
+  paint();
   const result=await page.open(scene);
   // Skip, Leave or another shot came first.
   if(mine!==entry||!open)return;
@@ -146,7 +149,7 @@ export async function mountTour(page){
  }
  async function start(id){
   if(open)return leave();
-  const kept=id!==undefined&&JSON.parse(sessionStorage.getItem(KEPT)??'null');
+  const kept=id!==undefined&&(history.state?.tour??JSON.parse(sessionStorage.getItem(KEPT)??'null'));
   if(id===BACK){
    if(kept?.home?.view===page.view)await page.back(kept.home);
    return release();
