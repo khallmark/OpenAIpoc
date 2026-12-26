@@ -720,10 +720,11 @@ void Fleet::work(const OASceneObject &object, const std::vector<Piece> &pieces, 
 				burn(move(hull.place, *hull.model->exhaust), radius * 1.3f, 1);
 			continue;
 		}
-		if (item.device.empty() ||
-		    std::any_of(
-		        seen.begin(), seen.end(), [&](auto other)
-		        { return other->device == item.device && other->deviceColor == item.deviceColor; }))
+		if (item.device.empty() || std::any_of(seen.begin(), seen.end(),
+		                                       [&](auto other) {
+			                                       return other->device == item.device &&
+			                                              other->deviceColor == item.deviceColor;
+		                                       }))
 			continue;
 		seen.push_back(&item);
 		if (item.device == "lamps")
@@ -898,31 +899,39 @@ void Fleet::drawPlume(const OASceneObject &object, const OASceneFrame &frame)
 	const auto p = object.position;
 	const float seed = Burning::source(p), surge = Burning::draft(seconds, seed);
 	const float x = 2 * frame.scale / frame.city.width, y = 2 * frame.scale / frame.city.height;
-	const auto origin = at(flat, "place"), rect = at(flat, "quad"), plume = at(flat, "plume");
-	auto puff = [&](float dx, float dy, float dz, float r, int kind, float field, float alpha)
+	const auto origin = at(flat, "place"), rect = at(flat, "quad"), plume = at(flat, "plume"),
+	           tint = at(flat, "tint");
+	auto puff = [&](float dx, float dy, float dz, float r, int kind, float field, float alpha,
+	                glm::vec3 color = {})
 	{
 		glm::mat4 place(1);
 		place[3] = {p[0] + dx, p[1] + dy, p[2] + dz, 1};
 		glUniformMatrix4fv(origin, 1, GL_FALSE, glm::value_ptr(place));
 		glUniform4f(rect, -x * r, -y * r, 2 * x * r, 2 * y * r);
 		glUniform3f(plume, float(kind), field, alpha);
+		glUniform4f(tint, color.r, color.g, color.b, 1);
 		glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 	};
-	// Smoke behind the bright gas. Each parcel fades at both ends of its path.
+	glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+	// Smoke behind the bright gas, lit from below while it is young. Each parcel fades at both
+	// ends of its path.
 	Burning::Tongue tongues[5];
 	for (int n = 0; n < 5; n++)
 	{
 		auto &f = tongues[n];
 		f = Burning::tongue(seconds, seed, n, 10, surge);
-		const float u = f.smoke;
-		puff(f.x + 12 * u, f.y - 6 * u, 6 + 30 * u, 7 + 15 * u, 1, f.gas, 2 * u * (1 - u));
+		const float u = f.smoke, lit = surge * std::max(0.f, 1 - u * 2.5f);
+		puff(f.x + 12 * u, f.y - 6 * u, 6 + 30 * u, 7 + 15 * u, 1, f.gas, 2.6f * u * (1 - u),
+		     glm::vec3(.17f) + glm::vec3(.78f, .19f, 0) * lit);
 	}
 	for (const auto &f : tongues)
 	{
-		const float k = f.spark;
+		const float k = f.spark, spin = f.gas + k * 8;
 		puff(f.x, f.y, .82f * f.size, f.size, 2, f.gas, .96f);
-		puff(f.x + 6 * k, f.y, 6 + 18 * k, .85f, 3, 0, 4 * k * (1 - k));
+		puff(f.x + k * (9 + 6 * std::cos(spin)), f.y + k * (6 * std::sin(spin) - 4), 6 + 26 * k,
+		     1.4f - .8f * k, 3, 0, 4 * k * (1 - k), {1, .94f - .82f * k, .35f * (1 - k)});
 	}
+	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 	glUniform3f(plume, 0, 0, 0);
 }
 

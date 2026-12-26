@@ -1416,18 +1416,19 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 				       born = std::clamp((after - f.wait) * 5, 0., 1.);
 				const double seed = noise(f.seed, source), clock = (after - f.wait) * f.pace;
 				const double heat = .4 * surge + .6 * Burning::draft(clock, seed);
-				dot(f.at + V{0, 0, 1.5}, f.size * .75 * left, {1, .35, .06},
-				    .44 * born * left * heat, Shape::Fire, f.seed, &f.room);
-				dot(f.at, f.size * born * left * heat, {1, .5, .1}, .96 * std::min(1., left * 3),
-				    Shape::Flame, Burning::field(clock, seed), &f.room);
-				double k = fmod(clock * .8 + seed, 1);
-				dot(f.at + V{sin(after * 3 + f.seed) * 3 * k, 0, f.size * .8 + k * 16},
-				    .9 * (1 - k) * left + .2, {1, .55, .15}, 4 * k * (1 - k) * left * born,
-				    Shape::Orb, 0, &f.room);
-				// Embers lie flat on the floor.
-				dot(f.at, f.size * (.5 + .4 * noise(f.seed, 2)), {1, .3, .06},
-				    (1 - left) * last * (.55 + .3 * sin(after * 4 * f.pace + f.seed * 5)),
-				    Shape::Spot, 0, &f.room);
+				dot(f.at + V{0, 0, 2}, f.size * .81 * left, {1, .28, .035},
+				    .52 * born * left * heat, Shape::Fire, f.seed, &f.room);
+				dot(f.at, f.size * 1.12 * born * left * heat, {1, .5, .1},
+				    .96 * std::min(1., left * 3), Shape::Flame, Burning::field(clock, seed),
+				    &f.room);
+				const double k = fmod(clock * .8 + seed, 1), spin = seed * 31 + k * 8;
+				dot(f.at + V{sin(spin) * 6 * k, cos(spin) * 6 * k, f.size * .6 + k * 22},
+				    1.2 * (1 - k) * left + .45, {1, .95 - .84 * k, .4 * (1 - k)},
+				    4 * k * (1 - k) * left * born, Shape::Orb, 0, &f.room);
+				// Coals lie flat on the floor and breathe as they cool.
+				dot(f.at, f.size * (.7 + .4 * noise(f.seed, 2)), {1, .3, .06},
+				    (1 - left) * last * (.95 + .25 * sin(after * 3 * f.pace + f.seed * 5)),
+				    Shape::Spot, f.seed, &f.room);
 			}
 			for (int j = 0; j < puffCount; j++)
 			{
@@ -1440,16 +1441,18 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 				       side = smooth((k - .15) / .85);
 				auto &q = s.plumes[j];
 				V at = q.from + (q.to - q.from) * V{side, side, smooth(k / .5)};
-				V hot{.5, .2, .06}, soot = V{.15, .14, .135} + V{.19, .19, .185} * late;
-				dot(at, 5 + w.fire * .7 * sqrt(k), hot + (soot - hot) * std::min(1., k * 4),
-				    (.6 + .25 * late) * std::min(1., k * 6) * pow(1 - k, .8), Shape::Smoke,
+				// Flames light the young smoke from below.
+				const double lit = smooth(1 - k * 2.5) * surge * last;
+				const V soot = V{.14, .13, .16} + V{.18, .17, .15} * late;
+				dot(at, 6 + w.fire * .66 * sqrt(k), soot + V{.91, .24, 0} * lit,
+				    (.85 + .1 * late) * std::min(1., k * 6) * pow(1 - k, .8), Shape::Smoke,
 				    j * 7 + floor(turn) * 3, &s.room);
 			}
 			double burn = smooth(after / .5) * smooth((life * .88 - after) / (life * .35));
 			const double pulse = (.3 + burn * 2 * surge) / (.3 + burn * 2);
 			light({p.x + s.normal.x * 5, p.y + s.normal.y * 5, s.floor + 9},
-			      (V{1, .26, .06} + V{0, .24, .1} * burn) * pulse,
-			      smooth(after / .3) * last * (.3 + burn * 2), 60 + w.fire * 1.6);
+			      (V{1, .26, .06} + V{.68, .39, .06} * burn) * pulse,
+			      smooth(after / .3) * last * (.3 + burn * 2), 65 + w.fire * 1.8);
 		}
 		if (w.kind == Kind::laser && after <= 1.6)
 		{
