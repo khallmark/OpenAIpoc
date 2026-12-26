@@ -200,6 +200,8 @@ export function metalOf(set) {
     };
     return new Map(groups.filter(g=>g.breaks==='metal').flatMap(g=>unpack(g.runs[Number(set.slice(0,2))])).map(([sprite,tag])=>[sprite,paints(tag)]));
 }
+/** How the objects of the other groups break, by sprite. See ground/debris.js. */
+export const breaksOf=set=>new Map(groups.filter(g=>g.breaks && g.breaks!=='metal').flatMap(g=>unpack(g.runs[Number(set.slice(0,2))]).map(([sprite])=>[sprite,g.breaks])));
 // An object's library model, moved to its place on the maps. `scale` is the map
 // units for one unit of the model. Where the maps repeat a part of a larger model,
 // `tile` is the low corner of that part and `size` the tiles of the whole. `exchange`
