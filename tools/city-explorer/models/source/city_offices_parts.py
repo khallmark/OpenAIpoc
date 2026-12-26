@@ -353,10 +353,14 @@ def gallery(part, tile):
             else:
                 ink = band(lit[j], shade[j])
             part.quad(point(i, p), point(i + 1, p), point(i + 1, q), point(i, q), ink)
+    # An end takes the light of the side of the map that it faces: +X is dark and +Y is gold.
+    ends = [75 if k % 2 else 69] * 2
+    if corner:
+        ends[1] = 69 if k % 2 else 75
     for i in (0, steps):
         for p, q in pairwise(profile):
             part.quad(point(i, p), point(i, q), point(i, (q[0], 0)), point(i, (p[0], 0)),
-                      69 if i else 75)
+                      ends[1 if i else 0])
 
     # The gold frame: a rib over each end, and a belt around the foot of each storey.
     def beam(end, r, t, z):
@@ -376,7 +380,7 @@ def gallery(part, tile):
             for t in (0, 2.4):
                 foot = [(17, Z), (17, z)] if plinth else [(R, 0), (r, 0)]
                 part.quad(beam(end, r, t, z), beam(end, R, t, Z), *(beam(end, a, t, b) for a, b in foot),
-                          (69 if end else 75) if not t else 73 if plinth else 71)
+                          ends[end] if not t else 73 if plinth else 71)
     if not plinth:
         n = 12 if corner else 1
 
@@ -394,6 +398,9 @@ def gallery(part, tile):
         # The rail along the ridge.
         for (r, z), (R, Z), ink in (((0, 16), (2, 16), 67), ((2, 16), (2, 14.8), 70)):
             part.quad(beam(0, r, 0, z), beam(0, r, 32, z), beam(0, R, 32, Z), beam(0, R, 0, Z), ink)
+    if not corner:
+        # The wall behind, which shows where nothing adjoins the gallery.
+        part.quad(beam(0, 0, 32, 0), beam(0, 0, 0, 0), beam(0, 0, 0, 16), beam(0, 0, 32, 16), 69 if k % 2 else 75)
 
 
 def offices():

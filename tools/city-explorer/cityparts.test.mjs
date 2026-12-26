@@ -220,9 +220,9 @@ test('the catwalks take their paint from inside their sprites',()=>{
   assert.equal(painted.length,6,name);
   for(const {uv,corners} of painted){
    const floor=corners.every(p=>Math.abs(p[2]-1.5)<.001);
-   const [low,high]=side<0?floor?[9.3,15.8]:[17,20.3]:floor?[38.4,45.2]:[46.5,49.8];
+   const [low,high]=side<0?floor?[7.3,13.8]:[15,18.3]:floor?[38.4,45.2]:[46.5,49.8];
    for(const [u,v] of uv){
-    assert.ok(u>=8&&u<=54&&v>=14&&v<=41,`${name} ${u} ${v}`);
+    assert.ok(u>=8&&u<=55&&v>=14&&v<=41,`${name} ${u} ${v}`);
     const across=v+side*u/2;
     assert.ok(across>=low&&across<=high,`${name} ${across}`);
    }
@@ -231,7 +231,7 @@ test('the catwalks take their paint from inside their sprites',()=>{
 });
 
 test('a catwalk goes on in the next tile and keeps the width of its floor',()=>{
- for(const [name,run,middle] of [['catwalk-209',0,0],['catwalk-210',1,-2.5]]){
+ for(const [name,run,middle] of [['catwalk-209',0,-2],['catwalk-210',1,-2.5]]){
   const width=5.45,quads=parts.get(name).map(q=>({...q,corners:q.corners.map(p=>p.map((c,i)=>i===1-run?c-middle:c))})),all=quads.flatMap(q=>q.corners);
   const ends=[-16,16].map(u=>[...new Set(all.filter(p=>p[run]===u).map(p=>`${Math.abs(p[1-run])} ${p[2]}`))].sort());
   assert.ok(ends[0].length>=5,name);

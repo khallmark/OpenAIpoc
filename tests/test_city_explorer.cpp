@@ -629,7 +629,7 @@ static bool portTowers()
 	                 std::abs(bounds("port-tower-low").second.z - 80) < .001,
 	             "The dishes stand on the towers, seven and five levels up");
 	TEST_REQUIRE(City3D::authored("port-tower")->quads.size() ==
-	                 City3D::authored("port-tower-low")->quads.size() + 12,
+	                 City3D::authored("port-tower-low")->quads.size() + 8,
 	             "Only the tall towers have glass");
 	for (const std::string wing : {"port-wing-498", "port-wing-509"})
 	{

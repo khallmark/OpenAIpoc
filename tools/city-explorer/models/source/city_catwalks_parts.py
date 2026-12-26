@@ -12,8 +12,8 @@ def catwalk(tile, k, center, trim, bar):
     """The open suspension walk of the industrial district. Part 209 runs along X, 210 along Y.
 
     The sprite shows a trough: a floor between two solid parapets, with a gate of two posts and
-    a bar at each end, and a cable from each post down to the parapet. Part 210 lies off the
-    middle of its tile. Each surface takes its paint from where the sprite shows that surface
+    a bar at each end, and a cable from each post down to the parapet. Both lie off the
+    middle of their tiles. Each surface takes its paint from where the sprite shows that surface
     and nothing in front of it. Past the outline the sprite is empty, which would come out black.
 
     The height map and the light grid sample the tops of a shape in the middle of each unit. The
@@ -24,14 +24,14 @@ def catwalk(tile, k, center, trim, bar):
     inner, base = w - .4, .8
 
     def at(u, v, z):
-        return (center - v, u, z) if k else (u, v, z)
+        return (center - v, u, z) if k else (u, center + v, z)
 
     def paint(u, v, z):
         x, y, z = at(u, v, z)
         return 32 + x - y, 32 + (x + y) / 2 - z
 
     def along(x, y):
-        return (y, center - x) if k else (x, y)
+        return (y, center - x) if k else (x, y - center)
 
     near = -1 if k else 1
 
@@ -82,4 +82,4 @@ def catwalk(tile, k, center, trim, bar):
 
 
 if __name__ == "__main__":
-    export("city-catwalks.glb", [catwalk(209, 0, 0, 195, 86), catwalk(210, 1, -2.5, 147, 87)])
+    export("city-catwalks.glb", [catwalk(209, 0, -2, 195, 86), catwalk(210, 1, -2.5, 147, 87)])
