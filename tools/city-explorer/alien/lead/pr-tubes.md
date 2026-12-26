@@ -2,6 +2,10 @@ The walkways of the Alien Dimension city now look like the original's: dark gree
 
 ![Walkway tubes before and after, in the viewer's normal fog and light](https://ampcode.com/user-content/artifacts/f15b42cc58ddcfb9846a0cb7fe653ce18d163889a4403a0071c8351bbd0fc406-tubes-before-after.jpg)
 
+**Beside the original sprite, without fog**
+
+![Original sprite and the new tubes, on a bend and over a pillar](https://ampcode.com/user-content/artifacts/3e1bec516afb1bca769f2ae712d463228f4fcea1c5e6c6935f2b5041c508a6fb-tubes-beside-original-sprite.jpg)
+
 ## Commits
 
 1. **`fix(alien)`: bake the lava streams as they shipped.** Since #498, a full bake of the city no longer gave the shipped scene. It moved some stream banks by up to 2.7 units and turned some currents. The baker now gives the shipped currents exactly, and no height differs by more than 1/128 unit. Every later model needs a fresh bake, so this comes first.

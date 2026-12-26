@@ -15,7 +15,9 @@ State on 26 December, 12:26 UTC.
   T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, which does every merge.
 - **Later groups:** put them into one or two PRs. The release thread asked for as few as possible.
 - `take.sh WORKTREE GROUP...` does steps 3, 4, 6 and 7 below. `viewertests.sh WORKTREE` runs the viewer tests.
-  `pair.py` takes before and after pictures. Publish those with `amp.thread_file_url({public:true})`, but never original art.
+  `pair.py` takes before and after pictures. Publish those with
+  `amp.thread_file_url({public:true})`. Every PR also gets its sprite comparisons this way; the Space allowed it. Push no
+  pictures to GitHub branches until Kevin answers. Pictures must not hold up a merge.
 - develop at 93712e12 needs `-DUSE_PCH=ON` to compile the native game.
 
 | Group | Commit | Who checks it |
