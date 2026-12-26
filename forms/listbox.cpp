@@ -145,6 +145,10 @@ void ListBox::postRender()
 
 void ListBox::eventOccured(Event *e)
 {
+	if (scroller && scroller->dragContent(e, *this, ScrollOrientation))
+	{
+		return;
+	}
 	// ListBox does not pass mousedown and mouseup events when out of bounds
 	if ((e->type() != EVENT_MOUSE_DOWN && e->type() != EVENT_MOUSE_UP) || eventIsWithin(e))
 	{

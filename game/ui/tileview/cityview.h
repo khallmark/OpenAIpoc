@@ -156,6 +156,8 @@ class CityView : public CityTileView
 	// touching this CityView the instant it expires, which is what makes not-restoring safe.
 	sp<bool> harnessAlive;
 	void render() override;
+	bool enterBackground() override;
+	void showStrategyMap(bool show) override;
 	void eventOccurred(Event *e) override;
 	bool handleKeyDown(Event *e);
 	bool handleKeyUp(Event *e);

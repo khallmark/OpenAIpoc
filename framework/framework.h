@@ -76,6 +76,8 @@ class Framework
 	// Redraw from inside the window system's event pump while the user drags a window edge, so
 	// the picture grows with the window instead of waiting for the drag to end.
 	void redrawForLiveResize();
+	// Keep the player's progress and settings before a phone or tablet suspends the app.
+	void enterBackground();
 	// The interval between drawn frames the loop aims for (1/RenderFPS), or 0 before it starts.
 	double renderPeriodSeconds() const;
 	// The interval between simulation steps (1/(72.83 x SimSpeed), or 1/TargetFPS).

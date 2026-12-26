@@ -2,6 +2,7 @@
 #include "forms/form.h"
 #include "forms/graphicbutton.h"
 #include "forms/harness_actions.h"
+#include "forms/listbox.h"
 #include "forms/scrollbar.h"
 #include "forms/textbutton.h"
 #include "forms/ui.h"
@@ -11,6 +12,7 @@
 #include "framework/harness.h"
 #include "tests/test_helpers.h"
 #include <SDL_mouse.h>
+#include <vector>
 
 using namespace OpenApoc;
 using namespace OpenApoc::TestHelpers;
@@ -159,6 +161,59 @@ static bool test_first_frame_buttons()
 	return true;
 }
 
+static bool test_finger_drags_list()
+{
+	auto form = mksp<Form>();
+	form->Size = {200, 100};
+	auto scroller = form->createChild<ScrollBar>();
+	scroller->Size = {10, 100};
+	scroller->Location = {190, 0};
+	auto list = form->createChild<ListBox>(scroller);
+	list->Size = {190, 100};
+	list->ItemSize = 40;
+	list->ItemSpacing = 0;
+	list->AutoSelect = false;
+	std::vector<sp<Control>> rows;
+	for (int i = 0; i < 10; i++)
+	{
+		auto row = mksp<Control>();
+		row->Size = {190, 40};
+		row->Location = {0, i * 40};
+		list->addItem(row);
+		rows.push_back(row);
+	}
+	form->update();
+	const auto send = [&](EventTypes type, Vec2<int> at, Vec2<int> moved)
+	{
+		MouseEvent e(type);
+		e.mouse() = {};
+		e.mouse().X = at.x;
+		e.mouse().Y = at.y;
+		e.mouse().DeltaX = moved.x;
+		e.mouse().DeltaY = moved.y;
+		e.mouse().Button = SDL_BUTTON_LMASK;
+		e.mouse().TouchStartedAsPan = type == EVENT_MOUSE_DOWN;
+		form->eventOccured(&e);
+	};
+
+	// Up the list: the content follows the finger and the row under it is not selected.
+	send(EVENT_MOUSE_DOWN, {50, 60}, {3, -11});
+	send(EVENT_MOUSE_MOVE, {53, 35}, {3, -25});
+	TEST_REQUIRE(scroller->getValue() == 25, "expected 25, got {0}", scroller->getValue());
+	send(EVENT_MOUSE_UP, {53, 35}, {0, 0});
+	send(EVENT_MOUSE_MOVE, {53, 10}, {0, -25});
+	TEST_REQUIRE(scroller->getValue() == 25, "a lifted finger must not scroll");
+	TEST_REQUIRE(list->getSelectedItem() == nullptr, "scrolling must not select a row");
+
+	// Across it: the row gets the press, so it can be dragged out.
+	bool pressed = false;
+	rows[1]->addCallback(FormEventType::MouseDown, [&](FormsEvent *) { pressed = true; });
+	send(EVENT_MOUSE_DOWN, {50, 60}, {11, -3});
+	send(EVENT_MOUSE_MOVE, {90, 30}, {40, -30});
+	TEST_REQUIRE(pressed && scroller->getValue() == 25, "a sideways drag must reach the row");
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	if (config().parseOptions(argc, argv))
@@ -170,7 +225,8 @@ int main(int argc, char **argv)
 	const int result = runTestSuite({{"CONTROL left click", test_control_click},
 	                                 {"CONTROL slider set", test_slider_set},
 	                                 {"first-frame slider", test_first_frame_slider},
-	                                 {"first-frame animated buttons", test_first_frame_buttons}});
+	                                 {"first-frame animated buttons", test_first_frame_buttons},
+	                                 {"finger drags list", test_finger_drags_list}});
 	UI::unload();
 	return result;
 }

@@ -68,6 +68,8 @@ void TileView::pause()
 	scrollDownKB = false;
 	scrollLeftKB = false;
 	scrollRightKB = false;
+	// The stage on top gets the rest of the gesture, so these would never lift here.
+	fingers.clear();
 }
 
 void TileView::resume() { autoScroll = defaultAutoScroll(); }
@@ -204,32 +206,12 @@ void TileView::eventOccurred(Event *e)
 		scrollDownKB = false;
 		scrollLeftKB = false;
 		scrollRightKB = false;
+		fingers.clear();
 	}
-	else if (e->type() == EVENT_FINGER_MOVE)
+	else if (e->type() == EVENT_FINGER_DOWN || e->type() == EVENT_FINGER_MOVE ||
+	         e->type() == EVENT_FINGER_UP)
 	{
-		// FIXME: Review this code for sanity
-		if (e->finger().IsPrimary)
-		{
-			Vec3<float> deltaPos(e->finger().DeltaX, e->finger().DeltaY, 0);
-			if (scene3d && this->viewMode == TileViewMode::Isometric)
-			{
-				deltaPos = screenToTileCoords(Vec2<float>(deltaPos), 0.0f);
-			}
-			else if (this->viewMode == TileViewMode::Isometric)
-			{
-				deltaPos.x /= isoTileSize.x;
-				deltaPos.y /= isoTileSize.y;
-				Vec3<float> isoDelta(deltaPos.x + deltaPos.y, deltaPos.y - deltaPos.x, 0);
-				deltaPos = isoDelta;
-			}
-			else
-			{
-				deltaPos.x /= stratTileSize.x;
-				deltaPos.y /= stratTileSize.y;
-			}
-			Vec3<float> newPos = this->centerPos - deltaPos;
-			this->setScreenCenterTile(newPos);
-		}
+		handleFinger(e);
 	}
 	else if (e->type() == EVENT_WINDOW_RESIZE)
 	{
@@ -250,6 +232,86 @@ void TileView::eventOccurred(Event *e)
 		scrollLeftM = scrollRightM = scrollUpM = scrollDownM = false;
 		scrollLeftKB = scrollRightKB = scrollUpKB = scrollDownKB = false;
 	}
+}
+
+void TileView::handleFinger(Event *e)
+{
+	const auto &finger = e->finger();
+	const auto middle = [this]()
+	{
+		Vec2<float> sum{0.0f, 0.0f};
+		for (const auto &f : fingers)
+		{
+			sum += Vec2<float>(f.second);
+		}
+		return sum / static_cast<float>(fingers.size());
+	};
+	const auto spread = [this]()
+	{
+		return glm::distance(Vec2<float>(fingers.begin()->second),
+		                     Vec2<float>(fingers.rbegin()->second));
+	};
+
+	if (e->type() == EVENT_FINGER_DOWN)
+	{
+		fingers[finger.Id] = {finger.X, finger.Y};
+		pinchSpread = spread();
+		return;
+	}
+	if (e->type() == EVENT_FINGER_UP)
+	{
+		fingers.erase(finger.Id);
+		if (!fingers.empty())
+		{
+			pinchSpread = spread();
+		}
+		return;
+	}
+	const auto moved = fingers.find(finger.Id);
+	if (moved == fingers.end())
+	{
+		// It went down on a form, so it is not a gesture on the map.
+		return;
+	}
+	const auto before = middle();
+	moved->second = {finger.X, finger.Y};
+	const auto drag = middle() - before;
+	if (viewMode == TileViewMode::Isometric)
+	{
+		setScreenCenterTile(centerPos - screenToTileCoords(drag, 0.0f));
+	}
+	else
+	{
+		setScreenCenterTile(centerPos -
+		                    Vec3<float>{drag.x / stratTileSize.x, drag.y / stratTileSize.y, 0});
+	}
+
+	// Pinching in shows the strategy map; spreading two fingers returns to the place between them.
+	constexpr float PINCH_RATIO = 1.4f;
+	if (fingers.size() != 2)
+	{
+		return;
+	}
+	if (spread() * PINCH_RATIO < pinchSpread)
+	{
+		pinchSpread = spread();
+		showStrategyMap(true);
+	}
+	else if (spread() > pinchSpread * PINCH_RATIO)
+	{
+		pinchSpread = spread();
+		if (viewMode == TileViewMode::Strategy)
+		{
+			const auto place = offsetScreenToTileCoords(middle(), 0.0f);
+			setScreenCenterTile(Vec3<float>{place.x, place.y, centerPos.z});
+		}
+		showStrategyMap(false);
+	}
+}
+
+void TileView::showStrategyMap(bool show)
+{
+	setViewMode(show ? TileViewMode::Strategy : TileViewMode::Isometric);
 }
 
 bool TileView::isTransition() { return false; }

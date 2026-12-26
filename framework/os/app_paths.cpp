@@ -249,7 +249,14 @@ void applyAppBundlePathDefaults(const UString &programPath)
 	{
 		Options::dataPathOption.set(joinDir(base, "data"));
 	}
-	if (!pref.empty() && isRelativeDefaultPath(Options::saveDirOption.get(), kDefaultSaveDir))
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+	// Every update moves the app's container, so a folder read from settings.conf is gone.
+	const bool useDefaultSaveDir = true;
+#else
+	const bool useDefaultSaveDir =
+	    isRelativeDefaultPath(Options::saveDirOption.get(), kDefaultSaveDir);
+#endif
+	if (!pref.empty() && useDefaultSaveDir)
 	{
 		Options::saveDirOption.set(joinDir(pref, "saves"));
 	}

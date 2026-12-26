@@ -44,6 +44,7 @@
 #include "game/state/rules/city/vammotype.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/rules/city/vequipmenttype.h"
+#include "game/state/savemanager.h"
 #include "game/state/shared/agent.h"
 #include "game/state/shared/doodad.h"
 #include "game/state/shared/organisation.h"
@@ -4135,6 +4136,13 @@ void CityView::initiateBuildingMission(sp<GameState> state, StateRef<Building> b
 	         loadBattleBuilding(state, building, hotseat, raid, agents, nullptr))});
 }
 
+bool CityView::enterBackground() { return SaveManager().specialSaveGame(SaveType::Auto, state); }
+
+void CityView::showStrategyMap(bool show)
+{
+	baseForm->findControlTyped<CheckBox>("BUTTON_TOGGLE_STRATMAP")->setChecked(show);
+}
+
 void CityView::eventOccurred(Event *e)
 {
 	if (overlayTab->isVisible())
@@ -4146,8 +4154,10 @@ void CityView::eventOccurred(Event *e)
 	// Exclude mouse down events that are over the form
 	if (activeTab->eventIsWithin(e) || baseForm->eventIsWithin(e) || overlayTab->eventIsWithin(e))
 	{
-		// We pass this event so that scroll can work
-		if (e->type() != EVENT_MOUSE_MOVE)
+		// We pass this event so that scroll can work, and the fingers of a gesture that began on
+		// the map so that it does not stop or stick when one reaches the form
+		if (e->type() != EVENT_MOUSE_MOVE && e->type() != EVENT_FINGER_MOVE &&
+		    e->type() != EVENT_FINGER_UP)
 		{
 			return;
 		}
