@@ -249,7 +249,7 @@ def food_point(a, t):
     wander = noise(np.stack([np.cos(2 * a), y / 11, np.sin(2 * a)], -1), 5, 2) - 0.5
     r = r * (1 - 0.015 * smooth(10, 24, y) * np.clip(wander + 0.3, 0, 1))
     pit = pores(a, y)
-    r = r - 1.5 * pit
+    r = np.where(t < 1, r - 1.5 * pit, 0)  # The crown closes flat.
     lean = 1 - smooth(70, 73, y)
     return np.stack([0.42 * lean + r * np.cos(a), y, -0.28 * lean + r * np.sin(a)], -1), deep, pit
 
@@ -318,7 +318,7 @@ def rows(*runs):
 
 
 # Steps along each pod are its rows, 0 to 1. The husk's go on over its crown.
-FOOD_Y, FOOD_V = rows((-0.3, 0, 0), (3, 5, 4), (14, 9, 4), (26, 10, 4), (52, 11, 12), (64, 12, 4), (70, 7, 4), (73.4, 7, 4))
+FOOD_Y, FOOD_V = rows((-0.3, 0, 0), (3, 5, 4), (14, 9, 4), (26, 10, 4), (52, 11, 12), (64, 12, 4), (70, 7, 4), (71.943, 4, 4))
 FOOD_T = np.linspace(0, 1, len(FOOD_Y))
 CROWN = 34
 SLEEP_Y, SLEEP_V = rows((8.6, 0, 0), (12, 3, 4), (26, 8, 4), (30, 5, 4), (3 * LEVEL, 4, 12), (4 * LEVEL, 5, 12), (5 * LEVEL, 11, 4), (FAN, 1, 4))
@@ -413,6 +413,8 @@ def food_paint():
     c = mix(c, rgb(0x5E5A48), 0.55 * (1 - smooth(13, 25, y)))
     c = mix(rgb(0x463B31), c, 0.45 + 0.55 * fold)
     c = mix(c, rgb(0xB49E86), 0.15 * smooth(0.6, 1.0, fold) * smooth(0.40, 0.7, noise(p * 0.8, 43, 2)))
+    # The game's light darkens the hide, so its paint is lighter than it looks there.
+    c = c * (1 + 0.25 * (y < 57) * (1 - smooth(0, 0.1, band(a, y))))[..., None]
     # Raw and wet at the foot.
     c = mix(c, rgb(0xA08078), 0.45 * (1 - smooth(6, 15, y)))
     c = mix(c, rgb(0xF0DCD4), 0.55 * (1 - smooth(1, 10, y)) * smooth(0.5, 0.75, fold))
