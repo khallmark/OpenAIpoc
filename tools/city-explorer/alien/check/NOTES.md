@@ -50,13 +50,13 @@ node $C/legs.mjs /tmp/base/city-alien.bin /tmp/v/tubes/city-alien.bin /tmp/v/tub
 - The Blender script reproduces the GLB byte for byte.
 - Joins: every tube-to-tube join shares all its corners, and only the 12 rims at the 6 organism ends stay open. In the old scene 62 tubes had an end that did not match its neighbour.
 - Paint against the sprites: middle green 34,102,85 (original 28,105,89, old model 17,85,68). Yellow covers 16.9% (original 17.2%, old model 31.3%).
-- Skin: at most about 0.56 from any old surface point, on `tube/52`. The creases are 0.4 deep.
-- Flight, a grid of 912,600 legs for hull radii 5, 17 and 21, both directions: no difference at all. Random legs are still running.
-- Web pictures (front, behind, original): the bends, runs and hoops follow the original. No gaps seen.
+- Skin: nowhere outside the old one, on straight tubes or bends (sampled round each tube's axis). At most about 0.56 from any old surface point, on `tube/52`. The creases are 0.4 deep.
+- Flight, both directions, hull radii 5, 17 and 21. Grid of 912,600 legs: no difference. 180,000 random legs (`RANDOM=1 LEGS=30000`): none newly blocked, 210 of 42,790 newly pass (0.5%). Control: the author's slimmer first version (2f212643) lets 1,630 pass.
+- Web and native pictures, front and behind: paths, bends, hoops and joins are right in both, with no gaps seen. Native reported active=1 for every picture.
+- The dark mouth of `tube/end` shows from behind the Incubator, with the same gap as in the old scene.
+- **Problem:** the sprites show an irregular net of pale lines and no rings. The new tubes have regular ring creases and only a faint net. The final handover and tubes.md do not say that the rings are inferred.
 
 ## Next
 
-1. Native pictures of the old and new tubes from the front and behind are being taken (`~/private/runs/tubes`). Look at them.
-2. Finish the random flight legs, with the author's first version (2f212643) as a control that must show more passing.
-3. Look at `tube/end` from behind: its dark mouth shows beside the building at 1407,784. Compare with the old one.
-4. Send the verdict to the lead with sheets as private attachments. Never push pictures to GitHub.
+1. Confirm the skin problem on a same-scale crop, then send the verdict to the lead with sheets as private attachments. Never push pictures to GitHub.
+2. Wait for the next group.

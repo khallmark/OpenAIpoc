@@ -1,4 +1,4 @@
-// legs.mjs OLD.bin NEW.bin VARIANT_CE MAP.bin PREFIX: fly every short leg near a group's models, in both directions,
+// [RANDOM=1 to skip the grid] [LEGS=random legs per hull] legs.mjs OLD.bin NEW.bin VARIANT_CE MAP.bin PREFIX: fly every short leg near a group's models, in both directions,
 // against the old and the new scene, with the viewer's own flightSpace().
 import {readFileSync} from 'node:fs';import {pathToFileURL} from 'node:url';
 import {scene,world} from './decode.mjs';
@@ -18,7 +18,7 @@ const cells=new Set();for(const p of placed)for(let k=-2;k<=2;k++)for(let j=-2;j
 const total={};const samples={blocked:[],opened:[]};
 for(const [name,r] of Object.entries(hull)){
  const t=total[name]={legs:0,blockedBefore:0,differ:0,newlyBlocked:0,newlyPass:0,oneWayOld:0,oneWayNew:0};
- for(const c of cells){const [x,y,l]=c.split(',').map(Number);if(l<1)continue;
+ if(!process.env.RANDOM)for(const c of cells){const [x,y,l]=c.split(',').map(Number);if(l<1)continue;
   for(const half of [0,1]){const from={x:32*x+16+16*half,y:32*y+16+16*half,z:16*l-8};
    for(let k=-1;k<=1;k++)for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
     if([i,j,k].find(v=>v)!==1)continue; // each pair once; both directions below
@@ -32,7 +32,7 @@ for(const [name,r] of Object.entries(hull)){
 let seed=1;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
 for(const [name,r] of Object.entries(hull)){
  const t=total[name+' random']={legs:0,blockedBefore:0,differ:0,newlyBlocked:0,newlyPass:0,oneWayOld:0,oneWayNew:0};
- for(let n=0;n<150000;n++){const p=placed[Math.floor(random()*placed.length)],w=(v,a)=>v+(2*random()-1)*a;
+ for(let n=0;n<+(process.env.LEGS??150000);n++){const p=placed[Math.floor(random()*placed.length)],w=(v,a)=>v+(2*random()-1)*a;
   const from={x:w(p.x,40+r),y:w(p.y,40+r),z:Math.max(24,w(p.z+11,34))},to={x:w(from.x,32),y:w(from.y,32),z:Math.max(24,w(from.z,16))};
   const a=[oldOnes(from,to,r),oldOnes(to,from,r)],b=[newOnes(from,to,r),newOnes(to,from,r)];
   if(a[0]!==a[1])t.oneWayOld++;if(b[0]!==b[1])t.oneWayNew++;
