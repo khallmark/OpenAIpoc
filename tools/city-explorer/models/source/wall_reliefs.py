@@ -2,7 +2,8 @@
 keeps its own paint, with the light thrown past the shade and the rails that
 run on into the next walls. The face of the wall is at x=0 and the room lies
 toward +x; z=0 is the middle of the shade, or of the hoop. Everything beside
-the middle is drawn for a left wall; a right wall mirrors it."""
+the middle is drawn for a left wall. A right wall mirrors the hoop, but only turns the
+lone sconce, whose staves climb to the right on both."""
 
 from desk_plinth_parts import *
 
@@ -13,8 +14,9 @@ USES = ["desk_plinth_parts.py"]
 STAVES = [(-1.0, 1.0, 2.9, -0.5, 0.5), (0.9, 2.1, 2.1, -0.43, 0.4), (2.0, 2.95, 1.3, -0.32, 0.27)]
 
 
-def sconce(m, name, tall, at=(0, 0)):
-    """A shade of gilded staves on a dark foot, open to the light behind it."""
+def sconce(m, name, tall, at=(0, 0), lean=0, wide=2.95):
+    """A shade of gilded staves on a dark foot, open to the light behind it. `lean` lifts
+    the staves on the right, and lowers those on the left, by that share of the height."""
     def tone(n, c, r):
         # Paler toward the tip, where the lamp behind it warms the gilding.
         c = n.mix(n.ramp(n.attr(), 0.25, 1.0), c, rgb(0xE6C08C))
@@ -26,21 +28,23 @@ def sconce(m, name, tall, at=(0, 0)):
     y, up = at
     for k, (lo, hi, out, base, tip) in enumerate(STAVES):
         for side in (1, -1) if k else (1,):
-            a, b = sorted((side * lo, side * hi))
+            a, b = sorted((side * lo, side * (wide if k == 2 else hi)))
+            up = at[1] + (side * lean * tall if k else 0)
             first = len(m.verts)
             m.box((0, y + a, up + base * tall), (out, y + b, up + tip * tall), gilt, bevel=0.32)
             for i in range(first, len(m.verts)):
-                m.masks[i] = (m.verts[i].z - up) / tall + 0.5
+                m.masks[i] = (m.verts[i].z - at[1]) / tall + 0.5
+    up = at[1]
     m.box((0, y - 1.25, up - 0.5 * tall - 0.9), (2.3, y + 1.25, up - 0.5 * tall + 0.15), foot, bevel=0.35)
 
 
 def single():
     m = Mesh("sconce")
-    sconce(m, "wall-relief-sconce", 10.4)
+    sconce(m, "wall-relief-sconce", 10.4, lean=0.16, wide=3.6)
     bake([m.object()], 128, margin=3)
 
 
-HOOP, WIDE, DEEP = 9.4, 0.85, 0.9
+HOOP, WIDE, DEEP = 9.6, 1.15, 0.9
 ROD, REACH = 3.9, 0.75
 MIDDLE = 11.8  # Of the hoop, in the map's steps
 
