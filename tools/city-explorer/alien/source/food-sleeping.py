@@ -101,8 +101,9 @@ FOOT = outline(144, 9.5, (
     'c6N4mcX)MiZE<#bd3bksc6N4lcX)SkY;bgQadB{PZ*OpLadL5NXlQJ3ad2;LZf<UFZ*OpMZfa*_VPIosWoc+<XJ%$*W@cw+Yinz2X=rF@X=!R}'
     'Y;J980A*=yZf$LBY;0_7ZEbFFad2;LZf$LCZf<XIad2#C0BCG*ad2;LZf$LCZE$dJacymEY;0_7ZEkOEX>4w6Yiem}XlQ6@X=-b0XlrU|XlG_-'
     'W@ct)XJ~0@Wo2k+XJ%$)Wo2b$WoBn+X=eZc0001C'))
-# The stem fills the ring that the roots close above it: (height, radius).
-STEM = [(-1, 6), (4, 7.8), (6, 8.3), (7, 10.6), (9, 10.6), (11, 10.2), (13, 9.7), (14, 9.9), (15, 10.8)]
+# The stem fills the ring that the roots close above height 6. Below that the
+# slits between them stay as deep as they were: (height, radius).
+STEM = [(-1, 0.3), (1, 0.4), (3, 2.6), (5, 4.4), (5.5, 5.5), (6, 8.3), (7, 10.6), (9, 10.6), (11, 10.2), (13, 9.7), (14, 9.9), (15, 10.8)]
 # Bulbs as (right, towards, height, radius, half height), seen as in the
 # sprite. The far side is the near one turned round.
 BULBS = [(-7.9, 1.4, 78.2, 4.5, 7.2), (-2.9, 6.9, 77.6, 4.2, 6.6), (5.4, 6.0, 78.0, 4.4, 7.0),
@@ -194,9 +195,9 @@ def leather(p, seed):
 def food_radius(a, y):
     """The sack's distance from its axis, and how deep its creases are."""
     limit = np.where(y < 15, np.interp(y, *zip(*STEM)), reach(FOOD, 2, a, y)) - 0.05
-    # Round the corner where the old crown met its sides.
+    # Round the corner where the old crown met its sides, without leaving it.
     near = np.mean([reach(FOOD, 2, a, np.clip(y + k, 15, 73.4)) for k in np.linspace(-3, 3, 9)], 0)
-    limit = np.where((y > 56) & (y < 70), np.minimum(limit, near), limit)
+    limit = np.where(y > 18, np.minimum(limit, near), limit)
     # Lobes face along the map's axes, so a crease faces the city camera.
     s = np.abs(np.sin(2 * a + 0.12 * np.sin(y / 9)))
     crease = s ** 36
