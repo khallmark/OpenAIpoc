@@ -30,7 +30,8 @@ function draw() {
     if (!map || frame) return;
     clearTimeout(pulse);
     cancelAnimationFrame(checkFrame);
-    frame = requestAnimationFrame(time => {
+    frame = requestAnimationFrame(now => {
+        const time = window.sceneTime(now);
         frame = null;
         range?.refresh();
         // The shot's own light, then that of fires, gas and devices.
@@ -38,7 +39,7 @@ function draw() {
             .map(({at, color, power, radius, size}) => ({position: at, color, intensity: power, radius, size}))].slice(0, 8);
         if (fight.playing && units) {
             // A queued frame can predate the click that resumed playback.
-            fight.time = clamp((time-fight.start)/1000, fight.time, fight.timeline.duration);
+            fight.time = clamp((now-fight.start)/1000, fight.time, fight.timeline.duration);
             if (fight.time >= fight.timeline.duration) play(false);
         }
         if (fight.timeline) {
@@ -66,8 +67,8 @@ function draw() {
             // Pace the effect at 30 Hz. Back off after a slow frame
             // without permanently freezing the lift after a map load.
             checkFrame = requestAnimationFrame(next => {
-                if (next-time < 30) draw();
-                else pulse = setTimeout(draw, Math.min(250,(next-time)/2));
+                if (next-now < 30) draw();
+                else pulse = setTimeout(draw, Math.min(250,(next-now)/2));
             });
         }
     });
