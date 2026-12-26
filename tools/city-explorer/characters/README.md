@@ -37,7 +37,7 @@ curl -fLO "$base/v0.2.2.4/RealESRGAN_x4plus_anime_6B.pth"
 OPENBLAS_NUM_THREADS=1 python "$src/bake.py"
 python "$src/motion.py"
 npm install --prefix . three@0.170.0
-cp node_modules/three/build/three.module.min.js "$src/index.html" "$src/style.css" "$src/viewer.js" "$src/rig.js" "$src/studies.js" "$src/aliens.js" site/
+cp node_modules/three/build/three.module.min.js "$src/index.html" "$src/style.css" "$src/viewer.js" "$src/rig.js" "$src/unpack.js" "$src/studies.js" "$src/aliens.js" site/
 OPENBLAS_NUM_THREADS=1 python "$src/portraits.py"
 # Supply the private painted sheets separately. They are not on the CD.
 python "$src/turnaround.py" front.png rear.png suits.png creatures.png backs.png upper.png lower.png city.png
