@@ -249,6 +249,31 @@ void Base::die(GameState &state, bool collapse)
 	}
 }
 
+std::list<StateRef<Agent>> Base::getDefenders(GameState &state) const
+{
+	// UFO2P.EXE files 0x10EE74 and 0x1155D2: whoever is in the building, armed or not, and
+	// soldiers aboard craft docked in it. Where they live doesn't matter.
+	std::list<StateRef<Agent>> defenders;
+	for (const auto &agent : building->currentAgents)
+	{
+		if (agent->owner == state.getPlayer())
+		{
+			defenders.push_back(agent);
+		}
+	}
+	for (const auto &craft : building->currentVehicles)
+	{
+		for (const auto &agent : craft->currentAgents)
+		{
+			if (agent->owner == state.getPlayer() && agent->type->role == AgentType::Role::Soldier)
+			{
+				defenders.push_back(agent);
+			}
+		}
+	}
+	return defenders;
+}
+
 sp<Facility> Base::getFacility(Vec2<int> pos) const
 {
 	for (auto &facility : facilities)

@@ -183,7 +183,7 @@ The engine does the same [ENGINE game/state/gamestate.cpp `updateApplicants`; ga
 | Loot goes to whichever owned base the craft lands at. Live aliens stay aboard at a base without containment | [ENGINE game/state/city/vehicle.cpp `cargoDeliverableAtCurrentBuilding`] |
 | People move between bases by road taxi, or air taxi where no road connects; not at all if Transtellar is hostile | [ENGINE game/state/city/building.cpp `taxiFor`] |
 | A finished non-craft job halts if the unit would overflow Stores. A finished craft appears at the workshop's base and needs no Stores | [ENGINE research.cpp `Lab::update`] |
-| A base is destroyed when an attack arrives and nobody stands in the building. Any employee counts; people aboard a parked craft do not, and healthy soldiers stay aboard after landing, so disembark them | [EXE BD17]; [ENGINE vehiclemission.cpp, organisation.cpp `currentAgents.empty()`; vehicle.cpp] |
+| A base is destroyed when an attack arrives and nobody stands in the building. Any employee in the building counts, and so do soldiers aboard a craft docked there | [EXE BD17]; [ENGINE base.cpp `Base::getDefenders`] |
 | A defence that is lost or abandoned removes the base; the game is lost when the last one goes. The original re-homes the people to the next base [EXE BD14a]. The engine matches | [ENGINE base.cpp `Base::die`] |
 | When three or more aliens move in one hour they may go to one of the first 15 intact buildings within 14 tiles. Entering a base's building exposes the base with chance 5% a mover; it starts no defence | [EXE BD06]; [ENGINE building.cpp `alienMovement`] |
 
@@ -242,7 +242,7 @@ Order the Workshop first: nine midnights is the longest wait on the path. The Ad
 
 [DERIVED `floor(s x 28 / (s + t))` when `s + t > 28`]. A third station cuts the budget to 24: at 30 technicians the soldiers needed rise from 17 to 22.
 
-**Engine today (BD04 + TD10 + TD8 + TD9, open).** Develop drafts soldiers first, then staff by home base, to 36, with no dilution and no slots charged for stations. Turrets are an invented laser type, 580 health after scaling, armour 0 [ENGINE game/state/rules/battle/battlemap.cpp; data/common_patch agent_types.xml]. Size garrisons by the table, not by engine results. BD03 (open) is 03's: a UFO-landed defence fields the building's whole alien crew, to 36.
+**Engine today.** The roster matches (BD04, TD10). Turrets (TD8, TD9, open) are an invented laser type, 580 health after scaling, armour 0 [ENGINE game/state/rules/battle/battlemap.cpp; data/common_patch agent_types.xml]. BD03 (open) is 03's: a UFO-landed defence fields the building's whole alien crew, to 36.
 
 **EC-15 Never empty, never abandoned.** No dispatch may leave a base below its garrison. A base defence is fought to the end: retreat removes the base.
 
