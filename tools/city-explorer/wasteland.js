@@ -112,7 +112,7 @@ vec3 wasteland(vec2 at,float pixel){
  float asphalt=known*(1.-smoothstep(-2.,3.+pixel,street))*(1.-.6*smoothstep(.55,.85,drift(at/83.+3.)));
  // Asphalt that has gone grey, with what is left of the sidewalks beside it.
  soil=mix(soil,vec3(.232,.234,.236)*(.80+.28*small+.12*grit),.9*asphalt);
- float walk=known*smoothstep(-1.,1.,street)*(1.-smoothstep(4.,6.+pixel,street))*(1.-smoothstep(.42,.66,drift(at/51.+23.)));
+ float walk=known*smoothstep(-1.,1.,street)*(1.-smoothstep(4.,6.+pixel,street))*(1.-smoothstep(.42,.66,drift(at/51.+23.)))*shown(12.,pixel);
  soil=mix(soil,vec3(.375,.36,.325)*(.72+.4*small+.15*grit),.62*walk);
  float slab=known*smoothstep(.35,.65,old.b+.3*(small-.5));
  vec3 rubble=mix(vec3(.37,.35,.315),vec3(.34,.235,.185),step(.55,drift(at/95.+13.)))*(.55+.5*small+.35*grit);
@@ -182,7 +182,7 @@ vec3 ruin(vec3 n,float pixel){
    float worn=drift(world.xy/17.+3.),row=distance(world.xy,vec2(290.,3595.))/3.2;
    if(high<9.)return mix(vec3(.215,.235,.14),vec3(.30,.255,.19),smoothstep(.36,.62,worn+.25*(grit-.5)))*(.7+.35*grit)*(.85+.3*drift(world.xy/47.));
    vec3 seats=mix(vec3(.17,.21,.28),vec3(.40,.385,.36),smoothstep(.34,.56,worn+.3*(grit-.5)));
-   return seats*(.72+.35*grit)*(1.-.4*step(.62,fract(row))*clamp(1.5-pixel/1.2,0.,1.));
+   return seats*(.72+.35*grit)*(1.-.4*mix(.38,step(.62,fract(row)),clamp(1.5-pixel/1.2,0.,1.)));
   }
   // Roofs of tar and gravel in strips, with what is left of the plant on them. The rain came through.
   float stain=drift(world.xy/12.),sharp=clamp(1.5-pixel/1.8,0.,1.);
@@ -194,14 +194,14 @@ vec3 ruin(vec3 n,float pixel){
   ivec2 lot=ivec2(floor(square));
   vec2 size=vec2(2.2)+vec2(4.5,3.)*vec2(wild(lot+3),wild(lot+11));
   spot-=(vec2(wild(lot+19),wild(lot+23))-.5)*10.;
-  float plant=step(.45,wild(lot)),inside=step(abs(spot.x),size.x)*step(abs(spot.y),size.y);
+  float plant=step(.45,wild(lot))*shown(9.,pixel),inside=step(abs(spot.x),size.x)*step(abs(spot.y),size.y);
   vec2 shadowed=abs(spot-1.6);
   top*=1.-.45*plant*(1.-inside)*step(shadowed.x,size.x)*step(shadowed.y,size.y);
-  vec3 metal=mix(vec3(.36,.37,.36),vec3(.29,.17,.11),smoothstep(.4,.7,stain))*(.7+.35*step(.5,fract(spot.x/1.4)));
+  vec3 metal=mix(vec3(.36,.37,.36),vec3(.29,.17,.11),smoothstep(.4,.7,stain))*(.7+.35*mix(.5,step(.5,fract(spot.x/1.4)),shown(1.4,pixel)));
   top=mix(top,metal,plant*inside);
   // Where the deck fell in, its beams cross the dark.
-  float fallen=drift(world.xy/29.+41.)+.22*(drift(world.xy/6.)-.5);
-  float pit=smoothstep(.765,.785+pixel*.02,fallen),rim=smoothstep(.72,.765,fallen)*(1.-pit);
+  float fallen=drift(world.xy/29.+41.)+.22*(mix(.5,drift(world.xy/6.),shown(6.,pixel))-.5);
+  float pit=smoothstep(.765,.785+pixel*.08,fallen),rim=smoothstep(.72,.765,fallen)*(1.-pit);
   vec2 beam=abs(fract(world.xy/vec2(4.,16.))-.5);
   vec3 below=mix(vec3(.10,.09,.08)*(.7+.7*grit),vec3(.27,.16,.105),max(step(.40,beam.x),step(.46,beam.y))*sharp);
   top=mix(top*(1.+.35*rim),below,pit);
@@ -225,7 +225,7 @@ vec3 ruin(vec3 n,float pixel){
   float slab=1.-smoothstep(.1,.25+pixel*.5,abs(fract(uv.y/15.+.5)-.5)*15.);
   vec3 deck=vec3(.44,.425,.395)*(.72+.3*grit+.16*drift(world.xy/23.))*(1.-.45*slab*clamp(1.5-pixel/1.8,0.,1.));
   deck=mix(deck,road,.8*smoothstep(.5,.62,drift(world.xy/19.+27.)));
-  return mix(road,deck,smoothstep(1.,2.5,high));
+  return mix(road,deck,smoothstep(.3,.8,high));
  }
  if(kind<7.5)return vec3(.49,.47,.435)*(.75+.3*grit)*(1.-.35*smoothstep(.5,.9,drift(vec2(along/5.,high/9.))));
  if(kind<8.5||kind>9.5){
