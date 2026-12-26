@@ -68,9 +68,8 @@ const vegetation=new Set();
  function floor(p){
   const ground=layout[p-10000];
   if(!floors.has(ground)){
-   const shape=model();
-   shape.quad([-16,-16,.04],[16,-16,.04],[16,16,.04],[-16,16,.04],(x,y)=>uv(ground,32+(x-y)*.97,16+(x+y)*.48));
-   floors.set(ground,shape);
+   // Stay off the edge of the picture, where the filter would reach past it.
+   floors.set(ground,authored('ground-cover',{ground:(u,v)=>uv(ground,32+(u-32)*.97,16+(v-16)*.96)}));
   }
   install(floors.get(ground),p,false);
  }

@@ -95,12 +95,9 @@ void Builder::vegetation()
 		int ground = tile(p - 10000);
 		auto &m = floors[ground];
 		if (!m)
-		{
-			m = mksp<Model>();
-			m->quad({-16, -16, .04}, {16, -16, .04}, {16, 16, .04}, {-16, 16, .04},
-			        [&](double x, double y, double)
-			        { return tileUV(ground, 32 + (x - y) * .97, 16 + (x + y) * .48); });
-		}
+			m = authored("ground-cover",
+			             {{"ground", [&](double u, double v)
+			               { return tileUV(ground, 32 + (u - 32) * .97, 16 + (v - 16) * .96); }}});
 		place(m, p, 0, 0, 24, Part::Rebuilt);
 	};
 	// These buildings stand on pillars, taper or stop short of the edge of their tile, so the

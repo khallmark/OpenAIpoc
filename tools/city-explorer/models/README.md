@@ -344,6 +344,7 @@ The cross-check feeds web vertices to the native reader without any original art
   `tile` is the part's own sprite.
 - `compare_parts.py` shows a part beside its sprite and measures how far it leaves its
   voxels, which still decide what clicks, shots and craft hit.
+- `ground-cover` lies over the ground under buildings on pillars, and under the fins of the Space Port. Its picture `ground` is the top of the part below.
 - `ground-5` is part 5 of the ground: a solid block with four sides and a top, but no
   underside. The city draws only what the neighbours of a part leave open of each face.
   Craft, clicks and shots still meet the original voxels, so keep the block their size.

@@ -127,20 +127,13 @@ void pave(CityMesh &mesh, std::vector<int> &owner)
 					    c == 22 || c == 24 ? c + 1 : c;
 				}
 			const City3D::Sheet sheet{left, top, width, height};
-			floor = mksp<City3D::Model>();
-			City3D::Quad quad{
-			    {Point{-16, -16, 16.04}, {16, -16, 16.04}, {16, 16, 16.04}, {-16, 16, 16.04}},
-			    {},
-			    1,
-			    -1,
-			    uint8_t(t >= 941 ? 2 : 0)};
-			for (int i = 0; i < 4; i++)
-				quad.uv[i] = sheet(33 + quad.points[i].x - quad.points[i].y,
-				                   17 + (quad.points[i].x + quad.points[i].y) / 2);
-			floor->quads.push_back(quad);
+			floor = City3D::authored("ground-cover", {{"ground", [&](double u, double v)
+			                                           { return sheet(u + 1, v + 1); }}});
+			for (auto &quad : floor->quads)
+				quad.receiver = t >= 941 ? 2 : 0;
 		}
 		mesh.scene.instances.push_back(
-		    {floor, {p % 100 * 32 + 16, p / 100 % 100 * 32 + 16, p / 10000 * 16}, 0, 24});
+		    {floor, {p % 100 * 32 + 16, p / 100 % 100 * 32 + 16, p / 10000 * 16 + 16}, 0, 24});
 		// It lies just inside the cell above, and goes when the paving does.
 		if (p < 90000 && !mesh.layout[p + 10000])
 			owner[p + 10000] = p;
