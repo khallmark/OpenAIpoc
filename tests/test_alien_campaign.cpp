@@ -629,7 +629,7 @@ static bool test_ufo_growth()
 	auto state = gameToWreck({{scout, 18}}, UFOIncursion::PrimaryMission::Infiltration);
 	TEST_REQUIRE(state, "no game");
 	winRaid(*state, "BUILDING_ORGANIC_FACTORY");
-	StateRef<Building>{state.get(), "BUILDING_ORGANIC_FACTORY"} -> buildingParts.clear();
+	StateRef<Building>{state.get(), "BUILDING_ORGANIC_FACTORY"}->buildingParts.clear();
 	state->updateUfoGrowth();
 	TEST_CHECK(inDimension(*state, probe) == 9, "{0} Probes after a week",
 	           inDimension(*state, probe));

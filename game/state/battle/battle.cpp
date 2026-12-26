@@ -3733,7 +3733,7 @@ void Battle::exitBattle(GameState &state)
 
 	if (freesMutants)
 	{
-		StateRef<Organisation>{&state, "ORG_MUTANT_ALLIANCE"} -> breakWithAliens(state);
+		StateRef<Organisation>{&state, "ORG_MUTANT_ALLIANCE"}->breakWithAliens(state);
 	}
 
 	// Remove all dead vehicles from the state
