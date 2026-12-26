@@ -1,6 +1,7 @@
 #include "game/state/city/base.h"
 #include "dependencies/magic_enum/include/magic_enum/magic_enum.hpp"
 #include "framework/framework.h"
+#include "game/state/city/agentmission.h"
 #include "game/state/city/building.h"
 #include "game/state/city/city.h"
 #include "game/state/city/facility.h"
@@ -91,6 +92,25 @@ Base::Base(GameState &state, StateRef<Building> building)
 	}
 }
 
+static void closeLab(GameState &state, Facility &facility)
+{
+	if (!facility.lab)
+	{
+		return;
+	}
+	for (auto &a : facility.lab->assigned_agents)
+	{
+		a->lab_assigned = nullptr;
+	}
+	if (facility.lab->current_project)
+	{
+		facility.lab->current_project->current_lab = "";
+		facility.lab->current_project = "";
+	}
+	state.research.labs.erase(facility.lab.id);
+	facility.lab = "";
+}
+
 void Base::die(GameState &state, bool collapse)
 {
 	fw().pushEvent(new GameSomethingDiedEvent(
@@ -113,8 +133,8 @@ void Base::die(GameState &state, bool collapse)
 		{
 			if (c.destination == building)
 			{
-				// This is base transfer in progress
-				if (c.originalOwner == c.destination->owner)
+				// This is a base transfer or loot in progress
+				if (c.cost == 0)
 				{
 					// Re-route to another base
 					for (auto &b : state.player_bases)
@@ -134,23 +154,79 @@ void Base::die(GameState &state, bool collapse)
 			}
 		}
 	}
-	// Copy both lists before iterating: Agent::die erases from currentBuilding->currentAgents and
-	// Vehicle::die from currentBuilding->currentVehicles, so a range-for over the live set
-	// increments an iterator whose node has already been freed. That is a SIGSEGV on the way back
-	// from a base-defence mission. Vehicle::die already guards its own agent loop this way.
-	auto agentsCopy = building->currentAgents;
-	for (auto a : agentsCopy)
+	for (auto &f : facilities)
 	{
-		a->die(state, true);
+		closeLab(state, *f);
 	}
-	auto vehiclesCopy = building->currentVehicles;
-	for (auto v : vehiclesCopy)
+	std::vector<StateRef<Building>> newHomes;
+	for (auto &b : state.player_bases)
 	{
-		v->die(state, true);
+		if (b.second->building != building)
+		{
+			newHomes.push_back(b.second->building);
+		}
+	}
+	if (newHomes.empty())
+	{
+		// Copy both lists before iterating: Agent::die erases from currentBuilding->currentAgents
+		// and Vehicle::die from currentBuilding->currentVehicles, so a range-for over the live set
+		// increments an iterator whose node has already been freed. That is a SIGSEGV on the way
+		// back from a base-defence mission. Vehicle::die already guards its own agent loop this
+		// way.
+		auto agentsCopy = building->currentAgents;
+		for (auto a : agentsCopy)
+		{
+			a->die(state, true);
+		}
+		auto vehiclesCopy = building->currentVehicles;
+		for (auto v : vehiclesCopy)
+		{
+			v->die(state, true);
+		}
+	}
+	if (!newHomes.empty())
+	{
+		// UFO2P.EXE file 0x1157B8: the other bases take the craft and the people in turn, also
+		// when the building comes down (called from file 0xB87C0)
+		size_t next = 0;
+		const auto newHome = [&] { return newHomes[next++ % newHomes.size()]; };
+		for (auto &[id, v] : state.vehicles)
+		{
+			if (v->owner != state.getPlayer() || v->homeBuilding != building || v->isDead())
+			{
+				continue;
+			}
+			v->homeBuilding = newHome();
+			const bool returning =
+			    std::any_of(v->missions.begin(), v->missions.end(),
+			                [&](const VehicleMission &m) { return m.targetBuilding == building; });
+			if (v->currentBuilding == building || returning)
+			{
+				v->setMission(state, VehicleMission::gotoBuilding(state, *v));
+			}
+		}
+		for (auto &[id, a] : state.agents)
+		{
+			if (a->owner != state.getPlayer() || a->homeBuilding != building || a->isDead())
+			{
+				continue;
+			}
+			const auto home = newHome();
+			const bool returning =
+			    std::any_of(a->missions.begin(), a->missions.end(),
+			                [&](const AgentMission &m) { return m.targetBuilding == building; });
+			if (a->currentBuilding == building || returning)
+			{
+				a->transfer(state, home);
+			}
+			else
+			{
+				a->homeBuilding = home;
+			}
+		}
 	}
 	building->base.clear();
 	building->owner = state.getGovernment();
-	building->collapse(state);
 	building.clear();
 
 	state.player_bases.erase(Base::getId(state, shared_from_this()));
@@ -486,20 +562,7 @@ void Base::destroyFacility(GameState &state, Vec2<int> pos)
 		if (*f != facility)
 			continue;
 
-		if (facility->lab)
-		{
-			for (auto &a : facility->lab->assigned_agents)
-			{
-				a->lab_assigned = nullptr;
-			}
-			if (facility->lab->current_project)
-			{
-				facility->lab->current_project->current_lab = "";
-				facility->lab->current_project = "";
-			}
-			state.research.labs.erase(facility->lab.id);
-			facility->lab = "";
-		}
+		closeLab(state, *facility);
 
 		if (facility->type->buildTime > 0)
 		{

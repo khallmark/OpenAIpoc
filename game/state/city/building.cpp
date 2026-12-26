@@ -1143,7 +1143,6 @@ void Building::collapse(GameState &state)
 
 void Building::buildingPartChange(GameState &state, Vec3<int> part, bool intact)
 {
-	// Base dies when no building-part tiles remain (isAlive). Crew die when quarters are gone.
 	if (intact)
 	{
 		buildingParts.insert(part);
@@ -1151,7 +1150,17 @@ void Building::buildingPartChange(GameState &state, Vec3<int> part, bool intact)
 	else
 	{
 		buildingParts.erase(part);
-		if (buildingParts.find(crewQuarters) == buildingParts.end())
+		const bool ruined = isRuined() || !isAlive();
+		// UFO2P.EXE files 0xB87C0 and 0xBD343: a base falls with its building, and harm to the
+		// building alone hurts nobody in it
+		if (base)
+		{
+			if (ruined)
+			{
+				base->die(state, true);
+			}
+		}
+		else if (buildingParts.find(crewQuarters) == buildingParts.end())
 		{
 			// Copy the list before iterating since die() modifies currentAgents
 			auto agentsCopy = currentAgents;
@@ -1160,18 +1169,11 @@ void Building::buildingPartChange(GameState &state, Vec3<int> part, bool intact)
 				agent->die(state, true);
 			}
 		}
-		if (isRuined())
+		if (ruined)
 		{
 			// FUN_00070acc clears the crew of every ruin it meets.
 			current_crew.clear();
 			detected = false;
-		}
-		if (!isAlive())
-		{
-			if (base)
-			{
-				base->die(state, true);
-			}
 		}
 	}
 }

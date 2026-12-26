@@ -184,7 +184,7 @@ The engine does the same [ENGINE game/state/gamestate.cpp `updateApplicants`; ga
 | People move between bases by road taxi, or air taxi where no road connects; not at all if Transtellar is hostile | [ENGINE game/state/city/building.cpp `taxiFor`] |
 | A finished non-craft job halts if the unit would overflow Stores. A finished craft appears at the workshop's base and needs no Stores | [ENGINE research.cpp `Lab::update`] |
 | A base is destroyed when an attack arrives and nobody stands in the building. Any employee counts; people aboard a parked craft do not, and healthy soldiers stay aboard after landing, so disembark them | [EXE BD17]; [ENGINE vehiclemission.cpp, organisation.cpp `currentAgents.empty()`; vehicle.cpp] |
-| A defence that is lost or abandoned removes the base; the game is lost when the last one goes. The original re-homes the people to the next base [EXE BD14a]. **Engine today (BD14a + BD16, open, harsher):** everyone and every craft inside dies | [ENGINE base.cpp `Base::die`] |
+| A defence that is lost or abandoned removes the base; the game is lost when the last one goes. The original re-homes the people to the next base [EXE BD14a]. The engine matches | [ENGINE base.cpp `Base::die`] |
 | When three or more aliens move in one hour they may go to one of the first 15 intact buildings within 14 tiles. Entering a base's building exposes the base with chance 5% a mover; it starts no defence | [EXE BD06]; [ENGINE building.cpp `alienMovement`] |
 
 ### 6.2 The eight sites
