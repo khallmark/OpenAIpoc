@@ -136,9 +136,9 @@ test('battles are skipped when the model library is missing',{timeout:600000},as
     try{
         await page.send('Network.enable');
         await page.send('Network.setBlockedURLs',{urls:['*/models/glb/*']});
-        // Every shot from here on is a battle: one on a battle map, one in the City.
+        // Every shot from here on needs models: the battles, then the dimension gate.
         assert.equal(await begin(page,server.url,{shot:'assault-ship',query:'mode=mesh'}),'end');
-        assert.match(await page.run(`document.querySelector('#tourNote').textContent`),/Novice.*craft could not be loaded/);
+        assert.match(await page.run(`document.querySelector('#tourNote').textContent`),/Dimension gate: the gate could not be loaded/);
     }finally{await page.close();server.close()}
 });
 
