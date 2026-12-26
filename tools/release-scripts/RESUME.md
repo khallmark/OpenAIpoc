@@ -61,3 +61,21 @@ Worktree trywin has local edits (no debugger step, patient keyup). Push it with 
 Overspawn PR (alien growth thread) adds a vehicle type: extract the data again after it lands; the Downloads workflow does so by itself.
 Sliding doors swing in live 3D: groundgl.cpp spin reset comes after map.loose. Owner of the fix: T-01a2b1e4-7700. #536 landed 12:40 (aeebf84fa). #541 duplicates it. Round 5 passed at 93712e122 + #536; Mods switch passed (modswitch.py classic OUT 354,258). Testing packages of Downloads run 51947467597 (f7690e353).
 #505 landed 12:41 (fb352fcc1); #495 can rebase now (conflict in playground/controls.js), its thread does it on a new branch. #540 green, waits for #530.
+#504 landed 12:42:57 (bd9258dfd), #515 and #518 too. #528: the merger rebuilds it on a new branch. Round 6 (/tmp/play6) starts by itself after /tmp/lin2out-done. Mac package of run 51947467597 to test on the Mac satellite.
+#531, #539, #532 landed. #534 needs a new branch (its thread). #495 replaced by draft #542, held until its thread marks it ready. ground/library.test.mjs fails now and then with clock 14.3 instead of 0 (runs 51941024223, 51947144829 attempt 1): real race, being traced in ground/viewer.js.
+#494 rebased onto 355ff2771 and pushed; packages of f7690e353 passed on Linux, Mac and Windows, 3D and Classic. CRASH REPORT: segfault in native live 3D Alien Dimension after minutes of camera moves, see T-01a2b1f3-7a5e-7023-a5b7-bdff112f6649; the release thread took it.
+
+## Data must be extracted again after #557 (Overspawn)
+#557 (head 92e55af3, with the backup merger) adds a vehicle type to the extracted data. With old data there is no
+Overspawn, and Motherships on that mission go home. After it merges: extract again in every round and package, then
+check that the vehicle is in the extracted data. #530 needs the same for its tilesets. Its thread
+(T-01a2b1d8-4ea6-7279-88d4-ccf561550709) says older saves still load; play them again to confirm.
+Touches gamestate.cpp, vehicle.cpp, vehiclemission.cpp, gamestate_serialize.xml, tileplugin.cpp, vehicle extractor.
+
+## State at 13:30 UTC, 26 December
+- Round 6 (355ff2771) passed. Round 7 is develop with #551, #557, #544, #545; out /tmp/play7.
+- The Alien Dimension crash was a copy of tiles.so over a running game. overwrite.sh proves it (inplace crashes, rename does not).
+- Mac: 72 views without a crash. Memory grows only with screenshots, about 10 MB each (~/ac/mem2.sh).
+- #567 replaces #494 (downloads), #564 replaces #555. No need to replace pull requests only for signing.
+- After #567's packages build: check that the .command and .sh files in them are executable.
+- Extraction and packs are fresh in every round (build.sh) and in every Downloads run.
