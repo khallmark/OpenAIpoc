@@ -157,7 +157,9 @@ look follows the game's state, on the game's clock:
 | Blinking lamps of modules and the control system | They are fitted |
 
 Other owners' craft show only what Classic shows: the hull, its damage and a finished
-cloak. The game keeps no moment of a teleport or dimension shift and does not use the
+cloak. Their shots still leave from the weapon that fired. Alien ships have no visible
+guns, so `bake_live3d.py` puts three ports under each hull, placed after the equipment
+layout. The game keeps no moment of a teleport or dimension shift and does not use the
 missile evasion matrix, so those looks are left out.
 
 The flame, flash and shield shapes come from `tools/city-explorer/models/effects.glb`,

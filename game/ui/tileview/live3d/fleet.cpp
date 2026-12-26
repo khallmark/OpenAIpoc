@@ -200,6 +200,13 @@ Fleet::Fleet(const std::string &pack) : file(pack, std::ios::binary)
 				row >> glm::value_ptr(slot.place)[i];
 			model->slots[number] = slot;
 		}
+		else if (kind == "port" && model)
+		{
+			int number;
+			glm::vec3 point;
+			row >> number >> point.x >> point.y >> point.z;
+			model->ports[number] = point;
+		}
 		else if (kind == "move" && model)
 		{
 			std::string what;
@@ -503,21 +510,30 @@ bool Fleet::muzzle(const OASceneObject &object, const OAFire &fire, const Ground
                    float *tip) const
 {
 	// Only metadata is needed, before the GL context is current.
-	auto hull = models.find(object.type), item = models.find(fire.mount->type);
-	if (hull == models.end() || item == models.end())
+	auto hull = models.find(object.type);
+	if (hull == models.end())
 		return false;
 	if (object.health < .5f)
 		if (auto damaged = models.find(object.type + std::string(":damaged"));
 		    damaged != models.end())
 			hull = damaged;
-	const auto slot = hull->second.slots.find(fire.mount->slot);
-	const auto &tips = item->second.weapon.muzzles;
-	if (slot == hull->second.slots.end() || slot->second.hidden || tips.empty())
-		return false;
 	glm::vec3 floor;
 	const auto &body = hull->second;
 	const auto place =
 	    hullPose(object, body.mesh ? body.lowest : std::min(0.f, body.low.y), ground, floor);
+	if (const auto port = body.ports.find(fire.mount->slot); port != body.ports.end())
+	{
+		const auto at = place * glm::vec4(port->second, 1);
+		std::copy_n(glm::value_ptr(at), 3, tip);
+		return true;
+	}
+	const auto item = models.find(fire.mount->type);
+	const auto slot = body.slots.find(fire.mount->slot);
+	if (item == models.end() || slot == body.slots.end() || slot->second.hidden)
+		return false;
+	const auto &tips = item->second.weapon.muzzles;
+	if (tips.empty())
+		return false;
 	const auto gun = aimed(place * slot->second.place, fire);
 	const auto at = barrelPose(gun, item->second, &fire, fire.mount->shot) *
 	                glm::vec4(tips[fire.barrel % tips.size()], 1);
