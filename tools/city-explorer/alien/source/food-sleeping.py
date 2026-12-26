@@ -40,6 +40,10 @@ def outline(sides, unit, text):
     return np.frombuffer(base64.b85decode(text), np.uint8).reshape(-1, sides) / unit
 
 
+# The Food pod's paint starts here, 20 degrees past the crease that faces the city's
+# camera, so that the pores can run over it.
+FOOD_START = TAU / 8 - TAU / 18
+
 # Every 2 map units up from the ground, 36 to a turn.
 FOOD = outline(36, 10, (
     '0000000000000000000000000000000000000000000000000000000009C50s{mD1qB5K1Ox*E0s#O30000000000Bq1RqBP1jwBqb&$C@Lo<'
@@ -256,9 +260,9 @@ def food_point(a, t):
 
 def pores(a, y):
     """The honeycomb under the crown. It runs over the two lobes on the city's
-    left, from the crease that faces its camera. The shaded lobe has none."""
-    b = (a - TAU / 8) % TAU
-    there = smooth(0.06, 0.24, b) * (1 - smooth(math.pi - 0.24, math.pi - 0.06, b))
+    left and past the crease that faces its camera, on to the next lobe."""
+    b = (a - FOOD_START) % TAU
+    there = smooth(0.05, 0.17, b) * (1 - smooth(math.pi - 0.24, math.pi - 0.06, b))
     line = 58.2 - 2.4 * np.abs(np.sin(2 * a)) ** 2 + 0.7 * np.sin(5 * a)
     band = np.clip(1 - np.abs(y - line) / 4.6, 0, 1)
     p = np.stack([b * 8.6, y * 0.40, 0 * y], -1)
@@ -279,10 +283,10 @@ def sleep_point(a, t):
     r = limit * (1 - 0.012 * wander + 0.12 * np.minimum(0, swell) * smooth(24, 34, y))
     hem = 27.6 + 1.1 * np.sin(4 * a + 0.5) + 0.6 * np.sin(10 * a)
     r = r * (1 - 0.07 * (1 - smooth(hem - 1.3, hem, y)) * smooth(8, 16, y))
-    r = r * np.where(fan, 1 - 0.10 * smooth(-0.1, 0.5, tilt), 1 - 0.01 * smooth(57, FAN, y))
+    r = r * np.where(fan, 1 - 0.20 * smooth(-0.1, 0.4, tilt), 1 - 0.01 * smooth(57, FAN, y))
     husk, first, second = r.copy(), np.zeros_like(r), np.zeros_like(r)
     for right, towards, high, wide, tall in BULBS:
-        wide, tall = 1.2 * wide, 1.2 * tall
+        wide, tall = 1.12 * wide, 1.12 * tall
         c = np.array([(right + towards) / math.sqrt(2), high, (towards - right) / math.sqrt(2)]) * (1.04, 1, 1.04)
         o = np.stack([0 * y, y, 0 * y], -1) - c
         k = 1 / np.array([wide, tall, wide])
@@ -291,15 +295,17 @@ def sleep_point(a, t):
         far = np.where(D > 0, (-B + np.sqrt(np.maximum(D, 0))) / A, 0)
         second = np.where(far > first, first, np.maximum(second, far))
         first = np.maximum(first, far)
-    # The tops of the bulbs level off at the outline.
-    first = first * 1.07 / np.maximum(limit, 0.1)
-    first = limit * np.where(first > 1.08, 1, first - np.maximum(first - 0.92, 0) ** 2 / 0.32)
+    # Each bulb is round, and its top reaches the outline.
+    first = first / np.maximum(limit, 0.1)
+    first = limit * np.where(first > 1.12, 1, first - np.maximum(first - 0.88, 0) ** 2 / 0.48)
     r = np.minimum(np.maximum(husk, first), limit)
     bulb = smooth(-0.1, 0.7, first - husk)
     deep = np.where(fan | (y > 56), smooth(0.1, 1.5, limit - r), 0)
     deep = np.maximum(deep, 0.75 * smooth(hem - 2.6, hem - 1.0, y) * (1 - smooth(hem - 1.0, hem - 0.2, y)))
-    # Creases stay too shallow for a craft to sink in. The paint keeps them dark.
-    r = limit - 0.6 * np.tanh((limit - r) / 0.6)
+    # Creases in the husk stay too shallow for a craft to sink in, and the paint
+    # keeps them dark. Those between the bulbs are too narrow for one.
+    most = 0.6 + 4 * np.where(fan, 1, smooth(55, 60, y))
+    r = limit - most * np.tanh((limit - r) / most)
     return np.stack([0 * y - 0.31, y, 0 * y + 0.27], -1) + d * r[..., None], deep, bulb
 
 
@@ -401,24 +407,24 @@ def chart(point, start, sides, steps, texels):
 
 
 def food_paint(porous):
-    a, y, p, deep, pit = chart(food_point, TAU / 8, FOOD_SIDES, FOOD_T, FOOD_V)
+    a, y, p, deep, pit = chart(food_point, FOOD_START, FOOD_SIDES, FOOD_T, FOOD_V)
     pit = pit * porous
     fold = leather(p * (0.62, 0.40, 0.62), 31)
     blot = noise(p * 0.11, 41, 3)
-    c = mix(rgb(0xAC7A6C), rgb(0xCC9A84), smooth(0.35, 0.65, blot))
-    c = mix(c, rgb(0x9C606C), 0.5 * smooth(0.5, 0.7, noise(p * 0.17, 47, 2)))
-    c = mix(rgb(0x5E3E40), c, 0.30 + 0.70 * fold)
-    c = mix(c, rgb(0xF0CCB8), 0.32 * smooth(0.6, 1.0, fold) * smooth(0.40, 0.7, noise(p * 0.8, 43, 2)))
+    c = mix(rgb(0xA89C90), rgb(0xCABEB0), smooth(0.35, 0.65, blot))
+    c = mix(c, rgb(0x82888A), 0.5 * smooth(0.5, 0.7, noise(p * 0.17, 47, 2)))
+    c = mix(rgb(0x5A524C), c, 0.30 + 0.70 * fold)
+    c = mix(c, rgb(0xF4ECE0), 0.32 * smooth(0.6, 1.0, fold) * smooth(0.40, 0.7, noise(p * 0.8, 43, 2)))
     # Paler, taut skin over the crown; raw and wet at the foot.
-    c = mix(c, rgb(0xD8B09E), 0.35 * smooth(60, 67, y))
-    c = mix(c, rgb(0xB06460), 0.45 * (1 - smooth(6, 19, y)))
-    c = mix(c, rgb(0xEAC4B4), 0.4 * (1 - smooth(1, 9, y)) * smooth(0.5, 0.75, fold))
+    c = mix(c, rgb(0xD6CEC2), 0.35 * smooth(60, 67, y))
+    c = mix(c, rgb(0xB0847C), 0.45 * (1 - smooth(6, 19, y)))
+    c = mix(c, rgb(0xF2DED4), 0.4 * (1 - smooth(1, 9, y)) * smooth(0.5, 0.75, fold))
     on, halo = near_veins(food_veins(), a, y)
     c = mix(c, rgb(0x3C1C20), 0.5 * halo)
     c = mix(c, mix(rgb(0xD0201C), rgb(0xFF5A44), noise(p * 1.4, 53)), 0.95 * on)
     c = mix(c, rgb(0x2C1A20), 0.62 * np.clip(deep, 0, 1))
     rim = smooth(0.02, 0.2, pit) * (1 - smooth(0.2, 0.55, pit))
-    c = mix(c, rgb(0xC7AC9E), 0.5 * rim)
+    c = mix(c, rgb(0xC6BCAE), 0.5 * rim)
     return mix(c, rgb(0x150A0E), smooth(0.30, 0.75, pit))
 
 
@@ -462,7 +468,7 @@ def sheet():
     w, h = SHEET
     out = np.zeros((h, w, 3))
     band = slice(FOOD_V[-1] - FOOD_V[PORES[1]], FOOD_V[-1] - FOOD_V[PORES[0]])
-    for (x, y), paint in ((FOOD_AT, food_paint(0)), (PORES_AT, food_paint(1)[band]), (SLEEP_AT, sleep_paint()), (LEG_AT, strip_paint(0x94402A, 0xE08450, 101)), (RED_AT, strip_paint(0xC01E1A, 0xFF5640, 103)), (PINK_AT, strip_paint(0xA04684, 0xE488C2, 107))):
+    for (x, y), paint in ((FOOD_AT, food_paint(0)), (PORES_AT, food_paint(1)[band]), (SLEEP_AT, sleep_paint()), (LEG_AT, strip_paint(0x782C26, 0xB55B49, 101)), (RED_AT, strip_paint(0xC01E1A, 0xFF5640, 103)), (PINK_AT, strip_paint(0xA04684, 0xE488C2, 107))):
         out[y:y + len(paint), x:x + paint.shape[1]] = paint
     image = bpy.data.images.new("food-sleeping", w, h, alpha=False)
     pixels = np.ones((h, w, 4), np.float32)
@@ -591,7 +597,7 @@ def main():
     y += FOOD_V[-1]
     for part in (slice(0, low + 1), slice(low, high + 1), slice(high, None)):
         porous = (PORES_AT[0], PORES_AT[1] + FOOD_V[high]) if part.start == low else (x, y)
-        food.wrap(food_point, TAU / 8, FOOD_SIDES, FOOD_T[part], FOOD_V[part], (porous, (x, y)))
+        food.wrap(food_point, FOOD_START, FOOD_SIDES, FOOD_T[part], FOOD_V[part], (porous, (x, y)))
     food.veins(food_point, (FOOD_T, FOOD_Y), food_veins(), RED_AT, low=15)
     food.object("food", material, 0)
 

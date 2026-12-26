@@ -1,5 +1,7 @@
 # Food and Sleeping Chamber pods
 
+Left: tune the depth of the grooves between the Sleeping bulbs, fly them again, and look at the new pores, hide and leg colors.
+
 `food-sleeping.py` builds `../models/food-sleeping.glb`, which replaces `food`, `sleeping/2`, `sleeping/3`, `sleeping/4` and `sleeping/7` of `organisms.glb`:
 
     blender -b --factory-startup -P alien/source/food-sleeping.py
