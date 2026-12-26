@@ -1124,8 +1124,9 @@ void shade() {
     if (coating>=0) { color=vec4(propSurface(coating==15 ? textureLod(atlas,coord/size,0.).rgb : pixel.rgb),1.); return; }
     if (finish<0) { color=vec4(liftFinish(pixel.rgb),1.); return; }
     // Under the beams of the dimension gate lies nothing: a floor that is black all over.
-    // Drawn as one, it would show puddles and mist.
-    if (profile==2 && passView==0 && normal.z>.9 && dot(textureLod(atlas,coord/size,3.).rgb,vec3(1.))<.02) discard;
+    // Drawn as one, it would show puddles and mist. The wide look tells it from a dark
+    // crack between stones.
+    if (profile==2 && passView==0 && normal.z>.9 && dot(pixel.rgb,vec3(1.))<.02 && dot(textureLod(atlas,coord/size,3.).rgb,vec3(1.))<.25) discard;
     float footprint=span*(size.x/2048.);
     // Plain shapes have one ink all over, and nothing to filter.
     bool inked=finish>512 || (finish>0 && finish<=255);
