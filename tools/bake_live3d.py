@@ -17,7 +17,7 @@ in bytes from there. All binary data is little endian:
 
   model KEY VERTEX_OFFSET COUNT INDEX_OFFSET COUNT TEXTURE_OFFSET SIZE
   part LEVEL ERROR FIRST COUNT TEXTURED R G B METAL ROUGH GLOW_R GLOW_G GLOW_B WORKS MOVE
-  move fan|flame|recoil ROOT RADIUS and a column-major 4x4 matrix
+  move fan|flame|recoil|rotor ROOT RADIUS and a column-major 4x4 matrix
   slot NUMBER HIDDEN and a column-major 4x4 matrix
   size MIN_X MIN_Y MIN_Z MAX_X MAX_Y MAX_Z
   end X Y Z                    the outermost points to port, starboard, up and ahead
@@ -271,6 +271,8 @@ def bake(glb: Glb) -> tuple[list[str], np.ndarray, np.ndarray, bytes, int]:
         move, kind = 0, next((k for k in kinds if name.startswith(k)), None)
         if kicks and (name == "gun" or (saddled and name == model)):
             kind = "recoil"
+        if kicks and name == "rotor":
+            kind = "rotor"
         if kind:
             moves += 1
             move = moves

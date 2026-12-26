@@ -794,13 +794,16 @@ void AEquipment::fire(GameState &state, Vec3<float> targetPosition, StateRef<Bat
 		for (int shot_number = 0; shot_number < number_of_shots; shot_number++)
 		{
 			item->throwItem(state, targetPosition, velocityXY, velocityZ, true);
+			auto pod = item->ownerItem.lock();
+			pod->launcher = type.id;
+			pod->launchPosition = pod->position;
 		}
 	}
 	else
 	{
-		auto unitPos = unit->getMuzzleLocation();
+		const auto muzzle = unit->getMuzzleLocation();
 
-		auto fromPos = unitPos * VELOCITY_SCALE_BATTLE;
+		auto fromPos = muzzle * VELOCITY_SCALE_BATTLE;
 		auto toPos = targetPosition * VELOCITY_SCALE_BATTLE;
 
 		for (int shot_number = 0; shot_number < number_of_shots; shot_number++)
@@ -820,7 +823,7 @@ void AEquipment::fire(GameState &state, Vec3<float> targetPosition, StateRef<Bat
 			// But this also looks better since it does visually fire from the muzzle, not from
 			// inside
 			// the soldier
-			unitPos += velocity * 3.5f / 8.0f;
+			const auto unitPos = muzzle + velocity * 3.5f / 8.0f;
 			// Scale velocity according to speed
 			velocity *= payload->speed * PROJECTILE_VELOCITY_MULTIPLIER;
 
@@ -835,6 +838,9 @@ void AEquipment::fire(GameState &state, Vec3<float> targetPosition, StateRef<Bat
 				    payload->explosion_depletion_rate, payload->tail_size,
 				    payload->projectile_sprites, payload->impact_sfx, payload->explosion_graphic,
 				    payload->damage_type);
+				projectile->firingWeapon = type.id;
+				projectile->firingPayload = payload.id;
+				projectile->launchPosition = unitPos;
 				state.current_battle->map->addObjectToMap(projectile);
 				state.current_battle->projectiles.insert(projectile);
 			}

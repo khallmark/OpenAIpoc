@@ -115,6 +115,7 @@ static void writeModels(const std::filesystem::path &directory)
 	    << "size -8 4 -8 8 4 8\nend 0 12 0\nend 0 12 0\nend 0 12 0\nend 0 12 0\n"
 	       "exhaust 0 12 0\n"
 	    << "model GUN" << mesh << part << "weapon gun 4 0 0 1\nmuzzle 0 12 0\n"
+	    << "model TWIN" << mesh << part << "weapon gun 1 0 0 1\nmuzzle -2 0 6\nmuzzle 2 0 6\n"
 	    << "model ENGINE" << mesh << part << "move flame 0 2" << place << "model LAMPS" << mesh
 	    << part
 	    << "device lamps 0 0 1\n"
@@ -240,6 +241,23 @@ static bool checkScene(const char *path)
 		const int flash = shown();
 		TEST_REQUIRE(flash > still + 1000 && shown() == flash,
 		             "A shot must flash, and hold while the clock stands: {0} {1}", still, flash);
+		auto fireEntry = reinterpret_cast<decltype(&openapoc_tile_fire_v1)>(
+		    SDL_LoadFunction(library.get(), "openapoc_tile_fire_v1"));
+		TEST_REQUIRE(fireEntry && fireEntry(), "Missing City firing extension");
+		const auto fire = fireEntry();
+		OAMount twin{"TWIN", 3, 0};
+		OAFire round{&twin, {1700, 1600, 16.4f}, 0, 1};
+		float tip[3];
+		TEST_REQUIRE(fire->muzzle(view.get(), 0, &object, &round, tip) &&
+		                 std::abs(tip[0] - 1606) < .01f && std::abs(tip[1] - 1602) < .01f,
+		             "A north-facing craft must turn its first barrel east");
+		round.barrel = 1;
+		TEST_REQUIRE(fire->muzzle(view.get(), 0, &object, &round, tip) &&
+		                 std::abs(tip[0] - 1606) < .01f && std::abs(tip[1] - 1598) < .01f,
+		             "The next shot must leave the other barrel");
+		twin.slot = 4;
+		TEST_REQUIRE(!fire->muzzle(view.get(), 0, &object, &round, tip),
+		             "A hidden mount has no visible muzzle");
 		fitted[0].shot = 3;
 		TEST_REQUIRE(shown() == still, "A flash must end");
 		object.thrust = 1;
@@ -531,11 +549,17 @@ static void writeBattle(const std::filesystem::path &directory)
 	write(pictures, form);
 
 	const std::string unit =
-	    R"({"format":2,"names":["root"],"clips":{},"models":{"test":{"kind":"alien","art":"",)"
-	    R"("rig":"","hands":1,"nodes":[[0,-1,0,0,0,0,0,0,1,1,1,1]],"skins":[],)"
+	    R"({"format":2,"names":["root","spine","grip_r","muzzle"],"clips":{},"models":{)"
+	    R"("test":{"kind":"agent","art":"","rig":"humanoid","hands":1,)"
+	    R"("nodes":[[0,-1,0,0,0,0,0,0,1,1,1,1],[1,0,0,10,0,0,0,0,1,1,1,1],)"
+	    R"([2,1,2,0,3,0,0,0,1,1,1,1]],"skins":[],)"
 	    R"("parts":[["body",0,0,-1,0,6,0,1,0,0,0,1,0,0,0,1],)"
 	    R"(["body",1,0,-1,0,6,0,0,0,1,0,1,0,0,0,1]],"errors":[0.6],"clips":{},"vertices":[0,4],)"
-	    R"("indices":[256,6],"pictures":[280,0],"covers":["AGENTTYPE_TEST"]}}})";
+	    R"("indices":[256,6],"pictures":[280,0],"covers":["AGENTTYPE_TEST"]},)"
+	    R"("gun":{"kind":"weapon","art":"","rig":"","hands":1,"skins":[],"parts":[],)"
+	    R"("nodes":[[0,-1,0,2,1,0,0,0,1,1,1,1],[3,0,0,0,5,0,0,0,1,1,1,1]],)"
+	    R"("errors":[],"clips":{},"vertices":[0,4],"indices":[256,6],"pictures":[280,0],)"
+	    R"("covers":["AEQUIPMENTTYPE_TEST"]}}})";
 	std::ofstream models(directory / "battle/models.dat", std::ios::binary);
 	write(models, std::vector<uint32_t>{uint32_t(unit.size())});
 	write(models, unit);
@@ -625,7 +649,7 @@ static bool checkBattle(const char *path)
 		frame.scale = 2;
 		TEST_REQUIRE(api->scene(view.get(), &frame, &image), "The first view must draw again");
 		const int before = at(30, 60)[0];
-		const OAShot shot{{0, 96, 2}, {192, 96, 2}, {1, 0, 0}, 4};
+		const OAShot shot{{0, 96, 2}, {192, 96, 2}, {1, 0, 0}, 4, {}, 0, 0};
 		const OACloud smoke{OA_SMOKE, {96, 140, 2}, 12, {.5f, .5f, .5f}, 1, .5f, .5f};
 		const OALight light{{40, 150, 8}, {0, 0, 0}, {1, .2f, .1f}, 90};
 		frame.shots = &shot;
@@ -637,6 +661,44 @@ static bool checkBattle(const char *path)
 		             before, at(30, 60)[0]);
 
 		frame.shotCount = frame.cloudCount = frame.lightCount = 0;
+		unit.item = "AEQUIPMENTTYPE_TEST";
+		unit.hand = unit.nextHand = OA_AIMING;
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && unit.hasMuzzle &&
+		                 std::abs(unit.muzzle[0] - 94) < .01f &&
+		                 std::abs(unit.muzzle[1] - 87) < .01f &&
+		                 std::abs(unit.muzzle[2] - (2 + 12 / 1.633f)) < .01f,
+		             "The muzzle must include the grip and the weapon's parent transform");
+		unit.position[0] += 7;
+		unit.aim = .4f;
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && unit.hasMuzzle &&
+		                 std::abs(unit.muzzle[0] - 101) < .01f && unit.muzzle[2] > 11,
+		             "The muzzle must follow movement and pitched aim");
+		unit.position[0] -= 7;
+		unit.aim = 0;
+		unit.hand = unit.nextHand = OA_AT_EASE;
+		unit.item = nullptr;
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && !unit.hasMuzzle,
+		             "Removing the weapon must clear the muzzle");
+		// Compare the rendered round, not just the socket returned by the model. Even
+		// with no gun left in hand, its trail must start at the saved barrel tip.
+		OAShot round{
+		    {96, 96, 8}, {96, 84, 8}, {0, 0, 1}, 3, {0, {96, 96, 8}, {104, 88, 8}, 1}, .1f, 8};
+		frame.shots = &round;
+		frame.shotCount = 1;
+		const auto pixels = [&]()
+		{ return std::vector<uint8_t>(image.rgba, image.rgba + 4 * image.width * image.height); };
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image), "A released round must draw");
+		const auto released = pixels();
+		round.release = {};
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && pixels() != released,
+		             "The round must not fire from the body centre");
+		round.from[0] = 104;
+		round.from[1] = 88;
+		round.to[0] = 102;
+		round.to[1] = 78;
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && pixels() == released,
+		             "The rendered path must match the barrel after switching weapons");
+		frame.shotCount = 0;
 		// Whether the pixel at the middle of a tile of the prop is blue, white or neither.
 		const auto look = [&](int y)
 		{

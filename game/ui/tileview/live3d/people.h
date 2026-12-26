@@ -22,6 +22,9 @@ namespace OpenApoc
 void addSprite(std::vector<float> &to, const GroundCamera &camera,
                const std::array<float, 11> &sprite);
 
+glm::vec3 releasedPosition(const OABattleFrame &frame, const OARelease &release, glm::vec3 point,
+                           float distance);
+
 // The people, aliens and items of a battle, drawn into the ground scene. Models come from the
 // pack written by tools/bake_battle_models.py. Poses follow the game's own animation state and
 // nothing else: no clock of its own, no staged moves.
@@ -141,6 +144,7 @@ class People
 	static std::vector<Step> finale(double seconds, bool left);
 	bool person(OABattleUnit &unit, const GroundCamera &camera, double seconds, GroundFx &fx,
 	            bool leftWing);
-	bool item(const char *type, const glm::mat4 &place, float opacity);
+	bool item(const char *type, const glm::mat4 &place, float opacity,
+	          OABattleUnit *holder = nullptr);
 };
 } // namespace OpenApoc

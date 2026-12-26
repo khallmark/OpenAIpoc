@@ -801,7 +801,24 @@ void People::render(Model &model, const Pose &pose, const glm::mat4 &place, floa
 	glBindVertexArray(0);
 }
 
-bool People::item(const char *type, const glm::mat4 &place, float opacity)
+glm::vec3 releasedPosition(const OABattleFrame &frame, const OARelease &release, glm::vec3 point,
+                           float distance)
+{
+	const float *tip = release.tipKnown ? release.tip : nullptr;
+	if (!tip && release.firer > 0 && release.firer <= frame.unitCount)
+	{
+		const auto &unit = frame.units[release.firer - 1];
+		if (unit.hasMuzzle)
+			tip = unit.muzzle;
+	}
+	if (!tip)
+		return point;
+	const auto origin = glm::make_vec3(release.launch);
+	return point + (glm::make_vec3(tip) - origin) *
+	                   std::max(0.f, 1 - glm::distance(point, origin) / distance);
+}
+
+bool People::item(const char *type, const glm::mat4 &place, float opacity, OABattleUnit *holder)
 {
 	auto *model = find(type);
 	if (!model || !load(*model))
@@ -812,6 +829,20 @@ bool People::item(const char *type, const glm::mat4 &place, float opacity)
 		const auto &node = model->nodes[i];
 		const auto local = matrix(node.at, node.turn, node.size);
 		rest[i] = node.parent < 0 ? local : rest[node.parent] * local;
+		if (holder && holder->nextHand == OA_FIRING && names.at(node.name) == "rotor")
+		{
+			// The eight barrels advance one step during recovery. The muzzle is on the body.
+			const float step =
+			    glm::smoothstep(.3f, .95f, holder->handDone) * glm::quarter_pi<float>();
+			rest[i] = glm::rotate(rest[i], step, glm::vec3(0, 0, 1));
+		}
+		if (holder && names.at(node.name) == "muzzle")
+		{
+			// The same grip, pose and GLB hierarchy that draw the barrel below.
+			const auto tip = place * rest[i][3];
+			std::copy_n(glm::value_ptr(tip), 3, holder->muzzle);
+			holder->hasMuzzle = 1;
+		}
 	}
 	render(*model, rest, place, opacity);
 	return true;
@@ -835,6 +866,7 @@ std::vector<People::Step> People::finale(double seconds, bool left)
 bool People::person(OABattleUnit &u, const GroundCamera &camera, double seconds, GroundFx &fx,
                     bool leftWing)
 {
+	u.hasMuzzle = 0;
 	const auto [body, worn] = outfit(u);
 	if (!body || !load(*body))
 		return false;
@@ -947,7 +979,7 @@ bool People::person(OABattleUnit &u, const GroundCamera &camera, double seconds,
 	if (weapon && body->humanoid)
 		for (size_t i = 0; i < body->nodes.size(); i++)
 			if (names.at(body->nodes[i].name) == "grip_r")
-				item(u.item, place * pose[i], opacity);
+				item(u.item, place * pose[i], opacity, &u);
 	const float radius = u.large ? 20 : u.nextBody >= OA_PRONE && u.nextBody != OA_JUMPING ? 11 : 8;
 	if (u.ground >= 0)
 		addSprite(fx.sprites, camera,
@@ -1048,17 +1080,21 @@ bool People::draw(OABattleFrame &frame, const GroundCamera &camera, Vec2<int> si
 		glDepthFunc(GL_LESS);
 		return glGetError() == GL_NO_ERROR;
 	}
+	for (int i = 0; i < frame.unitCount; i++)
+		frame.units[i].drawn = drawUnit(frame.units[i], fx) ? OA_DRAWN_MODEL : OA_NOT_DRAWN;
 	for (int i = 0; i < frame.itemCount; i++)
 	{
 		auto &item = frame.items[i];
-		// Things lie on their side.
-		const float at[3]{item.position[0], item.position[1], item.position[2] + FLOOR};
-		const auto place =
-		    stand(at, item.facing) * glm::rotate(glm::mat4(1), float(M_PI_2), glm::vec3(0, 0, 1));
+		// A pod clears its owner in one tile. Only resting items need the floor offset.
+		auto at = glm::make_vec3(item.position);
+		if (item.release.firer || item.release.tipKnown)
+			at = releasedPosition(frame, item.release, at, 24);
+		else
+			at.z += FLOOR;
+		const auto place = stand(glm::value_ptr(at), item.facing) *
+		                   glm::rotate(glm::mat4(1), float(M_PI_2), glm::vec3(0, 0, 1));
 		item.drawn = this->item(item.type, place, 1) ? OA_DRAWN_MODEL : OA_NOT_DRAWN;
 	}
-	for (int i = 0; i < frame.unitCount; i++)
-		frame.units[i].drawn = drawUnit(frame.units[i], fx) ? OA_DRAWN_MODEL : OA_NOT_DRAWN;
 	return glGetError() == GL_NO_ERROR;
 }
 } // namespace OpenApoc

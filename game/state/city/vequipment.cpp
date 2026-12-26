@@ -13,6 +13,7 @@
 #include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/tilemap.h"
+#include "game/state/tilemap/tileobject_shadow.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "library/sp.h"
 #include <glm/glm.hpp>
@@ -104,6 +105,35 @@ bool VEquipment::fire(GameState &state, Vec3<float> targetPosition, Vec3<float> 
 	auto fromScaled = vehicleMuzzle * VELOCITY_SCALE_CITY;
 	auto toScaled = targetPosition * VELOCITY_SCALE_CITY;
 
+	firedAt = state.gameTime.getTicks();
+	firstBarrel += firedRounds;
+	firedRounds = number_of_shots;
+	firedTowards = targetPosition;
+	Projectile::CityLaunch launch;
+	launch.target = targetPosition;
+	// Only the player's loadout is visible to the renderer.
+	if (owner->owner == state.getPlayer())
+	{
+		launch.hull = owner->type.id;
+		launch.facing = owner->facing;
+		launch.banking = owner->banking;
+		launch.velocity = owner->velocity;
+		launch.road = owner->type->isGround();
+		launch.health = float(owner->getHealth()) / std::max(1, owner->getMaxHealth());
+		if (owner->shadowObject)
+			launch.shadow = owner->shadowObject->getDrawCenter().z;
+		int slot = 0;
+		for (const auto &place : owner->type->equipment_layout_slots)
+		{
+			if (place.bounds.within(equippedPosition))
+			{
+				launch.slot = slot;
+				break;
+			}
+			++slot;
+		}
+	}
+
 	for (int shot_number = 0; shot_number < number_of_shots; shot_number++)
 	{
 		City::accuracyAlgorithmCity(state, fromScaled, toScaled,
@@ -124,6 +154,10 @@ bool VEquipment::fire(GameState &state, Vec3<float> targetPosition, Vec3<float> 
 		    /*depletion rate*/ 0, type->tail_size, type->projectile_sprites, type->impact_sfx,
 		    type->explosion_graphic, state.city_common_image_list->projectileVoxelMap,
 		    type->stunTicks, type->splitIntoTypes, manual);
+		launch.barrel = firstBarrel + shot_number;
+		projectile->launch = launch;
+		projectile->launchPosition = muzzle;
+		projectile->firingWeapon = type.id;
 		owner->tileObject->map.addObjectToMap(projectile);
 		owner->city->projectiles.push_back(projectile);
 	}

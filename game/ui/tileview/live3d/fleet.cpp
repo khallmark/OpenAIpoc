@@ -207,7 +207,10 @@ Fleet::Fleet(const std::string &pack) : file(pack, std::ios::binary)
 			row >> what >> move.root >> move.radius;
 			for (int i = 0; i < 16; i++)
 				row >> glm::value_ptr(move.place)[i];
-			move.kind = what == "flame" ? Move::Flame : what == "recoil" ? Move::Recoil : Move::Fan;
+			move.kind = what == "flame"    ? Move::Flame
+			            : what == "recoil" ? Move::Recoil
+			            : what == "rotor"  ? Move::Rotor
+			                               : Move::Fan;
 			model->moves.push_back(move);
 		}
 		else if (kind == "size" && model)
@@ -419,29 +422,10 @@ void Fleet::report(const std::string &problem)
 		std::cerr << "Live 3D: " << problem << '\n';
 }
 
-// Put the hull and everything on its open mounts together. An item without a model or a
-// socket fails the whole craft: a hull with the wrong equipment would be a lie.
 // The floor under it is a plane: slopes along X and Y, and the height at the map's corner.
-bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &ground,
-                     std::vector<Piece> &pieces, glm::vec3 &floor)
+static glm::mat4 hullPose(const OASceneObject &object, float lowest, const Ground &ground,
+                          glm::vec3 &floor)
 {
-	auto hull = object.type ? find(object.type) : nullptr;
-	// Few hulls have a damaged model.
-	if (hull && object.health < .5f && models.count(object.type + std::string(":damaged")))
-		if (auto damaged = find(object.type + std::string(":damaged")))
-			hull = damaged;
-	if (!hull)
-		return false;
-	auto &known = levels[object.id ? object.id : ""];
-	known.first = frames;
-	// The hull is mount -1. Another model on the same mount starts afresh.
-	auto level = [&](const Model &model, int mount)
-	{
-		auto &[drawn, last] = known.second[mount];
-		last = chooseLevel(model.errors, scale, object.id && drawn == &model ? last : -1);
-		drawn = &model;
-		return last;
-	};
 	// Library axes: X to port, Y up and the nose along Z. See craft.js.
 	const float a = object.facing + float(City3D::pi), u = cos(a), v = sin(a);
 	const float c = cos(object.bank), s = sin(object.bank);
@@ -471,12 +455,99 @@ bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &gr
 			floor.z = under = *here;
 	}
 	if (under >= 0)
-		z = std::max(object.road ? 0.f : z, under + .4f - hull->lowest * r);
+		z = std::max(object.road ? 0.f : z, under + .4f - lowest * r);
 	const float b = cos(pitch), t = sin(pitch);
 	const glm::mat4 place(u * c - v * s * t, v * c + u * s * t, -s * b * r, 0, //
 	                      u * s + v * c * t, v * s - u * c * t, c * b * r, 0,  //
 	                      -v * b, u * b, t * r, 0,                             //
 	                      object.position[0], object.position[1], z, 1);
+	return place;
+}
+
+// Aim in socket space: this also removes the city's unequal vertical scale and the
+// hull's bank. Ease back to the stowed position after the discharge.
+static glm::mat4 aimed(const glm::mat4 &socket, const OAFire &fire)
+{
+	const auto d = glm::inverse(socket) * glm::vec4(glm::make_vec3(fire.target), 1);
+	const float weight = 1 - glm::smoothstep(.5f, 1.f, fire.mount->shot);
+	return glm::rotate(socket, weight * std::atan2(d.x, d.z), glm::vec3(0, 1, 0));
+}
+
+// The pack stores tips in mount space. Move them with the gun, not its cradle. A
+// saddle gun recoils at the origin; a turret gun also pitches around its trunnion.
+glm::mat4 Fleet::barrelPose(const glm::mat4 &place, const Model &model, const OAFire *fire,
+                            float shot)
+{
+	for (const auto &motion : model.moves)
+	{
+		if (motion.kind != Move::Recoil)
+			continue;
+		auto gun = place * motion.place;
+		if (fire && motion.place[3].y > 0)
+		{
+			const auto d = glm::inverse(gun) * glm::vec4(glm::make_vec3(fire->target), 1);
+			const float angle = -std::atan2(d.y, std::hypot(d.x, d.z));
+			gun =
+			    glm::rotate(gun, angle * (1 - glm::smoothstep(.5f, 1.f, shot)), glm::vec3(1, 0, 0));
+		}
+		const float back = shot < .5f ? std::min(shot / .03f, 1.f) *
+		                                    (1 - glm::smoothstep(.05f, .5f, shot)) *
+		                                    model.weapon.size * .45f
+		                              : 0;
+		return glm::translate(gun, glm::vec3(0, 0, -back)) * glm::inverse(motion.place);
+	}
+	return place;
+}
+
+bool Fleet::muzzle(const OASceneObject &object, const OAFire &fire, const Ground &ground,
+                   float *tip) const
+{
+	// Only metadata is needed, before the GL context is current.
+	auto hull = models.find(object.type), item = models.find(fire.mount->type);
+	if (hull == models.end() || item == models.end())
+		return false;
+	if (object.health < .5f)
+		if (auto damaged = models.find(object.type + std::string(":damaged"));
+		    damaged != models.end())
+			hull = damaged;
+	const auto slot = hull->second.slots.find(fire.mount->slot);
+	const auto &tips = item->second.weapon.muzzles;
+	if (slot == hull->second.slots.end() || slot->second.hidden || tips.empty())
+		return false;
+	glm::vec3 floor;
+	const auto &body = hull->second;
+	const auto place =
+	    hullPose(object, body.mesh ? body.lowest : std::min(0.f, body.low.y), ground, floor);
+	const auto gun = aimed(place * slot->second.place, fire);
+	const auto at = barrelPose(gun, item->second, &fire, fire.mount->shot) *
+	                glm::vec4(tips[fire.barrel % tips.size()], 1);
+	std::copy_n(glm::value_ptr(at), 3, tip);
+	return true;
+}
+
+// Put the hull and everything on its open mounts together. An item without a model or a
+// socket fails the whole craft: a hull with the wrong equipment would be a lie.
+bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &ground,
+                     std::vector<Piece> &pieces, glm::vec3 &floor, const Fire &fire)
+{
+	auto hull = object.type ? find(object.type) : nullptr;
+	// Few hulls have a damaged model.
+	if (hull && object.health < .5f && models.count(object.type + std::string(":damaged")))
+		if (auto damaged = find(object.type + std::string(":damaged")))
+			hull = damaged;
+	if (!hull)
+		return false;
+	auto &known = levels[object.id ? object.id : ""];
+	known.first = frames;
+	// The hull is mount -1. Another model on the same mount starts afresh.
+	auto level = [&](const Model &model, int mount)
+	{
+		auto &[drawn, last] = known.second[mount];
+		last = chooseLevel(model.errors, scale, object.id && drawn == &model ? last : -1);
+		drawn = &model;
+		return last;
+	};
+	const auto place = hullPose(object, hull->lowest, ground, floor);
 	const auto before = pieces.size();
 	const float burner = object.burner, thrust = std::max(object.thrust, burner);
 	pieces.push_back({hull, place, level(*hull, -1), thrust, burner, INFINITY});
@@ -499,6 +570,12 @@ bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &gr
 		const float shot = object.mounts[i].shot;
 		pieces.push_back({item, place * slot->second.place, level(*item, i), thrust, burner,
 		                  shot < 0 ? INFINITY : shot});
+		if (auto found = fire.find(&object.mounts[i]); found != fire.end())
+		{
+			auto &piece = pieces.back();
+			piece.fire = found->second;
+			piece.place = aimed(piece.place, *piece.fire);
+		}
 	}
 	return true;
 }
@@ -594,11 +671,15 @@ void Fleet::work(const OASceneObject &object, const std::vector<Piece> &pieces, 
 		if (weapon.muzzles.empty() || piece.shot >= life)
 			continue;
 		const float a = std::pow(1 - piece.shot / life, 1.4f);
-		glm::vec3 middle(0);
-		for (const auto &muzzle : weapon.muzzles)
+		const auto barrels = weapon.muzzles.size();
+		const auto count = piece.fire ? std::min<size_t>(barrels, piece.fire->rounds) : barrels;
+		const auto gun = barrelPose(piece.place, model, piece.fire, piece.shot);
+		for (size_t i = 0; i < count; i++)
 		{
-			const auto tip = move(piece.place, muzzle);
-			middle += muzzle / float(weapon.muzzles.size());
+			const auto barrel = (i + (piece.fire ? piece.fire->barrel : 0)) % barrels;
+			const auto tip = move(gun, weapon.muzzles[barrel]);
+			shine(move(tip, {0, 0, weapon.size}), weapon.color, weapon.size * 16,
+			      a * weapon.size * weapon.size * 90 / count);
 			add(Burst, spot,
 			    size(tip,
 			         glm::vec3(weapon.size * (weapon.launcher ? 1.6f - .7f * a : .7f + .6f * a))),
@@ -607,8 +688,6 @@ void Fleet::work(const OASceneObject &object, const std::vector<Piece> &pieces, 
 			    size(turnedBack(tip), glm::vec3(.7f, .7f, weapon.beam ? 7.f : 3.2f) * weapon.size),
 			    weapon.color, 1.3f, a);
 		}
-		shine(move(piece.place, middle + glm::vec3(0, 0, weapon.size)), weapon.color,
-		      weapon.size * 16, a * weapon.size * weapon.size * 90);
 	}
 	const auto middle = (low + high) * .5f, half = (high - low) * .5f;
 	const float across = glm::length(half);
@@ -687,13 +766,13 @@ std::optional<glm::mat4> Fleet::placed(const Piece &piece, const Part &part) con
 	const auto at = piece.place * move.place;
 	const float time = float(std::fmod(seconds, 3600));
 	if (move.kind == Move::Recoil)
+		return barrelPose(piece.place, *piece.model, piece.fire, piece.shot) * move.place;
+	if (move.kind == Move::Rotor)
 	{
-		const float shot = piece.shot;
-		const float back = shot < .5f ? std::min(shot / .03f, 1.f) *
-		                                    (1 - glm::smoothstep(.05f, .5f, shot)) *
-		                                    piece.model->weapon.size * .45f
-		                              : 0;
-		return glm::translate(at, glm::vec3(0, 0, -back));
+		const float step = glm::smoothstep(.12f, .30f, piece.shot) * float(City3D::pi / 3);
+		return glm::rotate(barrelPose(piece.place, *piece.model, piece.fire, piece.shot) *
+		                       move.place,
+		                   step, glm::vec3(0, 0, 1));
 	}
 	if (move.kind == Move::Fan)
 		// One turn a second. A blade is one of many, so faster would seem to turn back.
@@ -905,7 +984,7 @@ void Fleet::setLight(const OASceneFrame &frame, const CityLight *light)
 }
 
 bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight *light,
-                 const Ground &ground)
+                 const Ground &ground, const Fire &fire)
 {
 	if (!prepare())
 		return false;
@@ -929,7 +1008,7 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 		glm::vec3 floor;
 		const auto first = pieces.size();
 		if (!isGate(object) && !isWreckPlume(object) &&
-		    assemble(object, frame.scale, ground, pieces, floor))
+		    assemble(object, frame.scale, ground, pieces, floor, fire))
 		{
 			object.drawn = OA_DRAWN_MODEL;
 			if (object.shadow < 0 && !object.road)

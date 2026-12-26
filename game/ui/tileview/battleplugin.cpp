@@ -30,7 +30,9 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <glm/geometric.hpp>
 #include <list>
+#include <map>
 
 namespace OpenApoc
 {
@@ -258,6 +260,13 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	};
 	std::vector<Lamp> lamps;
 	std::vector<OAShot> shots;
+	struct PendingTip
+	{
+		Vec3<float> &tip;
+		bool &known;
+		int unit;
+	};
+	std::vector<PendingTip> launches;
 	auto shine =
 	    [&](Vec3<float> from, Vec3<float> to, Vec3<float> color, float radius, float pulse = 1)
 	{
@@ -271,6 +280,7 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	const Vec3<float> flame{1, .5f, .16f};
 
 	std::vector<OABattleUnit> units;
+	std::map<UString, int> firers;
 	std::list<UString> looks;
 	for (const auto &[id, unit] : battle.units)
 	{
@@ -361,6 +371,8 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		o.cloaked = u.isCloaked();
 		o.lift = u.tileObject->getOwningTile()->hasLift;
 		units.push_back(o);
+		if (o.item)
+			firers.emplace(id, int(units.size()));
 		if (u.fireDebuffTicksRemaining > 0)
 		{
 			const float left =
@@ -374,6 +386,25 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		}
 	}
 
+	auto release = [&](OARelease &out, const UString &owner, const UString &weapon,
+	                   Vec3<float> origin, Vec3<float> &tip, bool &knownTip)
+	{
+		if (weapon.empty() || !visible(origin) || !shown(origin.z))
+			return;
+		put(out.launch, origin * TEXELS);
+		if (knownTip && visible(tip) && shown(tip.z))
+		{
+			out.tipKnown = true;
+			put(out.tip, tip * TEXELS);
+		}
+		if (auto it = firers.find(owner);
+		    it != firers.end() && weapon == units[it->second - 1].item)
+		{
+			out.firer = it->second;
+			if (!knownTip)
+				launches.push_back({tip, knownTip, out.firer - 1});
+		}
+	};
 	std::vector<OABattleItem> items;
 	for (const auto &item : battle.items)
 	{
@@ -383,6 +414,9 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		OABattleItem o{};
 		o.type = item->item->type.id.c_str();
 		put(o.position, item->position * TEXELS);
+		if (item->falling && !item->bounced && item->ownerInvulnerableTicks)
+			release(o.release, item->item->ownerUnit.id, item->launcher, item->launchPosition,
+			        item->launchTip, item->tipKnown);
 		// Any angle will do, as long as it stays.
 		o.facing = std::fmod(item->position.x * 1.7f + item->position.y * 2.9f, 2 * PI);
 		items.push_back(o);
@@ -425,7 +459,12 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 			continue;
 		const auto [color, light, radius] = hue(picture, palette);
 		OACloud cloud{};
-		cloud.kind = OA_BLAST;
+		const auto &id = d->type.id;
+		const bool gas =
+		    id == "DOODAD_18_SMOKE" || id == "DOODAD_19_ALIEN_GAS" || id == "DOODAD_20_STUN_GAS";
+		const bool blast =
+		    id == "DOODAD_30_EXPLODING_PAYLOAD" || id.find("DOODAD_BATTLE_EXPLOSION_") == 0;
+		cloud.kind = gas ? OA_SMOKE : blast ? OA_BLAST : OA_IMPACT;
 		put(cloud.position, d->position * TEXELS);
 		// The classic view shows a texel along the ground as 1.41 pixels.
 		cloud.radius = radius / 1.41f;
@@ -434,36 +473,73 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		cloud.alpha = light;
 		cloud.seed = std::fmod(d->position.x * .37f + d->position.y * .71f, 1.f);
 		clouds.push_back(cloud);
-		shine(d->position, d->position, color * light * (1 - cloud.age), 30 + cloud.radius * 4);
+		if (!gas)
+			shine(d->position, d->position, color * light * (1 - cloud.age),
+			      blast ? 30 + cloud.radius * 4 : 12 + cloud.radius * 2);
 	}
 	for (const auto &shot : battle.projectiles)
 	{
 		if (!shot->tileObject || shot->delay_ticks_remaining > 0 ||
 		    shot->projectile_sprites.empty() || shot->spritePositions.empty())
 			continue;
-		const auto head = shot->spritePositions.front();
-		// Only the stretch in view.
-		auto tail = head;
-		for (const auto &point : shot->spritePositions)
-		{
-			if (!visible(point))
-				break;
-			tail = point;
-		}
+		const auto head = shot->position;
 		if (!visible(head) || !shown(head.z))
 			continue;
-		sp<Image> picture;
-		for (const auto &sprite : shot->projectile_sprites)
-			if (sprite && !picture)
-				picture = sprite;
-		const auto color = hue(picture, palette).color;
+		// Only the stretch in view.
+		auto tail = head;
+		bool clipped = false;
+		for (const auto &point : shot->spritePositions)
+		{
+			if (!visible(point) || !shown(point.z))
+			{
+				clipped = true;
+				break;
+			}
+			tail = point;
+		}
+		// The simulation calls all unguided projectiles beams, including solid rounds.
+		// Width and maximum tracer length follow ground/battle.js.
+		static const struct Round
+		{
+			const char *clip;
+			Vec3<float> color;
+			float width, tracer;
+		} rounds[] = {{"AEQUIPMENTTYPE_MEGAPOL_LAWPISTOL_CLIP", {1, .8f, .4f}, 1.1f, 4},
+		              {"AEQUIPMENTTYPE_MARSEC_M4000_GUN_CLIP", {1, .62f, .2f}, 1.5f, 6},
+		              {"AEQUIPMENTTYPE_AUTO_CANNON_AP_CLIP", {.8f, .9f, 1}, 2.4f, 8},
+		              {"AEQUIPMENTTYPE_AUTO_CANNON_HE_CLIP", {1, .7f, .3f}, 2.4f, 8},
+		              {"AEQUIPMENTTYPE_AUTO_CANNON_IN_CLIP", {1, .32f, .08f}, 2.4f, 8}};
 		OAShot o{};
+		for (const auto &round : rounds)
+			if (shot->firingPayload == round.clip)
+			{
+				put(o.color, round.color);
+				o.width = round.width;
+				o.tracer = round.tracer;
+				break;
+			}
+		if (!o.tracer)
+		{
+			sp<Image> picture;
+			for (const auto &sprite : shot->projectile_sprites)
+				if (sprite && !picture)
+					picture = sprite;
+			const auto color = hue(picture, palette).color;
+			put(o.color, color);
+			o.width = shot->type == Projectile::Type::Missile ? 1.6f : .8f;
+			shine(head, tail, color, 70);
+		}
+		if (!clipped)
+		{
+			release(o.release, shot->firerUnit.id, shot->firingWeapon, shot->launchPosition,
+			        shot->launch.tip, shot->launch.tipKnown);
+			// Projectile age is distance in velocity units, not game ticks.
+			if (const float speed = glm::length(shot->velocity); speed > 0)
+				o.seconds = shot->age / speed * TICK_SCALE / TICKS_PER_SECOND;
+		}
 		put(o.from, tail * TEXELS);
 		put(o.to, head * TEXELS);
-		put(o.color, color);
-		o.width = shot->type == Projectile::Type::Missile ? 1.6f : .8f;
 		shots.push_back(o);
-		shine(head, tail, color, 70);
 	}
 
 	// The brightest lights near the middle of the view, as many as the shaders take.
@@ -543,6 +619,15 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	};
 	if (!whole(units) || !whole(items))
 		return false;
+	for (const auto &[tip, knownTip, index] : launches)
+	{
+		const auto &unit = units[index];
+		if (unit.hasMuzzle)
+		{
+			tip = Vec3<float>{unit.muzzle[0], unit.muzzle[1], unit.muzzle[2]} / TEXELS;
+			knownTip = true;
+		}
+	}
 	count.models = int(units.size());
 	auto image = mksp<RGBImage>(Vec2<unsigned>(size));
 	{
