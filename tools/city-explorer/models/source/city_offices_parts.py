@@ -165,35 +165,50 @@ def drum(part):
                           point(i + lo, r, h), ink)
 
 
+def round_storey(part):
+    # The green storey bulges past the tile: a window on each axis, two red columns on each diagonal.
+    def point(i, r, z):
+        return r * math.cos(i * math.pi / 18), r * math.sin(i * math.pi / 18), z
+
+    glass = ((11, 11, 10, 11), (9, 8, 7, 6), (9, 8, 7, 6), (11, 11, 10, 11))
+    for i in range(36):
+        step = (i + 2) % 9
+        k = (i + 2) // 9 % 4
+        light = .87 + .13 * math.sin((i + .5) * math.pi / 18)
+        ink = glass[k][step] if step < 4 else 179 if step in (5, 7) else 111 if step == 6 else 107
+        for (r, z), (R, Z), paint in (((22, 0), (22, 3.5), 107), ((22, 3.5), (21, 3.5), 105),
+                                      ((21, 3.5), (21, 12.5), ink), ((21, 12.5), (22, 12.5), 109),
+                                      ((22, 12.5), (22, 16), 106)):
+            part.quad(point(i, r, z), point(i + 1, r, z), point(i + 1, R, Z), point(i, R, Z), paint, light)
+        part.quad((0, 0, 16), point(i, 22, 16), point(i + 1, 22, 16), (0, 0, 16), 106)
+
+
 def corner_office(part, tile):
     if tile == 143:
         return drum(part)
-    # The octagon uses a sheet over the chamfer. The rounded storey has painted trim.
-    rounded = tile == 161
-    half = 8 if rounded else 9
-    steps = 6 if rounded else 1
-    cap = FRONT if tile == 899 else 106
-    center = (0, 0, 16)
-    for k in range(4):
-        def p(x, y, z):
-            return *turn(x, y, k), z
+    if tile == 161:
+        return round_storey(part)
+    # Each side of the pink storey bulges past the tile between the square corners.
+    half = [(0, 20.5), (4.5, 19.5), (8.5, 18), (12, 16.3), (16, 16)]
+    side = [(-u, r) for u, r in half[:0:-1]] + half
 
-        a = (-half, -16)
-        for j in range(steps + 1):
-            angle = j * math.pi / (2 * steps)
-            b = (half + (16 - half) * math.sin(angle), -half - (16 - half) * math.cos(angle))
-            if tile == 899:
-                paint = WALLS[k]
-            else:
-                paint = (107, 109, 122)[(j - 1) % 3] if j else elevation(k)
-            part.quad(p(*a, 0), p(*b, 0), p(*b, 16), p(*a, 16), paint)
-            part.quad(center, p(*a, 16), p(*b, 16), center, cap)
-            a = b
+    def inside(paint):
+        # Keep off the clear edge of the picture.
+        sheet, project = paint
+        return sheet, lambda x, y, z: project(x*.93, y*.93, min(15, max(1.5, z)))
+
+    for k in range(4):
+        def p(u, r, z):
+            return *turn(u, -r, k), z
+
+        for a, b in pairwise(side):
+            part.quad(p(*a, 0), p(*b, 0), p(*b, 16), p(*a, 16), inside(WALLS[k]))
+            part.quad((0, 0, 16), p(*a, 16), p(*b, 16), (0, 0, 16), inside(FRONT))
 
 
 def office_base(part, tile):
     top = 9 if tile == 162 else 16
-    part.course(11, 0, 11, top, [229, 229, 225, 225], 75)
+    part.course(11, 0, 11, top - .2, [229, 229, 225, 225], 75)
     for k in range(4):
         part.course(4, 0, 4, top, [74, 75, 178, 179], 72, center=turn(12, 12, k))
     if tile == 162:
@@ -202,19 +217,26 @@ def office_base(part, tile):
 
 def trestle(part, tile):
     foot = [159, 123, 93, 94]
-    for x in (-9, 9):
-        for y in (-9, 9):
-            if tile == 904:
-                part.course(4, 0, 5, 15, [123, 123, 176, 119], center=(x, y))
-            else:
-                for d in (-1, 1):
-                    part.course(2.6, 0, 2, 15, foot, center=(x + 4*d, y), peak=(x + d, y))
-                    part.course(2.6, 0, 2, 15, foot, center=(x, y + 4*d), peak=(x, y + d))
-                part.course(3.5, 14, 4, 16, foot, 119, center=(x, y))
     if tile == 904:
+        # Three posts on each side, in front of a pink wall.
+        part.course(10, 0, 10, 15, [159, 159, 93, 94])
+        for x in (-12.5, 0, 12.5):
+            for y in (-12.5, 0, 12.5):
+                if x or y:
+                    part.course(3, 0, 3.4, 15, [123, 123, 176, 119], center=(x, y))
         part.course(16, 15, 16, 16, 159, 95)
-    elif tile == 906:
-        part.course(3, 0, 3, 16, [147, 229, 225, 159], 147)
+        return
+    for x in (-9, 0, 9):
+        for y in (-9, 0, 9):
+            # The ribs of 905 run on along each side; 906 has glass between its corners.
+            if not (x and y or tile == 905 and (x or y)):
+                continue
+            for d in (-1, 1):
+                part.course(2.6, 0, 2, 15, foot, center=(x + 4*d, y), peak=(x + d, y))
+                part.course(2.6, 0, 2, 15, foot, center=(x, y + 4*d), peak=(x, y + d))
+            part.course(3.5, 14, 4, 16, foot, 119, center=(x, y))
+    if tile == 906:
+        part.course(7, 0, 7, 15.8, [229, 229, 225, 225], 147)
 
 
 def storefront(part, tile):
@@ -238,14 +260,15 @@ def storefront(part, tile):
 def piers(part, tile):
     # Red brick legs, each with a green band.
     brick = [179, 179, 178, 178]
+    top = 15 if tile == 146 else 16
     if tile in (156, 157):
         # The two open-ended runs form an L behind the corner piers.
         for x, end, y, back in ((-16, 16, -16, -9), (-16, -9, -9, 16)):
             part.quad((x, y, 0), (end, y, 0), (end, y, 16), (x, y, 16), 179)
             part.quad((x, y, 16), (end, y, 16), (end, back, 16), (x, back, 16), 178)
             for a in (x, end):
-                part.quad((a, y, 0), (a, back, 0), (a, back, 16), (a, y, 16), 179)
-            part.quad((x, back, 16), (end, back, 16), (end, back, 0), (x, back, 0), 121)
+                part.quad((a, y, 0), (a, back, 0), (a, back, 16), (a, y, 16), 75 if a == -9 else 179)
+            part.quad((x, back, 16), (end, back, 16), (end, back, 0), (x, back, 0), 123)
     else:
         if tile == 147:
             # Round steps lead up to the glass.
@@ -254,14 +277,14 @@ def piers(part, tile):
                     (x, y), (u, v) = [(r*math.cos(j*math.pi/12), r*math.sin(j*math.pi/12)) for j in (i, i + 1)]
                     part.quad((x, y, 0), (u, v, 0), (u, v, z), (x, y, z), 73)
                     part.quad((0, 0, z), (x, y, z), (u, v, z), (0, 0, z), 70)
-        part.course(9, 4 if tile == 147 else 0, 8, 16, [228, 228, 224, 225], 82)
+        part.course(6, 4 if tile == 147 else 0, 6, top, [228, 228, 224, 225], 82)
     for k in range(4):
-        center = turn(12, 12, k)
-        part.course(3.6, 0, 3.6, 13, brick, center=center)
-        part.course(3.6, 13, 4, 16, brick, 178, center=center)
-        part.course(3.9, 6, 3.9, 7.5, [107, 107, 105, 105], 105, center=center)
-    if tile in (146, 156):
-        part.course(16, 15, 16, 16, 122 if tile == 156 else 83, 84)
+        center = turn(13, 13, k)
+        part.course(2.6, 0, 2.6, 13, brick, center=center)
+        part.course(2.6, 13, 3, top, brick, 178, center=center)
+        part.course(2.8, 6, 2.8, 7.5, [107, 107, 105, 105], 105, center=center)
+    if tile == 146:
+        part.course(16, top, 16, 16, 83, 84)
 
 
 # Each row is a quarter turn at a time, first the curved then the straight
@@ -319,7 +342,7 @@ def gallery(part, tile):
         frame = i in (0, steps - 1)
         for j, (p, q) in enumerate(pairwise(profile)):
             if plinth:
-                ink = band(225, 229) if j == 3 and not frame else band(67, 70)
+                ink = 67 if j == 0 else band(225, 229) if j == 3 and not frame else band(67, 70)
             elif q[1] == 0:
                 ink = band(70, 74)
             elif frame:
@@ -340,17 +363,17 @@ def gallery(part, tile):
     if cap:
         rib = [(0, 16), (14, 16), (16, 13), (17, 10), (24, 9.5), (28.5, 6.5), (30.5, 3), (32, 0)]
     elif plinth:
-        rib = [(30, 16), (30, 13), (24, 0), (17, 0)]
+        rib = [(30.4, 16), (30.4, 13), (24, 0), (17, 0)]
     else:
         rib = [(24, 16), (31, 16), (32, 15), (32, 0)]
     for end in (0, 1):
         for (r, z), (R, Z) in pairwise(rib):
-            ink = 74 if plinth else 68 if abs(Z - z) < abs(R - r) else 70
+            ink = 74 if plinth else 67 if abs(Z - z) < abs(R - r) else 69
             part.quad(beam(end, r, 0, z), beam(end, r, 2.4, z), beam(end, R, 2.4, Z), beam(end, R, 0, Z), ink)
             for t in (0, 2.4):
                 foot = [(17, Z), (17, z)] if plinth else [(R, 0), (r, 0)]
                 part.quad(beam(end, r, t, z), beam(end, R, t, Z), *(beam(end, a, t, b) for a, b in foot),
-                          73 if plinth else 71)
+                          (69 if end else 75) if not t else 73 if plinth else 71)
     if not plinth:
         n = 12 if corner else 1
 
@@ -361,12 +384,12 @@ def gallery(part, tile):
             return *(snap(v) for v in turn(r * math.cos(a) - 16, r * math.sin(a) - 16, k)), z
 
         for i in range(n):
-            for (r, z), (R, Z), ink in (((26, 2.6), (31.6, 2.6), 68), ((31.6, 2.6), (31.6, .8), 70),
+            for (r, z), (R, Z), ink in (((26, 2.6), (31.6, 2.6), 67), ((31.6, 2.6), (31.6, .8), 70),
                                         ((31.6, .8), (31, 0), 73), ((31, 0), (26, 0), 73)):
                 part.quad(around(i, r, z), around(i + 1, r, z), around(i + 1, R, Z), around(i, R, Z), ink)
     if cap and not corner:
         # The rail along the ridge.
-        for (r, z), (R, Z), ink in (((0, 16), (2, 16), 68), ((2, 16), (2, 14.8), 70)):
+        for (r, z), (R, Z), ink in (((0, 16), (2, 16), 67), ((2, 16), (2, 14.8), 70)):
             part.quad(beam(0, r, 0, z), beam(0, r, 32, z), beam(0, R, 32, Z), beam(0, R, 0, Z), ink)
 
 
