@@ -181,6 +181,10 @@ def barrels(tile):
     def at(a, b, z):
         return (b, a, z) if k else (a, b, z)
 
+    def quad(*points, paint):
+        # Turning the part mirrors it, so the corners go the other way round.
+        part.quad(*(points[::-1] if k else points), paint)
+
     def far(x, y, z):
         # The slope behind each ridge is seen edge on. It takes the paint of the one in front.
         a, b = (y, x) if k else (x, y)
@@ -192,12 +196,12 @@ def barrels(tile):
     for (a, z), (b, h) in zip(profile, profile[1:]):
         side = a + b
         paint = front if z > h else ("tile", far)
-        part.quad(at(a, -16, z), at(b, -16, h), at(b, 16, h), at(a, 16, z), paint)
+        quad(at(a, -16, z), at(b, -16, h), at(b, 16, h), at(a, 16, z), paint=paint)
         for e in (-16, 16):
-            part.quad(at(a, e, 0), at(b, e, 0), at(b, e, h), at(a, e, z), ("tile", end))
+            quad(at(a, e, 0), at(b, e, 0), at(b, e, h), at(a, e, z), paint=("tile", end))
     for e in (-16, 16):
         z = 1
-        part.quad(at(e, -16, 0), at(e, 16, 0), at(e, 16, z), at(e, -16, z), 195)
+        quad(at(e, -16, 0), at(e, 16, 0), at(e, 16, z), at(e, -16, z), paint=195)
     if k:
         # A chimney on each ridge.
         for y in (-8, 8):
