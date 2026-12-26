@@ -3024,6 +3024,17 @@ void BattleView::orderHeal(BodyPart part)
 	unit->useMedikit(*state, part);
 }
 
+void BattleView::updateHover()
+{
+	// Offset by 4 pixels since ingame 4 is the typical height of the ground, and game displays
+	// cursor on top of the ground
+	const auto z = static_cast<float>(getZLevel()) - 1.0f;
+	const auto at = mapShown() ? pointerTile(*pointer, z + 4.0f / isoTileSize.z)
+	                           : pointerTile(*pointer + Vec2<float>{0, 4}, z);
+	if (at)
+		setSelectedTilePosition(*at);
+}
+
 void BattleView::eventOccurred(Event *e)
 {
 	baseForm->eventOccured(e);
@@ -3049,17 +3060,15 @@ void BattleView::eventOccurred(Event *e)
 		}
 	}
 
+	if (offerInput(*e))
+		return;
+
 	switch (e->type())
 	{
 		case EVENT_MOUSE_MOVE:
 		{
-			Vec2<float> screenOffset = {getScreenOffset().x, getScreenOffset().y};
-			// Offset by 4 since ingame 4 is the typical height of the ground, and game displays
-			// cursor
-			// on top of the ground
-			setSelectedTilePosition(screenToTileCoords(
-			    Vec2<float>((float)e->mouse().X, (float)e->mouse().Y + 4) - screenOffset,
-			    (float)getZLevel() - 1.0f));
+			pointer = Vec2<float>{e->mouse().X, e->mouse().Y};
+			updateHover();
 			// do not return, pass on to allow scrolling
 			break;
 		}
@@ -3678,10 +3687,8 @@ bool BattleView::handleMouseDown(Event *e)
 
 	if (!debugHotkeyMode && Event::isPressed(e->mouse().Button, Event::MouseButton::Middle))
 	{
-		Vec2<float> screenOffset = {getScreenOffset().x, getScreenOffset().y};
-		auto clickTile =
-		    screenToTileCoords(Vec2<float>{e->mouse().X, e->mouse().Y} - screenOffset, 0.0f);
-		setScreenCenterTile(Vec2<float>{clickTile.x, clickTile.y});
+		if (const auto clickTile = pointerTile({e->mouse().X, e->mouse().Y}, 0.0f))
+			setScreenCenterTile(Vec2<float>{clickTile->x, clickTile->y});
 		return true;
 	}
 	// CHEAT - move unit to mouse
@@ -3699,6 +3706,15 @@ bool BattleView::handleMouseDown(Event *e)
 		auto buttonPressed = Event::isPressed(e->mouse().Button, Event::MouseButton::Left)
 		                         ? Event::MouseButton::Left
 		                         : Event::MouseButton::Right;
+
+		if (mapShown())
+		{
+			// Order what is under the pointer in this image, or nothing at all.
+			pointer = Vec2<float>{e->mouse().X, e->mouse().Y};
+			if (!pointerTile(*pointer, static_cast<float>(getZLevel()) - 1.0f))
+				return true;
+			updateHover();
+		}
 
 		auto player = state->current_battle->currentPlayer;
 		// If a click has not been handled by a form it's in the map.

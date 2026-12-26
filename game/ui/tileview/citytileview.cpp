@@ -319,6 +319,20 @@ void CityTileView::render()
 	int minY = std::max(0, topRight.y);
 	int maxY = std::min(map.size.y, bottomLeft.y);
 
+	// The debug displays pick single parts of the Classic map.
+	const bool debugMap = DEBUG_WALK_MODE_DISPLAY || DEBUG_ISOLATED_LAYER >= 0 ||
+	                      DEBUG_SHOW_HILLS || DEBUG_SHOW_ROADS || DEBUG_SHOW_TUBES;
+	if (debugMap)
+		hideMap();
+	const bool modMap =
+	    !debugMap && drawMap(r, state.gameTime.getTicks(), 0, maxZDraw,
+	                         [&](OAMapFrame &frame)
+	                         {
+		                         mapScene.city(frame, state, *pal, *day_palette, *twilight_palette,
+		                                       *night_palette, [&](const sp<TileObject> &o)
+		                                       { return drawCenter(o); });
+	                         });
+
 	switch (this->viewMode)
 	{
 		case TileViewMode::Isometric:
@@ -357,7 +371,23 @@ void CityTileView::render()
 				}
 			}
 
-			for (int z = 0; z < maxZDraw; z++)
+			if (modMap)
+			{
+				// The loop below also finds the selected vehicles.
+				int index = 0;
+				for (auto &v : state.current_city->cityViewSelectedOwnedVehicles)
+				{
+					if (v->tileObject && v->city == state.current_city &&
+					    (index || v->owner == state.getPlayer()))
+					{
+						vehiclesToDrawBrackets.insert(v);
+						vehiclesBracketsIndex[v] = index;
+					}
+					index = 1;
+				}
+			}
+
+			for (int z = 0; z < maxZDraw && !modMap; z++)
 			{
 				for (unsigned int layer = 0; layer < map.getLayerCount(); layer++)
 				{

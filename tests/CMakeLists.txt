@@ -4,6 +4,23 @@ PROJECT (OpenApoc_Tests CXX C)
 # An empty file (#ifdef'd out) on non-win32
 set(TEST_SUPPORT_SOURCES test_windows_report_mode.cpp)
 
+add_executable(test_framefilter test_framefilter.cpp ${TEST_SUPPORT_SOURCES})
+target_link_libraries(test_framefilter OpenApoc_Framework)
+add_dependencies(test_framefilter crt)
+add_test(NAME test_framefilter COMMAND test_framefilter $<TARGET_FILE:crt>)
+
+add_executable(test_maprenderer test_maprenderer.cpp
+		${CMAKE_SOURCE_DIR}/game/ui/tileview/maprenderer.cpp ${TEST_SUPPORT_SOURCES})
+target_link_libraries(test_maprenderer OpenApoc_Framework)
+add_dependencies(test_maprenderer plan)
+add_test(NAME test_maprenderer COMMAND test_maprenderer $<TARGET_FILE:plan>)
+
+add_executable(test_mapscene test_mapscene.cpp
+		${CMAKE_SOURCE_DIR}/game/ui/tileview/mapscene.cpp
+		${CMAKE_SOURCE_DIR}/game/ui/tileview/mapscene_battle.cpp ${TEST_SUPPORT_SOURCES})
+target_link_libraries(test_mapscene OpenApoc_Library OpenApoc_Framework OpenApoc_GameState)
+add_test(NAME test_mapscene COMMAND test_mapscene)
+
 set (TEST_LIST test_rect test_voxel test_tilemap test_rng test_images
 		test_unicode test_colour test_backtrace test_strings test_frameschedule
 		test_gametime test_stage_commands test_city_timing

@@ -11,12 +11,13 @@ namespace OpenApoc
 
 class Image;
 class Palette;
+class RGBImage;
 class Surface;
 
 class RendererImageData
 {
   public:
-	virtual sp<Image> readBack();
+	virtual sp<RGBImage> readBack(sp<RGBImage> target = nullptr);
 	virtual ~RendererImageData();
 };
 
@@ -38,6 +39,8 @@ class Renderer
 	virtual void setPalette(sp<Palette> p) = 0;
 	virtual sp<Palette> getPalette() = 0;
 	virtual void draw(sp<Image> i, Vec2<float> position) = 0;
+	// Synchronously upload a complete, opaque RGBA8 frame for the bound surface.
+	virtual void drawFrame(const uint8_t *rgba) = 0;
 	virtual void drawRotated(sp<Image> i, Vec2<float> center, Vec2<float> position,
 	                         float angle) = 0;
 	virtual void drawScaled(sp<Image> i, Vec2<float> position, Vec2<float> size,

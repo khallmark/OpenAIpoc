@@ -135,6 +135,7 @@ class CityView : public CityTileView
 	bool isTurbo() const override { return updateSpeed == CityUpdateSpeed::Speed5; }
 	void update() override;
 	void render() override;
+	OAView frameView() const override { return {OA_CITY, {centerPos.x, centerPos.y, centerPos.z}}; }
 	void eventOccurred(Event *e) override;
 	bool handleKeyDown(Event *e);
 	bool handleKeyUp(Event *e);

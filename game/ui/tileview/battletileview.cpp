@@ -421,6 +421,7 @@ void BattleTileView::render()
 
 	if (hideDisplay)
 	{
+		hideMap();
 		hiddenForm->render();
 		return;
 	}
@@ -455,6 +456,21 @@ void BattleTileView::render()
 			zFrom = battle.battleViewZLevel - 1;
 			zTo = battle.battleViewZLevel;
 			break;
+	}
+
+	const bool modMap =
+	    drawMap(r, state.gameTime.getTicks(), zFrom, zTo,
+	            [&](OAMapFrame &frame)
+	            {
+		            mapScene.battle(frame, state, *pal, revealWholeMap,
+		                            [&](const sp<TileObject> &o) { return drawCenter(o); });
+	            });
+	if (modMap)
+	{
+		// The loops below still place the markers, anywhere on the map.
+		minX = minY = 0;
+		maxX = map.size.x;
+		maxY = map.size.y;
 	}
 
 	// This is also the place where we emit a burning sound, because we find out which fire is in
@@ -563,6 +579,11 @@ void BattleTileView::render()
 			auto &waypointImageSource = darkenWaypoints ? waypointDarkIcons : waypointIcons;
 
 			static const Vec2<float> offsetFaceIcon = {-7.0f, -1.0f};
+			const auto onScreen = [&](Vec3<float> position)
+			{
+				const auto at = tileToOffsetScreenCoords(position);
+				return at.x >= 0 && at.y >= 0 && at.x < dpySize.x && at.y < dpySize.y;
+			};
 
 			for (int z = zFrom; z < zTo; z++)
 			{
@@ -635,7 +656,7 @@ void BattleTileView::render()
 							size_t obj_id = 0;
 							do
 							{
-								if (tile == selTileOnCurLevel && layer == 0 &&
+								if (tile == selTileOnCurLevel && layer == 0 && !modMap &&
 								    selTileOnCurLevel->drawBattlescapeSelectionBackAt == obj_id)
 								{
 									r.draw(selectionImageBack,
@@ -780,7 +801,8 @@ void BattleTileView::render()
 											    std::static_pointer_cast<TileObjectBattleHazard>(
 											        obj)
 											        ->getHazard();
-											if (h->hazardType->fire)
+											if (h->hazardType->fire &&
+											    (!modMap || onScreen(h->position)))
 											{
 												auto distance =
 												    glm::length(centerPos - h->position);
@@ -796,10 +818,13 @@ void BattleTileView::render()
 									default:
 										break;
 								}
-								Vec2<float> pos = tileToOffsetScreenCoords(drawCenter(obj));
-								obj->draw(r, *this, pos, this->viewMode,
-								          revealWholeMap || objectVisible, currentLevel, friendly,
-								          hostile);
+								if (!modMap)
+								{
+									Vec2<float> pos = tileToOffsetScreenCoords(drawCenter(obj));
+									obj->draw(r, *this, pos, this->viewMode,
+									          revealWholeMap || objectVisible, currentLevel,
+									          friendly, hostile);
+								}
 								int faceShift = 0;
 								if (unitPsiAttacker)
 								{
@@ -833,8 +858,17 @@ void BattleTileView::render()
 								const Vec2<int> tileScreenCoords =
 								    tileToOffsetScreenCoords(selTilePosOnCurLevel);
 
-								r.draw(selectionImageFront,
-								       tileScreenCoords - selectedTileImageOffset);
+								if (!modMap)
+									r.draw(selectionImageFront,
+									       tileScreenCoords - selectedTileImageOffset);
+								else if (selectedTilePosition.z == z)
+									drawTileBox(r, selTilePosOnCurLevel,
+									            selectionImageFront == selectedTileFireImageFront
+									                ? Colour{255, 64, 48}
+									            : selectionImageFront ==
+									                    selectedTileFilledImageFront
+									                ? Colour{255, 224, 64}
+									                : Colour{96, 255, 96});
 								// drawing attack cost takes precedence over path cost
 								if (drawAttackCost)
 								{
@@ -1066,10 +1100,13 @@ void BattleTileView::render()
 								}
 								if (draw)
 								{
-									Vec2<float> pos = tileToOffsetScreenCoords(drawCenter(obj));
-									obj->draw(r, *this, pos, this->viewMode,
-									          revealWholeMap || objectVisible, currentLevel,
-									          friendly, hostile);
+									if (!modMap)
+									{
+										Vec2<float> pos = tileToOffsetScreenCoords(drawCenter(obj));
+										obj->draw(r, *this, pos, this->viewMode,
+										          revealWholeMap || objectVisible, currentLevel,
+										          friendly, hostile);
+									}
 									int faceShift = 0;
 									if (unitPsiAttacker)
 									{

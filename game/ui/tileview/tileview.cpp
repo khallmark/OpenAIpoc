@@ -1,18 +1,26 @@
 #include "game/ui/tileview/tileview.h"
 #include "framework/configfile.h"
 #include "framework/event.h"
+#include "framework/framefilter.h"
 #include "framework/framework.h"
 #include "framework/keycodes.h"
 #include "framework/options.h"
 #include "framework/renderer.h"
 #include "framework/sound.h"
 #include "game/state/battle/battle.h"
+#include "game/state/gametime.h"
+#include "game/ui/tileview/maprenderer.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/glm.hpp>
 
 namespace OpenApoc
 {
+namespace
+{
+ConfigOptionString mapRendererPath("Game", "MapRenderer",
+                                   "Absolute path of a trusted native map renderer");
+}
 
 TileView::TileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> stratTileSize,
                    TileViewMode initialMode)
@@ -22,6 +30,7 @@ TileView::TileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> stratTileSize,
       selectedTilePosition(0, 0, 0), maxZDraw(map.size.z), centerPos(0, 0, 0)
 {
 	LogInfo("dpySize: {0}", dpySize);
+	mapRenderer = MapRenderer::load(mapRendererPath.get());
 }
 
 TileView::~TileView() = default;
@@ -40,6 +49,138 @@ void TileView::resetScrolling()
 	scrollVelocity = {0, 0};
 	scrollUpM = scrollDownM = scrollLeftM = scrollRightM = false;
 	scrollUpKB = scrollDownKB = scrollLeftKB = scrollRightKB = false;
+	if (mapRenderer)
+		mapRenderer->releaseKeys();
+}
+
+bool TileView::mapShown() const { return mapRenderer && mapRenderer->shown(); }
+
+bool TileView::mapWanted() const
+{
+	return mapRenderer && mapRenderer->problem().empty() && viewMode == TileViewMode::Isometric;
+}
+
+void TileView::hideMap()
+{
+	if (mapRenderer)
+		mapRenderer->hide();
+}
+
+bool TileView::drawMap(Renderer &r, uint64_t ticks, int floorFrom, int floorTo,
+                       const std::function<void(OAMapFrame &)> &fill)
+{
+	if (!mapRenderer)
+		return false;
+	const bool before = mapShown();
+	const uint8_t *image = nullptr;
+	hideMap();
+	if (mapWanted() && !debugHotkeyMode)
+	{
+		using namespace std::chrono;
+		OAMapFrame frame{};
+		frame.view = frameView();
+		frame.shot = mapShot ? &*mapShot : nullptr;
+		frame.width = dpySize.x;
+		frame.height = dpySize.y;
+		for (int i = 0; i < 3; i++)
+		{
+			frame.mapSize[i] = map.size[i];
+			frame.tileUnits[i] = static_cast<int>(map.velocityScale[i]);
+		}
+		frame.floorFrom = floorFrom;
+		frame.floorTo = floorTo;
+		frame.ticks = ticks;
+		frame.ticksPerSecond = TICKS_PER_SECOND;
+		frame.stepFraction = fw().getStepFraction();
+		frame.timeMs = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+		fill(frame);
+		image = mapRenderer->render(frame);
+	}
+	if (image)
+	{
+		r.flush();
+		r.drawFrame(image);
+	}
+	if (pointer && (before || image))
+		updateHover();
+	return image;
+}
+
+bool TileView::offerInput(const Event &e)
+{
+	if (!mapWanted() || debugHotkeyMode)
+		return false;
+	const auto input = nativeInput(e);
+	if (!input || input->kind == OA_MOUSE_DOWN || input->kind == OA_MOUSE_UP)
+		return false;
+	return mapRenderer->input(*input) && input->kind != OA_MOUSE_MOVE;
+}
+
+std::optional<Vec2<float>> TileView::projectMap(Vec3<float> c) const
+{
+	if (!mapShown())
+		return {};
+	// What lies behind the camera belongs off the screen, not at its Classic position.
+	return mapRenderer->project(c).value_or(Vec2<float>{-100000, -100000});
+}
+
+std::optional<Vec3<float>> TileView::pointerTile(Vec2<float> screen, float z) const
+{
+	if (!mapShown())
+		return screenToTileCoords(screen - Vec2<float>{getScreenOffset()}, z);
+	const auto ray = mapRenderer->ray(screen);
+	if (!ray)
+		return {};
+	const auto along = ray->second - ray->first;
+	const float t = (z - ray->first.z) / along.z;
+	// Rounding may end the ray just above the floor that it is meant to reach.
+	if (!(t >= 0 && t <= 1.001f))
+		return {};
+	auto at = ray->first + along * t;
+	at.z = z;
+	return at;
+}
+
+std::optional<std::pair<Vec3<float>, Vec3<float>>> TileView::pointerRay(Vec2<float> screen,
+                                                                        float top) const
+{
+	if (!mapShown())
+	{
+		const auto at = screen - Vec2<float>{getScreenOffset()};
+		return std::pair{screenToTileCoords(at, top), screenToTileCoords(at, 0.0f)};
+	}
+	const auto ray = mapRenderer->ray(screen);
+	if (!ray)
+		return {};
+	// Keep the stretch inside the map.
+	const auto along = ray->second - ray->first;
+	const Vec3<float> limit{map.size.x, map.size.y, top};
+	float enter = 0, leave = 1;
+	for (int i = 0; i < 3; i++)
+	{
+		if (along[i] == 0)
+		{
+			if (ray->first[i] < 0 || ray->first[i] > limit[i])
+				return {};
+			continue;
+		}
+		const float a = -ray->first[i] / along[i], b = (limit[i] - ray->first[i]) / along[i];
+		enter = std::max(enter, std::min(a, b));
+		leave = std::min(leave, std::max(a, b));
+	}
+	if (enter >= leave)
+		return {};
+	return std::pair{ray->first + along * enter, ray->first + along * leave};
+}
+
+void TileView::drawTileBox(Renderer &r, Vec3<int> tile, Colour colour) const
+{
+	const auto corner = [&](int i)
+	{ return tileToOffsetScreenCoords(Vec3<float>{tile + Vec3<int>{i & 1, i >> 1 & 1, i >> 2}}); };
+	for (int i = 0; i < 8; i++)
+		for (int axis : {1, 2, 4})
+			if (!(i & axis))
+				r.drawLine(corner(i), corner(i | axis), colour);
 }
 
 void TileView::resume() { autoScroll = config().getBool("Options.Misc.AutoScroll"); }
@@ -197,6 +338,11 @@ void TileView::eventOccurred(Event *e)
 				deltaPos.x /= stratTileSize.x;
 				deltaPos.y /= stratTileSize.y;
 			}
+			if (mapShown())
+			{
+				const auto moved = mapRenderer->scroll({e->finger().DeltaX, e->finger().DeltaY});
+				deltaPos = moved ? Vec3<float>{*moved, 0} : Vec3<float>{0, 0, 0};
+			}
 			Vec3<float> newPos = this->centerPos - deltaPos;
 			this->setScreenCenterTile(newPos);
 		}
@@ -325,7 +471,11 @@ void TileView::applyScrolling()
 	constexpr float ease = 0.06f;
 	const auto change = (wanted - scrollVelocity) * (1.0f - std::exp(-dt / ease));
 	scrollVelocity += change;
-	setScreenCenterTile(centerPos + screenToTileCoords(wanted * dt - change * ease, 0.0f));
+	const auto pixels = wanted * dt - change * ease;
+	if (!mapShown())
+		setScreenCenterTile(centerPos + screenToTileCoords(pixels, 0.0f));
+	else if (const auto moved = mapRenderer->scroll(pixels))
+		setScreenCenterTile(centerPos + Vec3<float>{*moved, 0});
 }
 
 void TileView::renderStrategyOverlay(Renderer &r)
