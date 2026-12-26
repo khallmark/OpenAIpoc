@@ -320,19 +320,19 @@ def test_harness_regressions():
     # jumps the queue and is never the one aged out of it.
     class AlertDriver(oa_play.Driver):
         def __init__(self):
-            self.alerted_buildings, self.base_threats, self.events = [], set(), []
+            self.alerted_buildings, self.urgent_buildings, self.events = [], set(), []
             self.verbose = False
 
-    def alert(name, threat):
+    def alert(name, threat, owner="ORG_X"):
         return oa_play.Status("AlertScreen", 1280, 720, "",
-                              f"alert_building={name}_crew=3_owner=ORG_X_threatens_base={threat}"
+                              f"alert_building={name}_crew=3_owner={owner}_threatens_base={threat}"
                               f"_selected_agents=0")
 
     _q = AlertDriver()
     for i in range(5):
         _q.note_alert(alert(f"Far_{i}", 0))
     _q.note_alert(alert("Next_Door", 1))
-    check(_q.alerted_buildings[0] == "Next_Door" and "Next_Door" in _q.base_threats,
+    check(_q.alerted_buildings[0] == "Next_Door" and "Next_Door" in _q.urgent_buildings,
           f"a base threat goes to the head of the sweep queue: {_q.alerted_buildings}")
     for i in range(5, 12):
         _q.note_alert(alert(f"Far_{i}", 0))
@@ -342,6 +342,9 @@ def test_harness_regressions():
     check(_q.alerted_buildings[0] == "Far_11",
           f"an address already queued moves up when it turns out to threaten a base: "
           f"{_q.alerted_buildings}")
+    _q.note_alert(alert("Senate", 0, "ORG_GOVERNMENT"))
+    check(_q.alerted_buildings[0] == "Senate" and "Senate" in _q.urgent_buildings,
+          f"government buildings go first, since a takeover ends funding: {_q.alerted_buildings}")
 
     # --- No raid against odds the squad cannot win --------------------------------------------
     # Two soldiers sent against fifteen aliens were wiped out and the base defences followed.

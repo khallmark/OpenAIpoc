@@ -721,7 +721,7 @@ class Victory:
         due = INFIL_COOLDOWN_S if not self.d.alerted_buildings else 0.0
         # A crew beside a base is swept with whoever is armed; raid_infiltrated_building still
         # refuses odds the squad cannot win.
-        needed = 1 if self.d.base_threats else self.strategy["infil_min_armed"]
+        needed = 1 if self.d.urgent_buildings else self.strategy["infil_min_armed"]
         if armed_now >= needed and time.time() - self.last_infil_raid >= due \
                 and not self.recovering:
             self.last_infil_raid = time.time()
