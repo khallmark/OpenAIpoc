@@ -34,22 +34,13 @@ game against the web City pass there. `city-wip/joined-next` is an older step.
 
 ## Next
 
-https://github.com/khallmark/OpenAIpoc/pull/611 (`city/buildings-glb-2`, b08f56ee1) replaces #599 and holds this work as eight signed commits on develop
-85754251a. The last five fix the broken vents, catwalk 209, the night windows of the galleries, the grass banks (with #604) and the tube lights. #556, #553, #581, #592 and #586 are merged. The release thread,
-https://ampcode.com/threads/T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, merges #611. #546 and #535 are replaced by it and never merged.
-#595 rebases after #611 without its City models, and keeps the drawing-code changes listed in the description of #611.
+https://github.com/khallmark/OpenAIpoc/pull/611 merged on 26 December 2026 at 17:17 UTC. Its eight commits end at 08b57716b on develop. That tree
+equals the one tested before the merge. #611 replaced #599, #604, #546 and #535.
 
-If #611 no longer fits develop:
+The PR that replaces #595 can now go on top. It takes the City models from develop and keeps the drawing-code changes listed in the description of #611.
 
-1. Fetch `city-wip/rehearsal` as `rehearse`, the tag `city-rehearsed` as `rehearsed`, and `refs/pull/556/head` as `refs/pr/556`.
-2. First try a plain rebase of the eight commits onto develop, then bake once. `land.py` knows only the first three.
-   Run `land.py origin/develop` if that fails. It makes the branch `land` with three commits (`land-steps.txt`), keeps develop's Toronto files, and stops
-   if develop changed a file that it answers for.
-3. Test each commit with `landtest.sh`. The full native suite needs the data that `datatest.sh` extracts.
-4. Push with `signpush.py` to a new branch. Replacing the published branch needs Kevin's approval.
-
-`land.py` leaves out the rule that slum parts 175 to 177 carry no ruins of Toronto in the game. It changes what a shot hits, so Kevin decides.
-`city-wip/land` (c87e6aea6) is older and still has that rule.
+Slum parts 175 to 177 still carry ruins of Toronto in the game. Removing them changes what a shot hits, so Kevin decides.
+`city-wip/land` (c87e6aea6) has that rule.
 
 ## The orbs' branches
 
@@ -59,7 +50,7 @@ Every commit message lists the models: right, fixed, still wrong, not checked.
 |---|---|---|---|
 | `city-fit/supports` | Legs 947–951 | passed | https://ampcode.com/threads/T-01a2b1f2-8bcf-73f5-ac33-818d39ffdf7b |
 | `city-fit/streets` | Junctions 43–51, legs of 18 and 19 | passed | https://ampcode.com/threads/T-01a2b1f2-e857-7083-858b-05ee7b46f998 |
-| `city-fit/tubes` | Posts and broken vents (joined); new lift and wall vent (left out) | none yet | https://ampcode.com/threads/T-01a2b1f2-cce7-70c0-9a3e-7efb50bdc513 |
+| `city-fit/tubes` | Posts and broken vents (joined); new lift and wall vent (left out) | posts and vents passed after fixes | https://ampcode.com/threads/T-01a2b1f2-cce7-70c0-9a3e-7efb50bdc513 |
 | `city-fit/port` | Space Port | joined; faults below | https://ampcode.com/threads/T-01a2b1f2-bdca-74ae-8e21-8e3b86c9882b |
 | `city-fit/civic` | Senate, spires, towers | joined, with `stepped_hall` and the gap in `senate` fixed | https://ampcode.com/threads/T-01a2b1f2-affe-717d-8838-2accc8b1b519 |
 | `city-fit/mills` | Industry | joined, except the warehouse: its new canopy was wrong on 42 of 85 | https://ampcode.com/threads/T-01a2b1f2-9c37-7525-8e0a-56d40f53f3a2 |

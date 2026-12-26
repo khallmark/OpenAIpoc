@@ -75,7 +75,7 @@ I compared its City commit (b19df29e1) with this branch. It has no City model or
 - [x] `./tools/check_ignored_binaries.sh`
 - [x] Orbs that did not make them compared the bridge legs, junctions, Space Port, offices, slums, industry and civic buildings with the original pictures. The models they found worse were fixed or left out.
 - [x] A second orb passed the tube posts, all 24 gallery parts, and the fixed vents, catwalk 209 and gallery windows.
-- [ ] That orb is still checking the last two commits: the grass banks and the tube lights.
+- [x] It also passed the last two commits, the grass banks and the tube lights. It did not check native pictures, flight past these parts or views from below.
 
 ## Risks
 
@@ -89,5 +89,6 @@ I compared its City commit (b19df29e1) with this branch. It has no City model or
 
 Replaces #599, #604 and the drafts #535 and #546
 Part of AI-1707
+
 
 
