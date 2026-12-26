@@ -7,7 +7,7 @@ import {launch, out, serve} from '../audit/browser.mjs';
 async function blast() {
     const {decode}=await import('/ground/decode.js');
     const {renderer}=await import('/ground/renderer.js');
-    const {impactAt,random,sample,spans,world}=await import('/ground/battle.js');
+    const {impactAt,random,sample,world}=await import('/ground/battle.js');
     const {arsenal}=await import('/ground/arsenal.js');
     const load=async set=>decode(await new Response((await fetch(`/scenes/ground-${set}.bin`)).body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     const pack=await load('02');
@@ -21,7 +21,7 @@ async function blast() {
     function timeline(id,from,normal) {
         // No damage, so the floor above stays.
         const tl={units:[],shots:[],blasts:[],debris:[],removals:[],particles:[],lights:[],scorch:[],hits:[],acts:[]}, w=world(map);
-        impactAt(tl,w,{...arsenal[id],power:0},id,0,{point:from,normal,part:null},random(7),()=>[.5,.5,.5],spans(w),new Set(),{z:Math.floor(from[2]/20)});
+        impactAt(tl,w,{...arsenal[id],power:0},id,0,{point:from,normal,part:null},random(7),()=>[.5,.5,.5],{until(){}});
         tl.particles.sort((a,b)=>a.t-b.t);
         return tl;
     }

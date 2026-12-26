@@ -104,10 +104,10 @@ if (set.id === '15ACPOSH') {
     }];
 }
 if (set.id === '19SEWAGE' || set.id === '53UFO3') {
-    // The walkway drops immediately. On the crash site a prop outlasts the floor by 3.27s.
+    // The walkway drops in one piece, soldier and all. On the crash site a prop outlasts the floor by 3.27s.
     const ufo = set.id === '53UFO3';
     const level = ufo ? 2 : 3;
-    const loss = ufo ? 20.89989940895808 : 20.89642721574538;
+    const loss = ufo ? 20.89989940895808 : 4;
     const times = ufo
         ? [17.62, 17.64, 20.89, loss, loss + 0.2, loss + 0.35]
         : [0, 10, 15, 21].map((i) => loss - 0.38 + i * 0.04);
