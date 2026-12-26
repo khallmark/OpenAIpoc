@@ -256,8 +256,9 @@ float localGlass=0.;${named?`
 uniform highp usampler2D surfaceNumbers;
 uniform float lampOn;
 int known=0;
-${sites?`// Its models name their surfaces, so the Alien Dimension needs no file of numbers.
-int alienMaterial(){return tile.w==3.?19:tile.w==4.?20:tile.w==5.?21:tile.w==6.?22:18;}
+${sites?`// Its models name their surfaces, so the Alien Dimension needs no file of numbers. Seven is
+// the tissue in the cuts of the live game.
+int alienMaterial(){return tile.w==3.?19:tile.w==4.?20:tile.w==5.?21:tile.w==6.?22:tile.w==7.?24:18;}
 `:''}#define grain2 noise2
 ${named.finishGLSL}${named.detailGLSL}${named.sheenGLSL}${named.nearbySheenGLSL}${named.chartGLSL}
 // Two numbers have no average. Far away, whole blocks of texels share one, so it

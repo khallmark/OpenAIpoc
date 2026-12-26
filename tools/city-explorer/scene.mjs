@@ -80,7 +80,12 @@ export function bakeScene(scene,materialOf){
   }
   placements.push(models.get(shape),x,y,z,k,Math.ceil(radius));
  }
- const surface=pixels(),meta=Buffer.from(JSON.stringify(scene.views));
+ // Paint that no placed shape wears, after the rest. The game finds each by its corner on the sheet, and its material.
+ const cuts=scene.insides?.flatMap(({vertices:v})=>{
+  const [du,dv]=swatch(v,0),low=k=>Math.floor(Math.min(...[0,8,16,40].map(j=>v[j+k])));
+  return [du+low(4),dv+low(5),v[7]];
+ });
+ const surface=pixels(),meta=Buffer.from(JSON.stringify({...scene.views,cuts}));
  const header=new Uint32Array([0x3344504d,surface.length,meshes.length,placements.length,meta.length]);
  const lengths=new Uint32Array(meshes.map(m=>m.length));
  const parts=[header,lengths,surface,new Float32Array(placements),...meshes,new Uint8Array(scene.outside),meta];

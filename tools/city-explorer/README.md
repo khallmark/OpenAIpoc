@@ -169,6 +169,8 @@ After review, replace `scenes/city-alien.bin`.
 
 Its organisms, flora, crystals, mushrooms, tubes, basalt pillars, loose stones, craters and pit are GLB models in `alien/models/`. Edit them in Blender, apply every rotation and scale, and bake again. Each object is one model, named as the baker looks it up. The names of its materials (`rock`, `lava`, `crystal`, `flesh`, `flora`) choose how the viewer lights it. The objects stand apart only so that Blender shows them all; keep each origin where the model meets its place on the map.
 
+`cuts.glb` holds what the organisms, tubes and stone are made of inside. This page never shows it: the game paints the cuts with it where a building is damaged, see `alien/source/cuts.py`.
+
 The rock and the lava in it are `ground.glb`, which `uv run alien/source/ground.py` makes from the heights in the original map. It holds no picture: the baker paints it with the sprites in your own `build/alien/map.bin`. Nor does it say where a shape stands. The baker names each tile after the rock around it and looks up that name, so run the script again after changing how either side reads the map.
 
 `alien/extract.py` writes original map data to `build/alien/map.bin`; keep it out of Git. The baker also writes `sprites-alien.bin`, the original picture. The public build takes that picture from its own release, `viewer-alien-v1`. When it changes, publish a new release and update its tag and checksum in `pages.mjs`.
