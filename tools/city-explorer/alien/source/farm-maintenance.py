@@ -205,8 +205,8 @@ LEG, LEG_GRID = (852, 84), (10, 8)
 HORN, HORN_GRID = (588, 204), (10, 13)
 VEIN, VEIN_GRID = (720, 204), (2, 4)
 
-SKIRT = [(facing(-14 + 36 * k), rad(23.5), 6.8, 12.6) for k in range(10)]
-DOME = [(facing(-23 + 60 * k), rad(63.5), 7.2, 10.2) for k in range(6)]
+SKIRT = [(facing(-14 + 36 * k), rad(23.5), 6.3, 12.0) for k in range(10)]
+DOME = [(facing(-23 + 60 * k), rad(63.5), 6.7, 9.7) for k in range(6)]
 
 
 # ---------------------------------------------------------------- the farm
@@ -485,9 +485,9 @@ def paint(farm, plant):
     turn, lift = u * math.pi, np.interp(1 - v, np.linspace(0, 1, FARM_GRID[1] + 1), farm.lifts(FARM_GRID[1]))
     p = half(turn, farm.of(farm.quiet, turn, lift) * np.cos(lift), np.sin(lift) * 34)
     near = np.minimum(farm.near(turn, lift, SKIRT), farm.near(turn, lift, DOME))
-    c = mix(rgb(0x7C3E50), rgb(0xE2A098), step(0.4, 0.64, cloud(p * 0.13, 41)))
-    c = mix(c, rgb(0x562622), 0.9 * step(0.47, 0.56, cloud(p * 0.19, 47)))
-    c = mix(c, rgb(0x32125A), 0.92 * step(0.48, 0.55, cloud(p * 0.17, 53, 3)) * step(1.15, 1.35, near))
+    c = mix(rgb(0x98586A), rgb(0xF8BCB0), step(0.36, 0.58, cloud(p * 0.13, 41)))
+    c = mix(c, rgb(0x6E3428), 0.85 * step(0.5, 0.58, cloud(p * 0.19, 47)))
+    c = mix(c, rgb(0x3E1A66), 0.92 * step(0.51, 0.56, cloud(p * 0.17, 53, 3)) * step(1.15, 1.35, near))
     c = mix(c, rgb(0xE2B8AE), 0.35 * np.exp(-((near - 1.25) / 0.1) ** 2))
     c = mix(c, rgb(0x2A1424), 0.8 * (1 - step(1.0, 1.16, near)))
     c = mix(c, rgb(0x4A2634), 0.5 * (1 - step(rad(-14), rad(4), lift)))
@@ -498,9 +498,9 @@ def paint(farm, plant):
     turn, lift = u * math.pi, np.interp(1 - v, np.linspace(0, 1, PLANT_GRID[1] + 1), plant.lifts(PLANT_GRID[1]))
     p = half(turn, 46 * np.cos(lift), 46 * np.sin(lift))
     deep = plant.groove(turn, lift)
-    c = mix(rgb(0xB24E78), rgb(0xF4AAB6), step(0.38, 0.66, cloud(p * 0.075, 61)))
-    c = mix(c, rgb(0x862C5C), 0.65 * step(0.5, 0.68, cloud(p * 0.2, 67)))
-    c = mix(c, rgb(0xB82A44), 0.55 * step(0.54, 0.7, cloud(p * 0.05, 71, 3)))
+    c = mix(rgb(0xC46688), rgb(0xFFBEC4), step(0.36, 0.6, cloud(p * 0.075, 61)))
+    c = mix(c, rgb(0x963A68), 0.6 * step(0.5, 0.68, cloud(p * 0.2, 67)))
+    c = mix(c, rgb(0xC43C54), 0.45 * step(0.54, 0.7, cloud(p * 0.05, 71, 3)))
     c = mix(c, rgb(0x6E2050), 0.45 * step(0.52, 0.66, cloud(p * np.array([0.12, 0.12, 0.3]), 73)))
     c = mix(c, rgb(0xF6CEC8), 0.25 * cords(p * 0.13, 79, 0.014))
     c = mix(c, rgb(0x48103A), 0.9 * step(0.2, 0.9, deep))
@@ -526,7 +526,7 @@ def paint(farm, plant):
 
     u, v = cells(ROOT_GRID)
     p = ring(u, v, 1.6, 12)
-    c = mix(rgb(0x96504E), rgb(0xEEB4A4), step(0.35, 0.66, cloud(p * np.array([1.6, 1.6, 0.35]), 97)))
+    c = mix(rgb(0xA86058), rgb(0xFFC8B6), step(0.35, 0.66, cloud(p * np.array([1.6, 1.6, 0.35]), 97)))
     c = mix(c, rgb(0x5A2F42), 0.65 * step(0.52, 0.68, cloud(p * 0.7, 101)))
     c = mix(c, rgb(0x4A2434), 0.7 * (1 - step(0.0, 0.25, v)))
     put(sheet, ROOT, mix(c, rgb(0x2E1822), step(0.8, 0.98, v)))
@@ -545,14 +545,14 @@ def paint(farm, plant):
     u, v = cells(HORN_GRID)
     wall, k = HORN_GRID[1] - 4, v * HORN_GRID[1]
     p = ring(u, v, 2, 18)
-    c = mix(rgb(0xC87A8C), rgb(0xF2C8C2), step(0.34, 0.66, cloud(p * np.array([1.4, 1.4, 0.25]), 109)))
+    c = mix(rgb(0xD88898), rgb(0xFFD6CE), step(0.34, 0.66, cloud(p * np.array([1.4, 1.4, 0.25]), 109)))
     c = mix(c, rgb(0xA64460), 0.7 * (1 - step(0.5, 4.5, k)))
     c = mix(c, rgb(0xF8DCD0), 0.7 * step(wall - 1.2, wall, k) * (1 - step(wall + 0.8, wall + 1.2, k)))
     c = mix(c, rgb(0x8E2038), step(wall + 0.7, wall + 1.6, k))
     put(sheet, HORN, mix(c, rgb(0x2A0818), step(wall + 1.5, wall + 2.8, k)))
 
     u, v = cells(VEIN_GRID)
-    c = mix(rgb(0xE4A0A4), rgb(0xF6D2CA), step(0.3, 0.7, cloud(ring(u, 0 * v, 1.2, 1) * 1.2, 113)))
+    c = mix(rgb(0xF4B4B4), rgb(0xFFE2DA), step(0.3, 0.7, cloud(ring(u, 0 * v, 1.2, 1) * 1.2, 113)))
     put(sheet, VEIN, c)
     return sheet
 
