@@ -1,7 +1,7 @@
 #!/bin/bash
 # landtest.sh: web checks, build, all native tests and game/web comparison for each commit of `land`, newest first.
 R=/home/user/workspace/repo; W=$HOME/wt3; cd $W
-for c in $(git rev-list land~3..land); do
+for c in $(git rev-list ${LAND_RANGE:-land~3..land}); do
  s=${c:0:9}; echo "== $s $(git log -1 --format=%s $c)"
  cd $W; git checkout -q --detach $c || exit 1
  p=$HOME/private/web/$s; mkdir -p $p

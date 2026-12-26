@@ -34,15 +34,16 @@ game against the web City pass there. `city-wip/joined-next` is an older step.
 
 ## Next
 
-https://github.com/khallmark/OpenAIpoc/pull/599 (`city/buildings-from-glb`, bd261c84c) holds this work as three signed commits on develop
-a49462160. #556, #553, #581, #592 and #586 are merged. The release thread,
+https://github.com/khallmark/OpenAIpoc/pull/599 (`city/buildings-from-glb`, 5432beffe) holds this work as six signed commits on develop
+a49462160. The last three fix the broken vents, catwalk 209 and the galleries' night windows, and take in the hill fix of #604. #556, #553, #581, #592 and #586 are merged. The release thread,
 https://ampcode.com/threads/T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, merges #599. #546 and #535 are replaced by it and never merged.
 #595 rebases after #599 without its City models, and keeps the drawing-code changes listed in the description of #599.
 
 If #599 no longer fits develop:
 
 1. Fetch `city-wip/rehearsal` as `rehearse`, the tag `city-rehearsed` as `rehearsed`, and `refs/pull/556/head` as `refs/pr/556`.
-2. Run `land.py origin/develop`. It makes the branch `land` with three commits (`land-steps.txt`), keeps develop's Toronto files, and stops
+2. First try a plain rebase of the six commits onto develop, then bake once. `land.py` knows only the first three.
+   Run `land.py origin/develop` if that fails. It makes the branch `land` with three commits (`land-steps.txt`), keeps develop's Toronto files, and stops
    if develop changed a file that it answers for.
 3. Test each commit with `landtest.sh`. The full native suite needs the data that `datatest.sh` extracts.
 4. Push with `signpush.py` to a new branch. Replacing the published branch needs Kevin's approval.

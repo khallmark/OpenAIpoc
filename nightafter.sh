@@ -1,0 +1,1 @@
+cd /home/user/workspace/repo; bash .amp/in/orb-backup/look87.sh /home/user/private/ref/city5-night.save; sleep 14; python3 tools/oa_harness.py "gs view3d"; bash .amp/in/orb-backup/nightshots.sh nightnew

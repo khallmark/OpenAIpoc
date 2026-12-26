@@ -5,12 +5,23 @@ A GLB model now draws every part of the five human city maps, in the game and in
 1. Every building, plant and tube loads from a Blender model. The ground under pillars and the Space Port's paving do too, and the bridge legs lean as their sprites do.
 2. The raised junctions 43–51 get the narrow decks of their sprites. The tube posts and the three broken wall vents become models.
 3. The Space Port, offices, slums, industry and civic buildings move closer to their sprites.
+4. The broken vents lose the yellow bars between their slats, the block under vent 128 reaches its tube, and catwalk 209 gets its blue and pink panels back.
+5. The galleries' night windows sit between their gold ribs in the game, as they do in the web City.
+6. Dark lines no longer run through the grass banks. This is Claude Code's fix from #604, with its commit.
 
 ![Before and after in the game](https://raw.githubusercontent.com/khallmark/OpenAIpoc/5dd5b774762648aa4a681619799872c50982fae8/buildings-before-after.jpg)
 
 "Before" is develop before any of this work, and "After" is the first join, before the corrections in the third commit. The next picture has them:
 
 ![Offices, industry and civic towers in the game](https://raw.githubusercontent.com/khallmark/OpenAIpoc/59d519ca308d7304a813f85e94e40211535d6c61/city-now.jpg)
+
+Vents and catwalk 209 in the web City, before (top) and after (bottom):
+
+![Broken vents and catwalk 209 before and after](https://raw.githubusercontent.com/khallmark/OpenAIpoc/00c1b946d5443cdda652f8b405bb9455c865837a/vent-and-catwalk.jpg)
+
+Gallery windows in the game at 21:00, before (top) and after (bottom):
+
+![Gallery windows before and after](https://raw.githubusercontent.com/khallmark/OpenAIpoc/00c1b946d5443cdda652f8b405bb9455c865837a/gallery-windows-night.jpg)
 
 ## Why
 
@@ -55,10 +66,11 @@ I compared its City commit (b19df29e1) with this branch. It has no City model or
 
 ## Testing
 
-- [x] On each of the three commits: all 89 native tests, `validate.mjs` and the model source check pass, the baked scenes match a fresh bake, and the game matches the web City on all five maps
+- [x] On each commit: all 89 native tests, `validate.mjs` and the model source check pass, the baked scenes match a fresh bake, and the game matches the web City on all five maps
 - [x] `./tools/check_ignored_binaries.sh`
 - [x] Orbs that did not make them compared the bridge legs, junctions, Space Port, offices, slums, industry and civic buildings with the original pictures. The models they found worse were fixed or left out.
-- [ ] No second review: the tube posts, the broken vents, and three late fixes (the wall behind galleries 910–932, the shade of their ends, and catwalk 209, moved two units).
+- [x] A second orb passed the tube posts and all 24 gallery parts. It found the faults that commits 4 and 5 fix.
+- [ ] The fixes in commits 4 and 5 were checked only by the orb that made them, in the web City and at night in the game.
 
 ## Risks
 
@@ -70,5 +82,6 @@ I compared its City commit (b19df29e1) with this branch. It has no City model or
 
 ## Links
 
-Replaces the drafts #535 and #546
+Replaces the drafts #535 and #546, and #604
 Part of AI-1707
+
