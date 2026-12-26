@@ -342,8 +342,7 @@ class Battle : public std::enable_shared_from_this<Battle>
 	void removeScanner(GameState &state, AEquipment &item);
 
 	static void accuracyAlgorithmBattle(GameState &state, Vec3<float> firePosition,
-	                                    Vec3<float> &target, int accuracy, bool cloaked,
-	                                    bool thrown = false);
+	                                    Vec3<float> &target, int accuracy, bool cloaked);
 
 	// Turn based functions
 
