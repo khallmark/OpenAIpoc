@@ -3154,12 +3154,90 @@ static bool test_detection_ufo2p_rules()
 	baseBuilding->current_crew[egg] = 1;
 	baseBuilding->ticksDetectionTimeOut = 0;
 	baseBuilding->detected = false;
-	baseBuilding->updateDetection(state, 50 * TICKS_PER_DETECTION_ATTEMPT[state.difficulty]);
+	for (int i = 0; i < 50; i++)
+	{
+		baseBuilding->detect(state);
+	}
 	TEST_REQUIRE(!baseBuilding->detected, "X-COM building detection was forced");
 	baseBuilding->current_crew = savedBaseCrew;
 
 	state.gameTime = savedTime;
 	state.difficulty = savedDifficulty;
+	return true;
+}
+
+// FUN_0006f964: every five minutes it searches the next five buildings, stops at the first where it
+// finds aliens and goes on from there. It does nothing while the player is in the alien dimension.
+static bool test_detection_takes_turns()
+{
+	auto &state = *g_state;
+	const auto savedTime = state.gameTime;
+	const auto savedCity = state.current_city;
+	const auto savedNext = state.nextBuildingToSearch;
+	const auto savedWeekScore = state.weekScore;
+	const auto savedTotalScore = state.totalScore;
+	auto &buildings = state.cities["CITYMAP_HUMAN"]->buildings;
+	std::vector<std::map<StateRef<AgentType>, int>> savedCrews;
+	for (auto &b : buildings)
+	{
+		savedCrews.push_back(b->current_crew);
+		b->current_crew.clear();
+		b->ticksDetectionTimeOut = 0;
+		b->detected = false;
+	}
+	state.current_city = {&state, "CITYMAP_HUMAN"};
+	state.gameTime = GameTime(TICKS_PER_DAY);
+	const auto last = static_cast<unsigned>(buildings.size()) - 1;
+	const auto found = [&]
+	{
+		std::set<unsigned> indices;
+		for (unsigned i = 0; i <= last; i++)
+		{
+			if (buildings[i]->detected)
+			{
+				indices.insert(i);
+			}
+		}
+		return indices;
+	};
+	// Enough aliens to be found nearly every time
+	for (unsigned i : {12u, 13u, last})
+	{
+		buildings[i]->current_crew[{&state, "AGENTTYPE_ANTHROPOD"}] = 100000;
+	}
+	state.rng.seed(1);
+	state.nextBuildingToSearch = 0;
+	state.updateEndOfFiveMinutes();
+	state.updateEndOfFiveMinutes();
+	TEST_CHECK(found().empty(), "found aliens in the first ten buildings");
+	state.updateEndOfFiveMinutes();
+	TEST_CHECK(found() == std::set<unsigned>{12}, "third search found {0}", found().size());
+	state.updateEndOfFiveMinutes();
+	TEST_CHECK((found() == std::set<unsigned>{12, 13}), "fourth search found {0}", found().size());
+	// Six hours without another alert, and the round starts again after the last building
+	state.nextBuildingToSearch = 12;
+	state.updateEndOfFiveMinutes();
+	TEST_CHECK(state.nextBuildingToSearch == 17, "next is {0}", state.nextBuildingToSearch);
+	state.nextBuildingToSearch = last;
+	state.current_city = {&state, "CITYMAP_ALIEN"};
+	state.updateEndOfFiveMinutes();
+	TEST_CHECK(!buildings[last]->detected, "searched from the alien dimension");
+	state.current_city = {&state, "CITYMAP_HUMAN"};
+	state.updateEndOfFiveMinutes();
+	TEST_CHECK(buildings[last]->detected && state.nextBuildingToSearch == 0, "next is {0}",
+	           state.nextBuildingToSearch);
+
+	for (unsigned i = 0; i <= last; i++)
+	{
+		buildings[i]->current_crew = savedCrews[i];
+		buildings[i]->ticksDetectionTimeOut = 0;
+		buildings[i]->detected = false;
+	}
+	state.weekScore = savedWeekScore;
+	state.totalScore = savedTotalScore;
+	state.nextBuildingToSearch = savedNext;
+	state.current_city = savedCity;
+	state.gameTime = savedTime;
 	return true;
 }
 
@@ -3616,6 +3694,7 @@ int main(int argc, char **argv)
 	return runTestSuite({
 	    {"ufo_mission_preference_loaded", test_ufo_mission_preference_loaded},
 	    {"detection_ufo2p_rules", test_detection_ufo2p_rules},
+	    {"detection_takes_turns", test_detection_takes_turns},
 	    {"alien_growth_ufo2p_rules", test_alien_growth_ufo2p_rules},
 	    {"alien_movement_ufo2p_rules", test_alien_movement_ufo2p_rules},
 	    {"new_game_seed_and_first_incursion", test_new_game_seed_and_first_incursion},
