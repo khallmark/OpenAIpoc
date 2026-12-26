@@ -424,7 +424,7 @@ What wear changed at `d` = 4, mean hits to kill, before #148 -> original rule [D
 
 ### 9.3 Experience and promotion [V-AG-10 to V-AG-13, V-AG-16]
 
-**Rule.** [EXE] TACP `FUN_000b3f74` after every debrief, living non-android X-COM units: accuracy `raw' = ((raw-4)(100 - floor(hits/4)))/100 + 4`; reactions + `min(counter/reactions, 5)`; health + `min(floor(killScore/15), 2)`; speed + `min(floor(staminaGain/2), 5)`; bravery +1 tens when `killScore >= 6 x bravery`; strength and psi only at gyms. **Engine today.** [ENGINE] Accuracy, reactions and health identical; the speed gain is twice the original's (`BattleUnit::processExperience` adds `min(gain, 5)` where the EXE halves the gain first); bravery slightly easier (low, not re-checked). **Consequence.** Combat experience is a small bonus; speed growth is half the engine's. **Review.** single-source-unrefuted; V-AG-13 (counter accrual semantics) unbound (lead: `FUN_0005D25C` around `0x5DD90`, `FUN_0006871C`, `FUN_000655D0`).
+**Rule.** [EXE] TACP `FUN_000b3f74` after every debrief, living non-android X-COM units: accuracy `raw' = ((raw-4)(100 - floor(hits/4)))/100 + 4`; reactions + `min(counter/reactions, 5)`; health + `min(floor(killScore/15), 2)`; speed + `min(floor(staminaGain/2), 5)`; bravery +1 tens when `killScore >= 6 x bravery` (in tens; none from 0); strength and psi only at gyms. **Engine today.** [ENGINE] The gains match since AI-1735 (`BattleUnit::processExperience`; test `battle_experience`). **Consequence.** Combat experience is a small bonus. **Review.** single-source-unrefuted; V-AG-13 (counter accrual semantics) unbound (lead: `FUN_0005D25C` around `0x5DD90`, `FUN_0006871C`, `FUN_000655D0`).
 
 ### 9.4 Live capture, stun and leadership [TD15 to TD20]
 
