@@ -391,6 +391,42 @@ static bool test_stunned_objective_unit_is_neutralised()
 	return true;
 }
 
+// UFO2P.EXE file 0x115C06: a lost or abandoned recovery teaches nothing, and the wreck is gone
+static bool test_only_a_won_recovery_unlocks()
+{
+	auto &state = *g_state;
+	auto city = state.cities["CITYMAP_HUMAN"];
+	StateRef<VehicleType> type;
+	for (const auto &[id, candidate] : state.vehicle_types)
+	{
+		if (candidate->battle_map && !candidate->researchUnlock.empty())
+		{
+			type = {&state, id};
+			break;
+		}
+	}
+	TEST_REQUIRE((bool)type, "no UFO type with a battle map");
+	const auto topic = type->researchUnlock.front();
+	const bool known = topic->isComplete();
+	TEST_REQUIRE(!known, "{0} is already unlocked", topic.id);
+	for (bool won : {false, true})
+	{
+		auto wreck = city->createVehicle(state, type, state.getAliens());
+		const auto id = Vehicle::getId(state, wreck);
+		auto battle = makeBattle(state, Battle::MissionType::UfoRecovery);
+		battle->mission_location_vehicle = {&state, id};
+		makeUnit(state, battle, won ? state.getPlayer() : state.getAliens(),
+		         won ? findSoldierType(state) : StateRef<AgentType>{&state, "AGENTTYPE_ANTHROPOD"});
+		battle->playerWon = won;
+		Battle::finishBattle(state);
+		Battle::exitBattle(state);
+		TEST_CHECK(topic->isComplete() == won, "recovery won={0}, {1} unlocked={2}", won, topic.id,
+		           topic->isComplete());
+		TEST_CHECK(state.vehicles.find(id) == state.vehicles.end(), "the wreck is still there");
+	}
+	return true;
+}
+
 static bool test_building_battle_aliens_do_not_return()
 {
 	auto &state = *g_state;
@@ -972,6 +1008,7 @@ int main(int argc, char **argv)
 	    {"gate_victory_requires_last_generator", test_gate_victory_requires_last_generator},
 	    {"spawn_objectives_can_recover", test_spawn_objectives_can_recover},
 	    {"stunned_objective_unit_is_neutralised", test_stunned_objective_unit_is_neutralised},
+	    {"only_a_won_recovery_unlocks", test_only_a_won_recovery_unlocks},
 	    {"building_battle_aliens_do_not_return", test_building_battle_aliens_do_not_return},
 	    {"battle_units_scale_with_difficulty", test_battle_units_scale_with_difficulty},
 	    {"natural_armour_is_on_the_right_part", test_natural_armour_is_on_the_right_part},

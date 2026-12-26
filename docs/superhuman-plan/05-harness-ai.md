@@ -292,6 +292,5 @@ H-34 to H-41 are the hidden reads of section 5.
 **Engine today:**
 
 - Nearby-craft loot pickup and crashing at gates are on by default and are not original rules (TD19, VC-8); 06 leaves both on for the first baseline (04 section 7). Provenance records the argv either way.
-- A Probe or Scout wreck also lists the three alien-system topics (RR-12+RR-13). The harness logs which recovery listed them and does not count an unmanned unlock toward the E1 milestone.
 
 **Open measurements.** Game hours per wall second at each speed (A timeline rows); the probes of D7, F1, F2 and F3; sweeps per week and their losses under the ladder (D timeline). 07 lists them with their owners.

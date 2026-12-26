@@ -2177,45 +2177,31 @@ static bool test_nearby_intact_buildings()
 	return true;
 }
 
-static bool test_unmanned_ufo_loot()
+// UFO2P.EXE file 0x10E730: a Probe or Scout teaches only its own type
+static bool test_ufo_recovery_unlocks()
 {
 	auto &state = *g_state;
-	Vehicle *recoverer = nullptr;
-	for (auto &v : state.vehicles)
+	int unmanned = 0, manned = 0;
+	for (const auto &[id, type] : state.vehicle_types)
 	{
-		if (v.second && v.second->owner == state.getPlayer() && v.second->homeBuilding)
+		if (type->researchUnlock.empty())
 		{
-			recoverer = v.second.get();
-			break;
+			continue;
 		}
-	}
-	TEST_REQUIRE(recoverer != nullptr, "no player vehicle with a home building");
-
-	StateRef<VEquipmentType> eq;
-	for (auto &e : state.vehicle_equipment)
-	{
-		if (e.second && e.second->store_space > 0)
+		std::set<UString> topics;
+		for (const auto &topic : type->researchUnlock)
 		{
-			eq = {&state, e.first};
-			break;
+			topics.insert(topic.id);
 		}
+		const size_t systems = topics.count("RESEARCH_UNLOCK_ALIEN_CRAFT_CONTROL_SYSTEMS") +
+		                       topics.count("RESEARCH_UNLOCK_ALIEN_CRAFT_ENERGY_SOURCE") +
+		                       topics.count("RESEARCH_UNLOCK_ALIEN_CRAFT_PROPULSION");
+		(type->battle_map ? manned : unmanned)++;
+		TEST_CHECK(systems == (type->battle_map ? 3 : 0) && topics.size() == systems + 1,
+		           "{0} unlocks {1} topics, {2} of them alien systems", id, topics.size(), systems);
 	}
-	TEST_REQUIRE(!!eq, "no vehicle equipment with store_space");
-
-	Vehicle recovered;
-	recovered.loot.push_back(eq);
-	recovered.loot.push_back(eq);
-	const auto cargoBefore = recoverer->cargo.size();
-	recoverer->loadUnmannedUfoLoot(state, recovered);
-	TEST_REQUIRE(recovered.loot.empty(), "recovered loot not cleared");
-	TEST_REQUIRE(recoverer->cargo.size() == cargoBefore + 1, "cargo entries {0}",
-	             recoverer->cargo.size());
-	const auto &c = recoverer->cargo.back();
-	TEST_REQUIRE(c.id == eq.id, "cargo id {0}", c.id);
-	TEST_REQUIRE(c.count == 2, "cargo count {0}", c.count);
-	TEST_REQUIRE(c.cost == 0, "salvage must be free");
-	TEST_REQUIRE(c.destination == recoverer->homeBuilding, "destination {0}", c.destination.id);
-	recoverer->cargo.pop_back();
+	TEST_CHECK(unmanned == 2 && manned == 8, "{0} unmanned and {1} manned UFO types", unmanned,
+	           manned);
 	return true;
 }
 
@@ -3723,7 +3709,7 @@ int main(int argc, char **argv)
 	    {"subversion_prefers_one_known_base", test_subversion_prefers_one_known_base},
 	    {"militarized_from_org_type", test_militarized_from_org_type},
 	    {"nearby_intact_buildings", test_nearby_intact_buildings},
-	    {"unmanned_ufo_loot", test_unmanned_ufo_loot},
+	    {"ufo_recovery_unlocks", test_ufo_recovery_unlocks},
 	    {"cequip_score_req", test_cequip_score_req},
 	    {"aequip_artifact_and_resist", test_aequip_artifact_and_resist},
 	    {"aequip_market_week0", test_aequip_market_week0},

@@ -52,7 +52,7 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 | Engine is | Keys, in fix order | Blocks |
 | --- | --- | --- |
 | harsher | `BD14a+BD16`; `BD03` (`BD05`) | 3.1 |
-| softer | `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `RR-12+RR-13`; `T10`; `F9`; `F6` reset; `BD13`; `BD14b` (`F-M13`, `F10`) | 3.2 |
+| softer | `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `T10`; `F9`; `F6` reset; `BD13`; `BD14b` (`F-M13`, `F10`) | 3.2 |
 | harsher, endgame | `TD12` (`TD13`); `T4/F14` (`F21`, `VC-11`); `BD02` | 3.3 |
 | pair, endgame | `UFO_GROWTH_STOP+VC-10` (`RR-15`, `VC-9`, `F4`, `F5`): the stop is late (harsher) and the wave is missing (softer) | 3.3 |
 | neutral or mixed | `F7`; `RAID-UNITS` (new key); `V-AG-14` (do not port) | 3.4 |
@@ -130,7 +130,7 @@ Order: `BD14a+BD16`, `BD03`, then the small ones. Then re-baseline.
 
 ### 3.2 Softer group: the engine is easier than the original
 
-Land these after the re-baseline; each makes the game harder. Order: `BD08`, the roster bundle, `RR-12+RR-13`, then the rest in any order.
+Land these after the re-baseline; each makes the game harder. Order: `BD08`, the roster bundle, then the rest in any order.
 
 #### `BD08` - organisation raids on X-COM bases (with `BD10`, `BD11`)
 
@@ -153,11 +153,8 @@ Land these after the re-baseline; each makes the game harder. Order: `BD08`, the
 #### `RR-12+RR-13` - which UFO recoveries unlock research
 
 - **Original.** Recovering a Probe or Scout sets only that type's own topic: no loot and none of the three alien-system topics. Those three are set only by a manned recovery that was won. [EXE `FUN_000b300c`, `FUN_000ac08c`, `FUN_000b32ac`; resolved-facts 7.3]
-- **Engine.** All ten UFO types carry the three unlocks; a Probe or Scout wreck completes them and hands over its equipment; a manned recovery unlocks them whether or not the battle was won. [ENGINE `tools/extractors/extract_vehicles.cpp`; `cityview.cpp` (the recovery handler); `vehicle.cpp` `loadUnmannedUfoLoot`; `battle.cpp`, the `UfoRecovery` case of `exitBattle`]
-- **Change.** Emit the three unlocks only for types with a battle map; remove the unmanned loot; put the unlock loop behind `playerWon`.
-- **Test first.** `ufo_recovery_unlocks` in `test_city_rules.cpp`; `unmanned_ufo_loot` there asserts the loot handover and must be inverted.
-- **Play.** 08 schedules alien-system research from the first manned recovery won; today a Probe or Scout wreck, or a lost manned recovery, also unlocks it.
-- **Risk.** Whether a retreat after the fight counts as won is [UNBOUND].
+- **Engine.** Matches (tools/extractors/extract_vehicles.cpp; `Battle::finishBattle`, `Battle::exitBattle`). A lost recovery also gives up the craft's equipment. Tests: `ufo_recovery_unlocks`, `only_a_won_recovery_unlocks`.
+- **Open.** Whether a retreat after the fight counts as won is [UNBOUND].
 
 #### `V-AG-01` - training (with `V-AG-02`, `V-AG-04`)
 
@@ -229,7 +226,6 @@ Order: `TD12`, `T4/F14`, then the growth stop and the wave in one commit, then `
 | `organic_factory_gates_ufo_growth` | `test_city_rules.cpp` | Killing the Organic Factory stops growth | `UFO_GROWTH_STOP+VC-10` |
 | Organic Factory lookups | `test_gamestate_ufo_growth_wiring.cpp` | The same gate | same |
 | `overspawn_invasion` | `test_city_rules.cpp` | The Overspawn ship must infiltrate | `BD02` |
-| `unmanned_ufo_loot` | `test_city_rules.cpp` | An unmanned wreck hands over loot | `RR-12+RR-13` |
 | `ufo_withdraw_band`, role-table cases | `test_city_rules.cpp`, `test_ufoincursion.cpp` | The role table as the source | `F7` |
 
 4. **Thin tests behind "landed".** No test takes a raid win through to "the next topic is startable"; the scaling and post-battle tests are narrow (1.1). Add the missing cases with the neighbouring fix.

@@ -123,7 +123,7 @@ Soldiers that must be present to field the garrison target after staff dilution.
 6. **Sorties.** One sortie a day for the whole force: the model's stand-in for travel and repair. Emergency sweeps under 03's ladder may fly more often; the model does not book them. Squad A (10) flies the Valkyrie: recoveries and sweeps. Cult raids use the Wolfhound and 8 raiders with guns: squad B when it has 8, otherwise squad A. Alien-building raids use both squads on the Bio-Transport. A sweep that finds the day booked flies the next free day.
 7. **Ammunition.** Every gun is bought with three clips. Each battle spends one clip per soldier with a gun: AP clips and plasma pods first, HE and IN clips when those run out. The model keeps AP clips and pods in one pool and lets HE and IN clips feed any gun; in the game pods fit only the Plasma Gun and the others only the Auto Cannon, and HE destroys loot. So ammunition is tighter than shown. A battle with no clips left is a broken constraint.
 8. **Seats.** A lab or workshop seat produces only when its facility is finished and its technician is hired and housed at that base. Staff for a 2x2 facility are hired in its last three build days. Moved staff lose a day.
-9. **Research** follows the original unlock rules: a manned recovery for the three systems, a Transporter for UFO type 3, the rollover crossing, one alien-building topic per won raid. **Engine today:** a Probe or Scout wreck also unlocks the systems (RR-12, RR-13); the schedule does not use it.
+9. **Research** follows the original unlock rules: a manned recovery for the three systems, a Transporter for UFO type 3, the rollover crossing, one alien-building topic per won raid.
 
 ## 4. Decisions
 

@@ -2399,9 +2399,8 @@ void CityView::registerCityViewIntrospection()
 			    return format("centred=1 at={0},{1},0", (int)screen.x, (int)screen.y);
 		    }
 		    // Centre on a wreck that can be recovered without a battle: a craft type with no
-		    // battle_map is recovered unmanned and force-completes the same alien-craft research
-		    // for free (cityview.cpp UfoRecoveryBegin). With soldiers scarce, these are the only
-		    // wrecks worth going to.
+		    // battle_map is recovered unmanned and unlocks only its own type's research
+		    // (cityview.cpp UfoRecoveryBegin).
 		    // Dimension gates. Crossing to the alien city is the gate on the entire endgame, and
 		    // it is ordered by right-clicking a portal doodad with a shifter-equipped craft
 		    // selected (cityview.cpp Doodad handling -> VehicleMission::gotoPortal). The portals
@@ -4921,8 +4920,7 @@ bool CityView::handleGameStateEvent(Event *e)
 		case GameEventType::UfoRecoveryUnmanned:
 		{
 			auto gameRecoveryEvent = dynamic_cast<GameVehicleEvent *>(e);
-			gameRecoveryEvent->actor->loadUnmannedUfoLoot(*state, *gameRecoveryEvent->vehicle);
-			// Remove ufo
+			// Remove ufo. The original salvages nothing from it (UFO2P.EXE file 0x10E730)
 			gameRecoveryEvent->vehicle->die(*state, true);
 			// Return to base
 			gameRecoveryEvent->actor->setMission(

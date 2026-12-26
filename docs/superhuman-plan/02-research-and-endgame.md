@@ -13,7 +13,7 @@ What to research and in which lab, how to staff it, which UFOs to recover, what 
 5. **Entry to the alien dimension is gated on that kit**, not on Disruptor armour and not on Toxin B (RS-31).
 6. **Cult raids feed research.** Cult guards carry Heavy Launchers from the start, Disruptor Guns from the Monday of week 5, Devastators from week 7, Vortex Mines and Personal Shields from week 8. Those are the specimens for every weapon topic worth doing.
 7. **Engine today, harder than the original:** raids get four reinforcements per interval instead of one (TD12).
-8. **Engine today, softer than the original:** a Probe or Scout wreck unlocks the three alien-system topics, and so does a lost manned landing (RR-12, RR-13).
+8. A Probe or Scout wreck unlocks only its own topic, and a lost manned landing unlocks nothing, in the engine as in the original (RR-12, RR-13).
 9. **Engine today, different at raid 6:** UFO growth stops at the Organic Factory, raid 8, not the Control Chamber, raid 6, and the retaliation wave does not exist (UFO_GROWTH_STOP, VC-10).
 
 ## 1. Conventions
@@ -52,7 +52,7 @@ Hours, prerequisites and scores are the generated `research.xml`; tests/test_cit
 - **The chain is where the time goes.** 390,000 man-hours is 487 hours in a 10-seat lab and 975 hours in a 5-seat lab. 08 puts a raid cycle at about 4.4 days with 48 hours of preparation; without the Advanced Biochemistry Lab victory is 19 days later (08 section 9).
 - Research score counts toward funding only. It does not arm the aliens: alien infantry gear follows lifetime tactical-mission score, and guard kit follows the week [EXE SCORE-EQLEVEL, TD6].
 
-> **Engine today (RR-12, RR-13; softer).** Every UFO type carries the three system unlocks [ENGINE tools/extractors/extract_vehicles.cpp]. Recovering a Probe or Scout wreck completes them with no battle [ENGINE game/ui/tileview/cityview.cpp `UfoRecoveryBegin`], and a manned recovery completes them whatever the result [ENGINE game/state/battle/battle.cpp `exitBattle`, case `UfoRecovery`]. In the original only a won manned mission does. Rule: research the topics when they are listed, never plan on the shortcut, never abort a landing to farm it, and log which event listed them so 06 can separate the runs. 08 does not use it.
+> **Engine today (RR-12, RR-13).** Matches: only a won manned recovery completes the three system unlocks.
 
 ## 3. Research order, labs and staff
 
