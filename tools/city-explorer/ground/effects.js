@@ -204,8 +204,10 @@ void main() {
     gl_Position=project(place.xyz);
     heart=vec2(gl_Position.z*6000.,floor(place.z/20.)*20.+2.5);
     if (info.x==13.) {
-        // A flame stands on its base.
-        gl_Position.xy+=vec2(corner.x*1.15,corner.y+.8)*place.w*1.41421356*scale;
+        // A flame stands on its base. Its tint carries how hot the blaze round
+        // it is, how far that draws the tip aside, and how tall it grows there.
+        float up=corner.y*1.2+1.;
+        gl_Position.xy+=vec2(corner.x*1.1+tint.g*max(0.,up),up*tint.b)*place.w*1.41421356*scale;
         gl_Position.z-=.6*place.w/6000.;
         return;
     }
@@ -265,15 +267,26 @@ void main() {
     float r=length(q), s=kind.y, a=0.;
     if (kind.x==13.) {
         vec4 gas=burningGas(q,floor(s),fract(s)*256.);
+        if (gas.a<=0.) discard;
         a=gas.a*col.a*clear();
-        result=vec4(gas.rgb*a,a*.94);
+        // In the heart of a blaze the feet of the flames run white-hot.
+        vec3 glow=mix(gas.rgb,vec3(1.,.9,.5),col.r*gas.g*smoothstep(.2,-.9,q.y));
+        // Cool gas is thin: it tints what is behind it, and never outlines it.
+        result=vec4(glow*a,a*(.5+.42*gas.g));
         return;
     }
+    // The corners of a cloud are empty, and it costs the most to draw.
+    if (kind.z<0. && r>=1.) discard;
     vec3 rgb=col.rgb;
     float n=noise(q*2.6+s)*.6+noise(q*5.3-s)*.4;
     if (kind.x==0.) a=exp(-r*r*4.);
     else if (kind.x==1.) { a=smoothstep(1.,.25,r+.45*(n-.5)); rgb*=1.+1.4*(1.-r)*(1.-r); }
-    else if (kind.x==2.) a=smoothstep(1.,.15,r+.55*(n-.45))*.9;
+    else if (kind.x==2.) {
+        a=smoothstep(1.,.15,r+.55*(n-.45))*.9;
+        if (a<=0.) discard;
+        // Fire under a cloud lights its belly and the folds that hang down.
+        if (kind.z<-1.) rgb+=vec3(1.,.31,.05)*(-1.-kind.z)*smoothstep(.55,-.75,q.y+1.3*(n-.5));
+    }
     else if (kind.x==3.) a=exp(-r*r*14.)+.9*(max(0.,1.-abs(q.y)*12.)+max(0.,1.-abs(q.x)*12.))*(1.-r);
     else if (kind.x==4.) { a=exp(-r*r*9.)+.45*exp(-r*r*2.); rgb=mix(rgb,vec3(1.),exp(-r*r*30.)); }
     else if (kind.x==5.) a=exp(-pow((r-.82)*8.,2.))*(.7+.3*n);
@@ -372,6 +385,7 @@ for (const [axis, sign] of [[0,1],[0,-1],[1,1],[1,-1],[2,1],[2,-1]]) {
     }
 }
 
+const clamp01 = x => Math.max(0, Math.min(1, x));
 const unit = a => { const l = Math.hypot(...a) || 1; return a.map(v => v/l); };
 const cross = (a, b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]];
 // Physical axes to world axes: one world z unit stands RISE times taller.
@@ -578,8 +592,43 @@ export function effects(gl) {
         gl.depthMask(true);
     }
 
+    // Neighbouring fires feed one blaze. Every flame measures how much burns
+    // round it: alone it keeps its size, deep in a large bed it runs hotter, some
+    // tongues tower and the tips lean in to the middle. Beds draw first, then
+    // flames from far to near, then embers. Depends on the sampled frame alone.
+    const BIN = 16, REACH = 60, FULL = Math.PI*REACH*REACH/3/64;
+    function blaze(burning, {angle}) {
+        const bins = new Map(), drawn = [], floor = at => Math.floor(at[2]/20);
+        for (const {s, cover} of burning) if (s.shape==='flame') {
+            const x = Math.floor(s.at[0]/BIN), y = Math.floor(s.at[1]/BIN), key = `${floor(s.at)}:${x}:${y}`, bin = bins.get(key);
+            if (bin) bin.w += cover;
+            else bins.set(key, {floor: floor(s.at), x: (x+.5)*BIN, y: (y+.5)*BIN, w: cover});
+        }
+        const all = [...bins.values()];
+        for (const {s, alpha} of burning) {
+            const level = s.base ?? floor(s.at);
+            let sum = 0, east = 0, north = 0;
+            for (const b of all) {
+                if (b.floor!==level) continue;
+                const dx = b.x-s.at[0], dy = b.y-s.at[1], k = 1-(dx*dx+dy*dy)/(REACH*REACH);
+                if (k > 0) { const w = b.w*k*k; sum += w; east += dx*w; north += dy*w; }
+            }
+            const heart = clamp01((sum/FULL-.42)/.45), order = s.shape==='fire' ? -1e9 : s.plume ? 1e9 : s.at[0]*angle[0]+s.at[1]*angle[1];
+            if (s.plume) { drawn.push([order, s, [s.at[0], s.at[1], s.at[2]+(s.at[2]-level*20)*heart*1.2], s.size, s.color, alpha]); continue; }
+            if (s.shape==='fire') { drawn.push([order, s, s.at, s.size*(1+.3*heart), [1, .3+.2*heart, .045+.06*heart], alpha*(1+.5*heart)]); continue; }
+            const luck = Math.floor(s.seed)*.618034%1, tall = luck > .66 ? .9+2.2*(luck-.66) : .1;
+            // Towers cover part of the bed, so it thins out below them.
+            const thin = luck < .42 ? 1-heart : 1;
+            if (thin <= .01) continue;
+            const lean = (east*angle[1]-north*angle[0])/Math.max(sum, 1e-6)/REACH;
+            drawn.push([order, s, s.at, s.size*(1+heart*tall*.6), [heart, lean*(.5+heart), 1+heart*tall*.35], alpha*thin]);
+        }
+        return drawn.sort((a, b) => a[0]-b[0]).map(d => d.slice(1));
+    }
+
     function translucent(frame, view) {
-        const sprites = [], coverage = new Map();
+        const sprites = [], coverage = new Map(), burning = [], over = [];
+        const push = (list, s, at, size, color, alpha) => list.push(...at, size, ...color, alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1-(s.lit ?? 0) : 0, ...near(view, s));
         for (const s of [...frame.sprites].sort((a, b) => a.add - b.add)) {
             let alpha = s.alpha;
             if (s.burnCell) {
@@ -590,9 +639,14 @@ export function effects(gl) {
                 if (free <= 0) continue;
                 coverage.set(key, free-s.cover);
                 alpha *= free;
+                if (s.add) { burning.push({s, alpha, cover: Math.min(free, s.cover)}); continue; }
             }
-            sprites.push(...s.at, s.size, ...s.color, alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1 : 0, ...near(view, s));
+            if (s.plume) burning.push({s, alpha, cover: 0});
+            else push(s.add ? over : sprites, s, s.at, s.size, s.color, alpha);
         }
+        // Fires that meet burn as one: see blaze().
+        for (const [s, at, size, color, alpha] of blaze(burning, view)) push(sprites, s, at, size, color, alpha);
+        sprites.push(...over);
         const beams = [];
         for (const b of frame.beams) beams.push(...b.from, b.width, ...b.to, b.style, ...b.color, b.alpha);
         gl.depthMask(false);

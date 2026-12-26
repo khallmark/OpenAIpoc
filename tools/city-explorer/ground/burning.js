@@ -19,16 +19,29 @@ float billow(vec2 p) {
     return mix(mix(fireHash(i),fireHash(i+vec2(1,0)),f.x),
                mix(fireHash(i+vec2(0,1)),fireHash(i+1.),f.x),f.y)-.5;
 }
+// One tongue on a square, rooted at its lower edge. Its colour is the light it
+// gives, white-hot low in the middle and deep red where it cools. Green climbs
+// with the heat, so a caller can take it for how much the gas hides.
 vec4 burningGas(vec2 q,float seed,float rise) {
-    float y=q.y*.5+.5;
-    vec2 flow=vec2(seed*5.7,y*3.6-rise);
-    float curl=billow(flow+vec2(q.x,0.));
-    float x=q.x+curl*(.23+y*.93);
-    vec2 p=flow+vec2(x*3.2,curl*.7);
-    float eddy=billow(p), fringe=billow(p*2.+eddy*1.8);
-    float field=.78-y-abs(x)*.96+(.55*eddy+.28*fringe+.12*billow(p*4.+fringe))*(.55+y);
-    float edge=smoothstep(0.,.16,y)*(1.-smoothstep(.78,1.,max(abs(q.x),y)));
-    float a=(smoothstep(-.16,.14,field)*.32+smoothstep(-.03,.065,field)*.68)*edge;
-    vec3 rgb=mix(vec3(.88,.105,.015),vec3(1.,.52,.055),smoothstep(-.08,.22,field));
-    return vec4(mix(rgb,vec3(1.,.97,.68),smoothstep(.19,.62,field)),a);
+    float y=q.y*.5+.5, wide=abs(q.x);
+    // Most of the square stays empty. Leave before the first noise there.
+    if (wide>.36+1.1*y || wide>1.02-.5*y*y) return vec4(0.);
+    // A slow wave climbs the tongue and swings its tip further than its foot.
+    float sway=billow(vec2(seed*5.7,y*2.3-rise));
+    float x=q.x+sway*(.12+1.05*y);
+    float core=.8-y*.98-abs(x)*(1.02+.5*y);
+    // Noise reaches higher than the body, and breaks its crown into loose licks.
+    float reach=.3+1.25*y;
+    if (core+.62*reach<0.) return vec4(0.);
+    vec2 p=vec2(x*2.5+seed*3.1,y*2.5-rise);
+    float eddy=billow(p), gas=core+.8*eddy*reach;
+    if (gas+.32*reach<0.) return vec4(0.);
+    float lick=billow(vec2(p.x*2.1+eddy*1.7,p.y*2.));
+    gas+=.44*lick*reach;
+    if (gas+.1*reach<0.) return vec4(0.);
+    gas+=.2*billow(vec2(p.x*4.6+lick*1.5,p.y*4.))*reach;
+    // The foot is round and thin, where the vapour has yet to catch.
+    float a=smoothstep(0.,.2,gas)*smoothstep(0.,.24,y-.45*wide*wide)*smoothstep(1.,.8,max(wide,y));
+    float heat=clamp(gas*1.55+.34*lick+.16-.62*y,0.,1.);
+    return vec4(min(1.,.62+heat*1.5),.07+heat*(.55+.38*heat),heat*heat*heat*.82,a);
 }`;

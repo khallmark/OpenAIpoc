@@ -31,7 +31,7 @@ const sprite = (out, at, size, color, alpha, shape, rest) =>
 const beam = (out, from, to, width, color, alpha = 1, style = 1) =>
     alpha > .004 && out.beams.push({from, to, width, color, alpha, style});
 // Acts outlive the shot, so the viewer keeps their light apart from its own.
-const light = (out, at, color, power, radius = 80) => power > .01 && out.lights.push({at, color, power, radius, act: true});
+const light = (out, at, color, power, radius = 80, rest) => power > .01 && out.lights.push({at, color, power, radius, act: true, ...rest});
 // A shell of ../fields.js round a point, with its light and that of its blows.
 // `hits` are { way, t }: a direction with equal axes, and when it was struck.
 function shell(out, look, at, radius, {t, power = 1, open = 1, hits = [], shine = 1, ...rest}) {
@@ -256,12 +256,12 @@ function flames(c, {radius, life, count = Math.round(10+radius*.9)}) {
     const cell = ([x,y], width) => `${c.floor}:${Math.floor(x/width)}:${Math.floor(y/width)}`;
     for (let i = 0; i < count; i++) {
         // Turning by the golden angle covers the floor without gaps or rows.
-        const a = i*2.39996+rand()*.5, d = Math.sqrt((i+rand())/count)*radius, size = (11-5.5*d/radius)*(.75+rand()*.5), pace = .8+rand()*.5;
+        const a = i*2.39996+rand()*.5, d = Math.sqrt((i+rand())/count)*radius, size = (16.5-11*d/radius)*(.75+rand()*.5), pace = .8+rand()*.5;
         // The edge burns out first.
         const quit = life*(.7-.15*d/radius+rand()*.08), at = clip([p[0]+Math.cos(a)*d, p[1]+Math.sin(a)*d, c.floor+.5]);
         at[2] = c.floor+.5;
         // Nothing burns over a hole.
-        if (c.under(at) === c.floor) spots.push({at, cell: cell(at,8), size, seed: 1+i, pace, wait: d/radius*.3, quit, room: c.room(at)});
+        if (c.under(at) === c.floor) spots.push({at, cell: cell(at,8), bed: cell(at,16), size, seed: 1+i, pace, wait: d/radius*.3, quit, room: c.room(at)});
     }
     const room = c.room(add(p, c.n, 2)), hold = at => inside(room, at);
     for (let i = 0; i < PUFFS; i++) {
@@ -269,24 +269,30 @@ function flames(c, {radius, life, count = Math.round(10+radius*.9)}) {
         const from = hold([p[0]+Math.cos(a)*d, p[1]+Math.sin(a)*d, c.floor+8]);
         const to = hold([p[0]+Math.cos(a)*far, p[1]+Math.sin(a)*far, Math.min(room[2][1]-4, c.floor+46)]);
         // Spread the tile's three smoke layers across the puff cycle.
-        puffs.push({from, to, cell: `${cell(from,24)}:${Math.floor(i*3/PUFFS)}`});
+        puffs.push({from, to, cell: `${cell(from,48)}:${Math.floor(i*3/PUFFS)}`});
     }
-    const lamp = [p[0]+c.n[0]*5, p[1]+c.n[1]*5, c.floor+9];
+    const lamp = [p[0]+c.n[0]*5, p[1]+c.n[1]*5, c.floor+11];
+    const hearth = `${cell(lamp,60)}:${room.map(side => side.slice(0,2)).join()}`;
     tl.scorch.push({t, at: [p[0]+c.n[0]*2, p[1]+c.n[1]*2, c.floor+1], radius: radius*1.4, power: .9});
     act(tl, t, life, p, (age, out) => {
         const last = smooth((life-age)/(life*.15)), surge = draft(age, source);
+        const burn = smooth(age/.5)*smooth((life*.88-age)/(life*.35));
         for (const s of spots) {
             if (age < s.wait) continue;
             const left = smooth((s.quit+fade-age)/fade), born = clamp((age-s.wait)*5);
             const seed = noise(s.seed,source), clock = (age-s.wait)*s.pace;
-            const heat = .4*surge+.6*draft(clock,seed);
+            // Gusts cross the floor by the shared clock, so fires side by side rise as one.
+            const gust = Math.sin(s.at[0]*.061+(t+age)*2.3)*Math.sin(s.at[1]*.053-(t+age)*1.7);
+            const heat = .4*surge+.6*draft(clock,seed)+.22*gust;
             const bed = {room: s.room, burnCell: s.cell, cover: born*left};
-            sprite(out, add(s.at, [0, 0, 1.5]), s.size*.75*left, [1,.35,.06], .44*born*left*heat, 'fire', {...bed, seed: s.seed});
+            sprite(out, add(s.at, [0, 0, 1.5]), s.size*1.3*left, [1,.3,.045], .6*born*left*heat, 'fire', {...bed, burnCell: s.bed, seed: s.seed});
             sprite(out, s.at, s.size*born*left*heat, [1,.5,.1], .96*Math.min(1, left*3), 'flame', {...bed, seed: Math.floor(seed*96)+clock*3.9/256});
-            const k = (clock*.8+seed)%1;
-            sprite(out, add(s.at, [Math.sin(age*3+s.seed)*3*k, 0, s.size*.8+k*16]), .9*(1-k)*left+.2, [1,.55,.15], 4*k*(1-k)*left*born, 'orb', {room: s.room});
+            // An ember winds up through the draught, slows and cools from yellow to red.
+            const k = (clock*.55+seed)%1, turn = s.seed*2.4+k*(5+4*seed), wide = 1.5+7*k*(.4+seed);
+            sprite(out, add(s.at, [Math.cos(turn)*wide, Math.sin(turn)*wide, s.size*.4+30*(1-(1-k)**1.7)]), (.95-.5*k)*(.6+.7*noise(s.seed,5))*left+.15, mix([1,.82,.4], [1,.16,.02], smooth(k*1.3)),
+                Math.min(1,k*8)*(1-k)*(.75+.25*Math.sin(age*23+s.seed*7))*left*born, 'orb', {room: s.room, plume: true, base: Math.floor(s.at[2]/20)});
             // Embers lie flat on the floor.
-            sprite(out, s.at, s.size*(.5+.4*noise(s.seed, 2)), [1,.3,.06], (1-left)*last*(.55+.3*Math.sin(age*4*s.pace+s.seed*5)), 'spot', {room: s.room});
+            sprite(out, s.at, 3+3.5*noise(s.seed, 2), mix([1,.13,.02], [1,.42,.1], noise(s.seed, 3)), (1-left)*last*(.2+.6*noise(s.seed, 3))*(.7+.3*Math.sin(age*(2+3*s.pace)+s.seed*5)), 'spot', {room: s.room});
         }
         for (const [j, q] of puffs.entries()) {
             const turn = age/PUFF-j/PUFFS, k = turn-Math.floor(turn), start = age-k*PUFF;
@@ -296,12 +302,23 @@ function flames(c, {radius, life, count = Math.round(10+radius*.9)}) {
             const at = [mix(q.from, q.to, side)[0], mix(q.from, q.to, side)[1], mix(q.from, q.to, up)[2]];
             const color = mix([.5,.2,.06], mix([.15,.14,.135], [.34,.33,.32], late), clamp(k*4));
             sprite(out, at, 5+radius*.7*Math.sqrt(k), color, (.6+.25*late)*Math.min(1, k*6)*(1-k)**.8, 'smoke',
-                {add: false, seed: j*7+Math.floor(turn)*3, inside: true, room, burnCell: q.cell, cover: smooth(k*6)*smooth((1-k)*4)});
+                {add: false, seed: j*7+Math.floor(turn)*3, inside: true, lit: burn*surge*(1-k)**1.5, room, burnCell: q.cell, cover: smooth(k*6)*smooth((1-k)*4)});
         }
-        const burn = smooth(age/.5)*smooth((life*.88-age)/(life*.35));
         // Only steady power competes for the eight lamps. Modulate the tint instead.
-        const pulse = (.3+burn*2*surge)/(.3+burn*2);
-        light(out, lamp, mix([1,.26,.06], [1,.5,.16], burn).map(c=>c*pulse), smooth(age/.3)*last*(.3+burn*2), 60+radius*1.6);
+        const pulse = (.3+burn*2*surge)/(.3+burn*2), power = smooth(age/.3)*last*(.3+burn*4);
+        const tint = mix([1,.24,.05], [1,.47,.14], burn).map(c => c*pulse);
+        // Fires that burn together in a room share one stronger lamp, so eight
+        // lamps light a whole blaze. It stands in their middle, weighed by power.
+        const both = power > .01 && out.lights.find(l => l.fires === hearth);
+        if (both) {
+            const k = power/(both.sum += power);
+            both.at = mix(both.at, lamp, k);
+            both.color = mix(both.color, tint, k);
+            both.top = Math.max(both.top, power);
+            const more = 1-Math.exp((both.top-both.sum)/8);
+            both.power = both.top+3*more;
+            both.radius = Math.max(both.radius, 60+radius*2+30*more);
+        } else light(out, lamp, tint, power, 60+radius*2, {fires: hearth, sum: power, top: power});
     });
 }
 
