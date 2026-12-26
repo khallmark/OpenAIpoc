@@ -49,7 +49,7 @@ int getCorridorSectorID(const Base &base, Vec2<int> pos)
 	{
 		// We need to cap any facilities
 		// For that we need to find where facilities are
-		std::array<std::array<bool, Base::SIZE>, Base::SIZE> facilities;
+		std::array<std::array<bool, Base::SIZE>, Base::SIZE> facilities{};
 		for (auto &facility : base.facilities)
 		{
 			if (facility->buildTime > 0)
