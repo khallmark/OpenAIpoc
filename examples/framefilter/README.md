@@ -46,11 +46,12 @@ thread. The input and everything it points to are read-only until the call retur
 | `timeMs` | Monotonic milliseconds, independent of the simulation clock. |
 
 Leave the zeroed output alone to keep Classic. Otherwise supply an opaque RGBA8
-buffer of the same dimensions. The host ignores mismatched dimensions and copies
-accepted pixels before your next call. Keep your buffer valid until then. Release
-your allocations in `destroy` before the library unloads. Never throw across the C
-interface.
+buffer of the same dimensions. The host ignores mismatched dimensions and uploads
+accepted pixels directly from your buffer. Keep it valid until the next `render`
+or `destroy` call. Release your allocations in `destroy` before the library unloads.
+Never throw across the C interface.
 
-This is a CPU pixel filter. It pays for a GPU readback and, when replacing the
-frame, a texture upload. It has no scene graph, picking override, graphics handles
-or access to game objects through the API.
+The host reuses its readback buffer and output texture while the size stays the
+same. Each frame still requires a GPU readback and, when replacing the frame, a
+texture upload. The API exposes no scene graph, picking override, graphics handles
+or game objects.

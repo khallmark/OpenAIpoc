@@ -466,7 +466,7 @@ class MetalSurface final : public RendererImageData
 		}
 	}
 
-	sp<Image> readBack() override;
+	sp<RGBImage> readBack(sp<RGBImage> target) override;
 };
 
 // ---------------------------------------------------------------------------------------
@@ -1414,6 +1414,18 @@ class MetalRenderer final : public Renderer
 		this->drawScaled(i, position, i->size, Scaler::Nearest);
 	}
 
+	void drawFrame(const uint8_t *rgba) override
+	{
+		// A new image each time, because the frame before may still be on its way to the GPU.
+		const Vec2<unsigned int> size = this->current_surface->size;
+		auto frame = mksp<RGBImage>(size);
+		{
+			RGBImageLock l(frame);
+			std::memcpy(l.getData(), rgba, size_t(size.x) * size.y * 4);
+		}
+		this->drawScaled(frame, {0, 0}, size, Scaler::Nearest);
+	}
+
 	void drawRotated(const sp<Image> &i, Vec2<float> center, Vec2<float> position,
 	                 float angle) override
 	{
@@ -1716,7 +1728,7 @@ class MetalRenderer final : public Renderer
 	}
 };
 
-sp<Image> MetalSurface::readBack()
+sp<RGBImage> MetalSurface::readBack(sp<RGBImage> img)
 {
 	if (renderer_dead)
 	{
@@ -1746,7 +1758,9 @@ sp<Image> MetalSurface::readBack()
 	[cb commit];
 	[cb waitUntilCompleted];
 
-	auto img = mksp<RGBImage>(Vec2<unsigned int>{(unsigned int)width, (unsigned int)height});
+	const Vec2<unsigned int> wanted{(unsigned int)width, (unsigned int)height};
+	if (!img || img->size != wanted)
+		img = mksp<RGBImage>(wanted);
 	RGBImageLock l(img);
 	const uint8_t *src = (const uint8_t *)staging.contents;
 	uint8_t *dst = (uint8_t *)l.getData();

@@ -17,7 +17,7 @@ Renderer::~Renderer() = default;
 
 RendererImageData::~RendererImageData() = default;
 
-sp<Image> RendererImageData::readBack()
+sp<RGBImage> RendererImageData::readBack(sp<RGBImage>)
 {
 	LogWarning("NOT IMPLEMENTED");
 	return nullptr;

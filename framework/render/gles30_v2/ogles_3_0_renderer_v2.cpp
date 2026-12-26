@@ -719,14 +719,18 @@ class GLRGBTexture final : public RendererImageData
 	GL::GLuint tex_id = 0;
 	Vec2<unsigned int> size;
 	OGLES30Renderer *owner;
-	GLRGBTexture(sp<RGBImage> i, OGLES30Renderer *owner) : size(i->size), owner(owner)
+	GLRGBTexture(sp<RGBImage> i, OGLES30Renderer *owner)
+	    : GLRGBTexture(i->size, RGBImageLock(i, ImageLockUse::Read).getData(), owner)
 	{
-		RGBImageLock l(i);
+	}
+	GLRGBTexture(Vec2<unsigned int> size, const void *pixels, OGLES30Renderer *owner)
+	    : size(size), owner(owner)
+	{
 		gl->GenTextures(1, &this->tex_id);
 		gl->ActiveTexture(SCRATCH_TEX_SLOT);
 		gl->BindTexture(GL::TEXTURE_2D, this->tex_id);
-		gl->TexImage2D(GL::TEXTURE_2D, 0, GL::RGBA8, i->size.x, i->size.y, 0, GL::RGBA,
-		               GL::UNSIGNED_BYTE, l.getData());
+		gl->TexImage2D(GL::TEXTURE_2D, 0, GL::RGBA8, size.x, size.y, 0, GL::RGBA, GL::UNSIGNED_BYTE,
+		               pixels);
 		gl->TexParameteri(GL::TEXTURE_2D, GL::TEXTURE_MIN_FILTER, GL::NEAREST);
 		gl->TexParameteri(GL::TEXTURE_2D, GL::TEXTURE_MAG_FILTER, GL::NEAREST);
 		gl->TexParameteri(GL::TEXTURE_2D, GL::TEXTURE_WRAP_S, GL::CLAMP_TO_EDGE);
@@ -821,10 +825,11 @@ class GLSurface final : public RendererImageData
 	}
 	~GLSurface() override;
 	void resize(Vec2<unsigned int> newSize) override { this->size = newSize; }
-	sp<Image> readBack() override
+	sp<RGBImage> readBack(sp<RGBImage> img) override
 	{
 		BindFramebuffer b(this->fbo_id);
-		auto img = mksp<RGBImage>(this->size);
+		if (!img || img->size != size)
+			img = mksp<RGBImage>(size);
 
 		// Match RGBImage's tightly packed rows.
 		gl->PixelStorei(GL::PACK_ROW_LENGTH, 0);
@@ -1326,6 +1331,7 @@ class OGLES30Renderer final : public Renderer
 	sp<Surface> default_surface;
 	sp<Surface> current_surface;
 	sp<Palette> current_palette;
+	up<GLRGBTexture> frameTexture;
 
 	std::thread::id bound_thread;
 	std::mutex destroyed_texture_list_mutex;
@@ -1343,6 +1349,7 @@ class OGLES30Renderer final : public Renderer
 	{
 		LogInfo("Max {0} sprite buffers {1} textured buffers {2} coloured buffers",
 		        this->maxSpriteBuffers, this->maxTexturedBuffers, this->maxColouredBuffers);
+		frameTexture.reset();
 		renderer_dead = true;
 	}
 
@@ -1397,6 +1404,21 @@ class OGLES30Renderer final : public Renderer
 	void draw(const sp<Image> &i, Vec2<float> position) override
 	{
 		this->drawScaled(i, position, i->size, Scaler::Nearest);
+	}
+	void drawFrame(const uint8_t *rgba) override
+	{
+		this->flush();
+		const auto size = current_surface->size;
+		if (!frameTexture || frameTexture->size != size)
+			frameTexture = mkup<GLRGBTexture>(size, nullptr, this);
+		gl->ActiveTexture(RGB_IMAGE_TEX_SLOT);
+		gl->BindTexture(GL::TEXTURE_2D, frameTexture->tex_id);
+		gl->TexSubImage2D(GL::TEXTURE_2D, 0, 0, 0, size.x, size.y, GL::RGBA, GL::UNSIGNED_BYTE,
+		                  rgba);
+		gl->Disable(GL::BLEND);
+		texturedMachine->draw(false, size, {0, 0}, size, {0, 0}, 0, size,
+		                      current_surface == default_surface, COLOUR_WHITE);
+		gl->Enable(GL::BLEND);
 	}
 	void drawRotated(const sp<Image> &i, Vec2<float> center, Vec2<float> position,
 	                 float angle) override

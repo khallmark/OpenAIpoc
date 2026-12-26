@@ -6,7 +6,6 @@
 #include "framework/renderer.h"
 #include <SDL_loadso.h>
 #include <chrono>
-#include <cstring>
 
 namespace OpenApoc
 {
@@ -70,11 +69,11 @@ void FrameFilter::observe(const Event &event)
 	}
 }
 
-bool FrameFilter::process(sp<RGBImage> image, OAView view, Vec2<int> displaySize)
+const uint8_t *FrameFilter::process(sp<RGBImage> image, OAView view, Vec2<int> displaySize)
 {
 	using namespace std::chrono;
 	const auto now = duration_cast<milliseconds>(steady_clock::now().time_since_epoch());
-	RGBImageLock lock(image, ImageLockUse::ReadWrite);
+	RGBImageLock lock(image, ImageLockUse::Read);
 	const OAFrame frame{
 	    {static_cast<const uint8_t *>(lock.getData()), image->size.x, image->size.y},
 	    static_cast<uint32_t>(displaySize.x),
@@ -86,10 +85,9 @@ bool FrameFilter::process(sp<RGBImage> image, OAView view, Vec2<int> displaySize
 	OAPixels output{};
 	mod.render(mod.instance, &frame, &output);
 	events.clear();
-	if (!output.rgba || output.width != image->size.x || output.height != image->size.y)
-		return false;
-	std::memmove(lock.getData(), output.rgba, sizeof(Colour) * output.width * output.height);
-	return true;
+	if (output.width != image->size.x || output.height != image->size.y)
+		return nullptr;
+	return output.rgba;
 }
 
 void FrameFilter::present(Renderer &renderer, OAView view, Vec2<int> displaySize)
@@ -97,13 +95,13 @@ void FrameFilter::present(Renderer &renderer, OAView view, Vec2<int> displaySize
 	auto surface = renderer.getDefaultSurface();
 	RendererSurfaceBinding bind(renderer, surface);
 	renderer.flush();
-	auto image = std::dynamic_pointer_cast<RGBImage>(surface->rendererPrivateData->readBack());
-	if (!image)
+	readback = surface->rendererPrivateData->readBack(readback);
+	if (!readback)
 	{
 		events.clear();
 		return;
 	}
-	if (process(image, view, displaySize))
-		renderer.draw(image, {0, 0});
+	if (const auto *rgba = process(readback, view, displaySize))
+		renderer.drawFrame(rgba);
 }
 } // namespace OpenApoc

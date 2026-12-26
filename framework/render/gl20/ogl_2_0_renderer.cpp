@@ -741,7 +741,7 @@ class FBOData : public RendererImageData
   public:
 	GLuint fbo;
 	GLuint tex;
-	Vec2<float> size;
+	Vec2<unsigned int> size;
 	OGL20Renderer *owner;
 	// Constructor /only/ to be used for default surface (FBO ID == 0)
 	FBOData(GLuint fbo, Vec2<int> size, OGL20Renderer *owner)
@@ -751,15 +751,13 @@ class FBOData : public RendererImageData
 	{
 	}
 
-	void resize(Vec2<unsigned int> newSize) override
-	{
-		this->size = {(float)newSize.x, (float)newSize.y};
-	}
+	void resize(Vec2<unsigned int> newSize) override { this->size = newSize; }
 
-	sp<Image> readBack() override
+	sp<RGBImage> readBack(sp<RGBImage> img) override
 	{
 		flushRendererBatch(this->owner);
-		auto img = mksp<RGBImage>(size);
+		if (!img || img->size != size)
+			img = mksp<RGBImage>(size);
 		BindFramebuffer f(this->fbo);
 
 		RGBImageLock l(img);
@@ -794,21 +792,23 @@ class GLRGBImage : public RendererImageData
 {
   public:
 	GLuint texID;
-	Vec2<float> size;
-	std::weak_ptr<RGBImage> parent;
+	Vec2<unsigned int> size;
 	OGL20Renderer *owner;
 	GLRGBImage(sp<RGBImage> parent, OGL20Renderer *owner)
-	    : size(parent->size), parent(parent), owner(owner)
+	    : GLRGBImage(parent->size, RGBImageLock(parent, ImageLockUse::Read).getData(), owner)
 	{
-		RGBImageLock l(parent, ImageLockUse::Read);
+	}
+	GLRGBImage(Vec2<unsigned int> size, const void *pixels, OGL20Renderer *owner)
+	    : size(size), owner(owner)
+	{
 		gl20::GenTextures(1, &this->texID);
 		BindTexture b(this->texID);
 		gl20::TexParameteri(gl20::TEXTURE_2D, gl20::TEXTURE_MIN_FILTER, gl20::NEAREST);
 		gl20::TexParameteri(gl20::TEXTURE_2D, gl20::TEXTURE_MAG_FILTER, gl20::NEAREST);
 		gl20::TexParameteri(gl20::TEXTURE_2D, gl20::TEXTURE_WRAP_S, gl20::CLAMP_TO_EDGE);
 		gl20::TexParameteri(gl20::TEXTURE_2D, gl20::TEXTURE_WRAP_T, gl20::CLAMP_TO_EDGE);
-		gl20::TexImage2D(gl20::TEXTURE_2D, 0, gl20::RGBA, parent->size.x, parent->size.y, 0,
-		                 gl20::RGBA, gl20::UNSIGNED_BYTE, l.getData());
+		gl20::TexImage2D(gl20::TEXTURE_2D, 0, gl20::RGBA, size.x, size.y, 0, gl20::RGBA,
+		                 gl20::UNSIGNED_BYTE, pixels);
 	}
 	~GLRGBImage() override;
 };
@@ -1021,6 +1021,7 @@ class OGL20Renderer : public Renderer
 	sp<Surface> currentSurface;
 	Vec2<unsigned int> currentViewport{0, 0};
 	sp<Palette> currentPalette;
+	up<GLRGBImage> frameTexture;
 
 	friend class RendererSurfaceBinding;
 	void setSurface(sp<Surface> s) override
@@ -1097,6 +1098,7 @@ class OGL20Renderer : public Renderer
 		{
 			gl20::DeleteBuffers(1, &this->batchIBO);
 		}
+		this->frameTexture.reset();
 		this->currentSurface.reset();
 		this->defaultSurface.reset();
 		this->currentPalette.reset();
@@ -1125,6 +1127,21 @@ class OGL20Renderer : public Renderer
 	void draw(const sp<Image> &image, Vec2<float> position) override
 	{
 		drawScaled(image, position, image->size, Scaler::Nearest);
+	}
+	void drawFrame(const uint8_t *rgba) override
+	{
+		this->flush();
+		const auto size = currentSurface->size;
+		if (!frameTexture || frameTexture->size != size)
+			frameTexture = mkup<GLRGBImage>(size, nullptr, this);
+		{
+			BindTexture bind(frameTexture->texID);
+			gl20::TexSubImage2D(gl20::TEXTURE_2D, 0, 0, 0, size.x, size.y, gl20::RGBA,
+			                    gl20::UNSIGNED_BYTE, rgba);
+		}
+		gl20::Disable(gl20::BLEND);
+		drawRgb(*frameTexture, {0, 0}, size, Scaler::Nearest);
+		gl20::Enable(gl20::BLEND);
 	}
 	void drawRotated(const sp<Image> &image, Vec2<float> center, Vec2<float> position,
 	                 float angle) override

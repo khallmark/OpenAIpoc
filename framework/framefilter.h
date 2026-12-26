@@ -17,6 +17,7 @@ class FrameFilter
 	void *library = nullptr;
 	OAFrameFilter mod{};
 	std::vector<OAInput> events;
+	sp<RGBImage> readback;
 
 	FrameFilter() = default;
 	FrameFilter(const FrameFilter &) = delete;
@@ -26,7 +27,7 @@ class FrameFilter
 	static up<FrameFilter> load(const UString &path);
 	~FrameFilter();
 	void observe(const Event &event);
-	bool process(sp<RGBImage> image, OAView view, Vec2<int> displaySize);
+	const uint8_t *process(sp<RGBImage> image, OAView view, Vec2<int> displaySize);
 	void present(Renderer &renderer, OAView view, Vec2<int> displaySize);
 };
 } // namespace OpenApoc
