@@ -12,7 +12,7 @@ import { flameGLSL } from './city-explorer/ground/burning.js';
 import { lensGLSL } from './city-explorer/ground/effects.js';
 import * as surfaceLight from './city-explorer/surface-light.js';
 import { GAME_CODES } from './city-explorer/ground/casino.js';
-import { partOf } from './city-explorer/alien/terrain.mjs';
+import { cutOf, cuts, partOf } from './city-explorer/alien/terrain.mjs';
 
 // GroundGL supplies no library picture layers. Compiling the unused casino
 // screens crashes llvmpipe on the first native battle draw.
@@ -384,6 +384,15 @@ float hash2(vec2 p)`);
    }else{
 `);
         edit('alienVertex', 'column=vec3(middle,1.);', 'column=vec3(middle,1.);}');
+        // The game's own faces close the cuts that damage opens. Their paint lies on the scene's sheet and
+        // runs on from cell to cell, see alien/source/cuts.py.
+        const sprite = /\n float plane=style==0[^]*?\n tile=vec4\(rect\.z,id[^\n]*/;
+        if (!sprite.test(shaders.alienVertex)) throw Error('Missing the paint of tiles in alienVertex');
+        shaders.alienVertex = shaders.alienVertex.replace(sprite, `
+ vec2 place=mod(vec2(32.*(cell.x-cell.y),16.*(cell.x+cell.y-cell.z)),vec2(128.,64.));
+ place+=vec2(36.+local.x-local.y,20.+(local.x+local.y)*.5-local.z);
+ uv=vec2(mod(rect.z,4096.),rect.w)+2.*place;
+ tile=vec4(1.,-2.,0.,floor(rect.z/4096.));`);
         const { fs: alien } = evaluate([]);
         shaders.alienFragment = fix(alien(false).replace(/\bcenter\b/g, 'focus'), {
             ...constants,
@@ -413,6 +422,7 @@ float hash2(vec2 p)`);
         [shaders.murkVertex, shaders.murkFragment] = pass('murk.js', 'murk');
         const kinds = [null, 'rock', 'pillar', 'tube', 'organism'];
         extra += `constexpr unsigned char alienParts[]={${Array.from({ length: 960 }, (_, id) => kinds.indexOf(partOf(id)))}};\n`;
+        extra += `constexpr unsigned char alienCuts[]={${Array.from({ length: 960 }, (_, id) => cuts.indexOf(cutOf(id)))}};\n`;
     }
     if (mode === 'layers') {
         // Encode the nearest surface's draw floor for the live painter pass.

@@ -8,8 +8,9 @@ alienVertex in tools/bake_viewer_shaders.mjs. All paint is made here; no origina
 
 A point of the map finds its paint as in the original's view from above: across by x - y, down by
 (x + y) / 2 - z. All directions share this one picture, so it runs on across cells and round corners.
-It repeats every 128 units across and 64 down. Each sample is one cell larger than that, 64 by 48
-units, so that a cell never has to wrap.
+It repeats every 128 units across and 64 down. A cell starts at one of four places in each direction
+and covers 64 by 48 units from there. Each sample runs on that far, so that no cell has to wrap, and
+has a margin for the smaller sizes of the picture.
 """
 
 import sys
@@ -22,7 +23,8 @@ sys.dont_write_bytecode = True
 OUT = Path(__file__).resolve().parent.parent / "models/cuts.glb"
 DENSITY = 2  # texels per map unit
 W, H = 128 * DENSITY, 64 * DENSITY  # one repeat
-WIDE, TALL = W + 64 * DENSITY, H + 48 * DENSITY  # one sample
+MARGIN = 4 * DENSITY
+WIDE, TALL = (96 + 64) * DENSITY + 2 * MARGIN, (48 + 48) * DENSITY + 2 * MARGIN  # one sample
 rng = np.random.default_rng(45)
 Y, X = np.mgrid[0:H, 0:W].astype(float)
 
@@ -102,7 +104,7 @@ KINDS = [
 
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    pictures = [np.tile(paint, (2, 2, 1))[:TALL, :WIDE] for _, _, paint in KINDS]
+    pictures = [np.pad(paint, ((MARGIN, H), (MARGIN, W), (0, 0)), "wrap")[:TALL, :WIDE] for _, _, paint in KINDS]
     sheet = np.clip(np.vstack([np.hstack(pictures[:2]), np.hstack(pictures[2:])]), 0, 255)
     h, w = sheet.shape[:2]
     image = bpy.data.images.new("cuts", w, h)

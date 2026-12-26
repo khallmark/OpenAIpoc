@@ -6,29 +6,28 @@ damage.
 
 ## What works
 
-- `source/cuts.py` makes `models/cuts.glb`: broken stone, red flesh, green pulp and the teal tissue of tubes. Nothing
-  uses them yet.
-- The way to damage chosen parts in the native game works, see below.
+- `source/cuts.py` makes `models/cuts.glb`: broken stone, red flesh, green pulp and the teal tissue of tubes. Pillars
+  share the stone, because their outer paint is as grey as the ground.
+- The bake adds that paint after the rest of the sheet and lists its places as `cuts` in the scene's information. This
+  adds 0.17 MB to `city-alien.bin`.
+- `cutOf()` in `terrain.mjs` says which tile shows which inside. The shader baker hands that to the game as `alienCuts`.
+- `CityMesh::expose()` gives a cut face its paint instead of its sprite, and the alien shader spreads it by its place in
+  the world. `CityMesh::unroll()`, which held the sprites, is gone.
+- The game module builds with this. It needs a new `city-alien.bin`: with the committed one it reports "No paint for
+  damage" and falls back to Classic.
 
 From reading the code:
 
 - Only rock, tubes, pillars and organisms can show a cut. Plants, crystals, mushrooms and loose stones are `Loose` in
   `AlienPart`, and `build()` never exposes their neighbours. A destroyed plant turns into rock tile 46, or uncovers the
   rock below it.
-- The level ground is painted from the original sprites in the intact scene, too: `ground.glb` holds no picture.
+- The level ground is painted from the original sprites in the intact scene, too. That is meant to stay.
 
 ## What is left
 
-1. Pictures of the damage as it looks now.
-2. (done) `source/cuts.py` and `models/cuts.glb`: flesh for organisms and tubes, broken stone for rock and tiles 45, 46, 630
-   and 631, and the same stone for pillars, whose outer paint is as grey as the ground.
-3. Bake the paint into `city-alien.bin`, after all other paint so that the rest of the sheet stays as it is, and tell the
-   game where it lies.
-4. Let the alien shader paint the cut faces from it by their place in the world. One projection for all directions,
-   as the sprites have it, leaves no seam between cells or at corners.
-5. Remove `CityMesh::unroll()`.
-6. Compare the same damage before and after, falling parts, the intact city, the human city and Classic.
-7. Merge the fix for vanishing city buildings (`tileplugin.cpp`) once it lands, and check that alien parts still fall.
+1. Compare the same damage before and after, falling parts, the intact city, the human city and Classic.
+2. Bake `scenes/city-alien.bin`. The lead thread does this last.
+3. Merge the fix for vanishing city buildings (`tileplugin.cpp`) once it lands, and check that alien parts still fall.
 
 ## Build and test in the native game
 

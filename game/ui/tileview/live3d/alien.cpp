@@ -69,14 +69,16 @@ int beside(int cell, int direction)
 } // namespace
 
 AlienCity::AlienCity(const std::string &file, const OACityTile *tiles,
-                     const std::vector<Colour> &palette, const std::vector<int> &untouched)
+                     const std::vector<int> &untouched)
     : untouched(untouched), parts(std::begin(alienParts), std::end(alienParts))
 {
 	if (fingerprint(untouched) != MAP)
 		throw std::runtime_error("the Alien Dimension has another map than " + file);
 	whole = std::move(open(file).mesh);
+	if (int(whole.scene.cuts.size()) <=
+	    *std::max_element(std::begin(alienCuts), std::end(alienCuts)))
+		throw std::runtime_error("No paint for damage in " + file);
 	loadCityTiles(whole, tiles, nullptr, 0);
-	whole.unroll(palette);
 	claim();
 }
 
@@ -159,14 +161,15 @@ CityMesh AlienCity::build(const std::vector<int> &layout) const
 		if (!id)
 			continue;
 		const bool same = intact(cell, layout);
+		const auto &cut = whole.scene.cuts[alienCuts[id]];
 		if (!same)
-			mesh.expose(cell, 4, -1); // its inside
+			mesh.expose(cell, 4, -1, cut); // its inside
 		for (int direction = 0; direction < 5; direction++)
 		{
 			const int next = beside(cell, direction);
 			if (!same)
 			{
-				mesh.expose(cell, direction, next < 0 ? 0 : layout[next]);
+				mesh.expose(cell, direction, next < 0 ? 0 : layout[next], cut);
 				continue;
 			}
 			if (next < 0 || intact(next, layout))
@@ -175,7 +178,7 @@ CityMesh AlienCity::build(const std::vector<int> &layout) const
 			// place of the rock below them.
 			const int kind = parts[id], other = parts[untouched[next]];
 			if (kind != Loose && (kind == other || (kind == Rock && !rock[cell % 10000])))
-				mesh.expose(cell, direction, layout[next]);
+				mesh.expose(cell, direction, layout[next], cut);
 		}
 	}
 	return mesh;
