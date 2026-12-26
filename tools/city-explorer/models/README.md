@@ -298,7 +298,7 @@ they have no pictures, levels or `extras`, and `validate.mjs` does not read them
   132, 126, 122 and 133, 127, 123 on top of each other.
 - `port-terminal` covers all 8 by 2 tiles of the terminal. Its pictures `crown`, `doors` and `letters`
   are read from the front of the sprites by `starport()` and have 160 by 42, 160 by 50 and 42 by 14 texels. A
-  `port-tower` stands at each end, or a `port-tower-low` where the map has two levels less.
+  `port-tower` stands at each end, or a `port-tower-low` without glass where the map has two levels less.
   `port-shaft-sides` belongs around `port-shaft`.
 - `port-wing-498` and `port-wing-509` reach 3.4 into the next tile, because the tower is narrower than its tile.
 - Two triangles that follow each other and share the first and last corner of the
