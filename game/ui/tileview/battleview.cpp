@@ -51,6 +51,7 @@
 #include "game/ui/general/messagebox.h"
 #include "game/ui/general/messagelogscreen.h"
 #include "game/ui/general/savemenu.h"
+#include "game/ui/tileview/tour.h"
 #include "library/sp.h"
 #include "library/strings_format.h"
 #include <algorithm>
@@ -1398,6 +1399,8 @@ void BattleView::render()
 	{
 		return;
 	}
+	if (Tour::running())
+		return Tour::render();
 
 	baseForm->render();
 	debugOverlay->render();
@@ -2142,6 +2145,8 @@ void BattleView::update()
 	{
 		ticks = 16;
 	}
+	if (Tour::paused())
+		ticks = 0;
 	while (ticks > 0)
 	{
 		if (harnessFence && state->gameTime.getTicks() >= harnessFence)
@@ -2181,6 +2186,8 @@ void BattleView::update()
 			}
 		}
 	}
+
+	Tour::update(*state);
 
 	if (config().getBool("Options.Misc.ActionMusic"))
 	{
@@ -2380,7 +2387,7 @@ void BattleView::update()
 	// Store screen center for serialisation
 	battle.battleViewScreenCenter = centerPos;
 
-	if (battle.missionEndTimer > TICKS_END_MISSION)
+	if (battle.missionEndTimer > TICKS_END_MISSION && !Tour::running())
 	{
 		UString message;
 		if (battle.playerWon || battle.buildingDisabled)
@@ -3621,6 +3628,8 @@ void BattleView::orderHeal(BodyPart part)
 
 void BattleView::eventOccurred(Event *e)
 {
+	if (Tour::eventOccurred(e))
+		return;
 	baseForm->eventOccured(e);
 	bool eventWithin = false;
 	for (auto &f : itemForms)
