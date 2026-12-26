@@ -1,14 +1,15 @@
 # Alien Dimension models: how to pick this up
 
-## Now (26 December, 17:25 UTC). This section wins over anything below.
+## Now (26 December, 18:00 UTC). This section wins over anything below.
 
 - **The intact city is finished.** #584 and #593 are on develop (b4d0f75a2).
 - **Damaged buildings in native live 3D: PR #610**, branch `alien-city/damaged-buildings` (20c13e764), scene already baked. It is the
   content of `alien-city/damage` (b2f22f5ef) as two plain commits on develop. Native test steps: `alien/source/cuts.md` on
   `alien-city/damage`.
-  - The checker passed 20c13e764, all GitHub checks passed, and the PR is ready. **Left:** the fresh-build playtest, which release thread
-    T-01a2b1d6-17bc-733d-8f93-b5b3b0a7bd95 is running, then the merge by T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff.
-  - Then give Kevin the final list of leftovers.
+  - The checker and the release thread's playtest both passed 20c13e764. **Left:** the merge by
+    T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, then the final list of leftovers for Kevin.
+- **Optional polish:** cut faces stick out past the skin on pods and gates. T-01a2b1f3-8e3f-70c7-9d7c-e9d3c8f7c91a tries to trim
+  them on `alien-city/cut-trim`, drawing only. Drop it if it needs a large change, opens holes or slows the rebuild by over 0.5 s.
 - **Leftover to report:** `ground.glb` holds shapes only. The intact ground's paint comes from the original sprites on the player's
   disc, like the human city's. The lead chose this to keep original art out of Git and told Kevin.
 - **No orb may run `sudo`.** Kevin's permission guard stops the thread until he answers in person.
