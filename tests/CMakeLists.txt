@@ -68,6 +68,11 @@ add_openapoc_test(test_city_damage_score)
 add_openapoc_test(test_city_explorer)
 target_sources(test_city_explorer PRIVATE city_explorer_compare.cpp)
 target_link_libraries(test_city_explorer OpenApoc_GameUI)
+if(CITY_NODE)
+	add_test(NAME test_city_parts COMMAND "${CMAKE_COMMAND}" -E env
+		"CITY_PARTS_TEST=$<TARGET_FILE:test_city_explorer>" "${CITY_NODE}" --test
+		"${CMAKE_SOURCE_DIR}/tools/city-explorer/cityparts.test.mjs")
+endif()
 if(TARGET OpenApoc_Voxel)
 	file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/tile-fixture/models.dat"
 		"OAM1\nTEST:3:Idle 4 2 1 -9 7\n\nskipabcdefgh")

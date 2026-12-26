@@ -150,6 +150,16 @@ sp<Model> groundPart(int tile)
 	return sides;
 }
 
+void append(Model &m, const Model &part, double x, double z)
+{
+	for (auto q : part.quads)
+	{
+		for (auto &p : q.points)
+			p += Point{x, 0, z};
+		m.quads.push_back(q);
+	}
+}
+
 int Builder::tile(int p) const { return p < 0 || p >= 100000 ? 0 : mesh.layout[p]; }
 int Builder::sprite(int t, int u, int v) const
 {
