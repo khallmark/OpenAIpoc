@@ -1095,6 +1095,71 @@ export function rock(out, tag, image) {
     return true;
 }
 
+// Alien ground that ends in a curve on top of a rounded wall. Its collision only knows
+// whole and halved tiles, so take the edge from the sprite.
+const ends=/^(39|4[0-8])G(2[6-9]|3[0-7]|4[6-9]|5[0-7]|10[1-9]|11[0-2]|19[6-9]|20[0-7])$/;
+export function curvedGround(out, tag, image) {
+    if (!ends.test(tag) || /^48G1/.test(tag)) return false;
+    // The sprite shows the top, and three texels of the side below it.
+    const painted=(x,y)=>{
+        [x,y]=[x,y].map(k=>Math.max(.5,Math.min(23.5,k)));
+        const at=Math.floor(37+(x+y)/2)*49+Math.floor(24+x-y);
+        return image[at]>0 && image[at+3*49]>0;
+    };
+    const near=[-1.5,-.5,.5,1.5], level=[];
+    for (let y=0;y<=24;y++) for (let x=0;x<=24;x++) {
+        let n=0;
+        for (const j of near) for (const i of near) n+=painted(x+i,y+j);
+        level.push(n/16-.47); // Never 0, which would put the edge on a corner.
+    }
+    const at=(x,y)=>level[y*25+x];
+    if (!level.some(k=>k>0)) return false;
+    const top=points=>{
+        for (let i=2;i<points.length;i++) {
+            const t=[points[0],points[i-1],points[i]].map(([x,y])=>[x,y,2]);
+            triangle(out,t,t);
+        }
+    };
+    const side=([a,b],[c,d])=>{
+        const length=Math.hypot(c-a,d-b);
+        if (length<1e-6) return;
+        const normal=[(d-b)/length,(a-c)/length,0], back=normal[0]+normal[1]<0 ? BACK : 0;
+        for (const p of [[a,b,0],[c,d,0],[c,d,2],[a,b,0],[c,d,2],[a,b,2]]) vertex(out,p,normal,p,back);
+    };
+    for (let y=0;y<24;y++) {
+        let run=0;
+        for (let x=0;x<=24;x++) {
+            const P=[[x,y],[x+1,y],[x+1,y+1],[x,y+1]], whole=x<24 && P.every(([a,b])=>at(a,b)>0);
+            if (!whole && run) top([[x-run,y],[x,y],[x,y+1],[x-run,y+1]]);
+            run=whole ? run+1 : 0;
+            if (x===24) continue;
+            const cut=[], rim=[];
+            P.forEach((p,i)=>{
+                const q=P[(i+1)%4], u=at(...p), v=at(...q);
+                if (u>0) cut.push(p);
+                if (u>0!==v>0) {
+                    const t=u/(u-v), edge=[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t];
+                    cut.push(edge);
+                    rim.push(edge);
+                    if (u>0) edge.leaves=true;
+                }
+            });
+            // Triangles come in pairs, so an odd shape gets one more point, amid its curve.
+            const j=cut.length%2 ? cut.findIndex(p=>p.leaves) : -1;
+            const turned=[...cut.slice(j+1),...cut.slice(0,j+1)];
+            if (j>=0) turned.unshift(cut[j].map((k,n)=>(k+turned[0][n])/2));
+            if (!whole && cut.length>2) top(turned);
+            // Around the painted part the edge runs on where it left the cell.
+            for (let i=0;i<cut.length;i++) {
+                const p=cut[i], q=cut[(i+1)%cut.length];
+                const border=[0,1].some(k=>p[k]===q[k] && (p[k]===0 || p[k]===24));
+                if (border || (p.leaves && rim.includes(q))) side(p,q);
+            }
+        }
+    }
+    return true;
+}
+
 // The last two units of a hill, drawn as part of the level above.
 function slopeCap(out, west, north) {
     for (const [on,swap] of [[west,false],[north,true]]) {
