@@ -281,6 +281,12 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 
 	std::vector<OABattleUnit> units;
 	std::map<UString, int> firers;
+	// Units without an inventory hold no item, so their newest shot tells the weapon.
+	std::map<UString, sp<Projectile>> attacks;
+	for (const auto &shot : battle.projectiles)
+		if (shot->firerUnit && !shot->firerUnit->agent->type->inventory)
+			if (auto &last = attacks[shot->firerUnit.id]; !last || shot->age < last->age)
+				last = shot;
 	std::list<UString> looks;
 	for (const auto &[id, unit] : battle.units)
 	{
@@ -309,6 +315,13 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		const auto &held = u.displayedItem;
 		if (held)
 			o.item = held.id.c_str();
+		else if (auto attack = attacks.find(id); attack != attacks.end())
+		{
+			const auto &weapon = attack->second->firingWeapon;
+			o.item = weapon.c_str();
+			const auto left = u.agent->getFirstItemInSlot(EquipmentSlotType::LeftHand);
+			o.leftHand = left && left->type.id == weapon;
+		}
 		put(o.position, u.position * TEXELS);
 		o.facing = std::atan2(float(u.facing.x), float(-u.facing.y));
 		o.body = int(u.current_body_state);

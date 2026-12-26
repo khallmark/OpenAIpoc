@@ -62,7 +62,9 @@ extern "C"
 		const char *type;      // AGENTTYPE_*
 		const char *look;      // the picture set of its body, which tells variants apart
 		const char *armour[5]; // body, helmet, left arm, right arm, legs: AEQUIPMENTTYPE_* or null
-		const char *item;      // in its hands: AEQUIPMENTTYPE_* or null
+		const char *item;      // in its hands: AEQUIPMENTTYPE_* or null. For a unit without an
+		                       // inventory, the built-in weapon of its newest shot
+		int32_t leftHand;      // that built-in weapon is the left one
 		float position[3], facing;              // the feet; radians clockwise from north
 		int32_t body, nextBody, hand, nextHand; // OABody, OAHand
 		float bodyDone, handDone;               // how far the change is, 0 to 1
