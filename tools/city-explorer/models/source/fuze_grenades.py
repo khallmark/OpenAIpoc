@@ -58,7 +58,7 @@ def incendiary():
     m = begin("body", 0.0104, (0, 0, 122))
     # A doubled valley keeps each rib crisp.
     ribs = lambda z: [s for k in range(4) for s in ((z + 13 * k, 71), (z + 13 * k, 71), (z + 13 * k + 6.5, 77.5))] + [(z + 52, 71), (z + 52, 71)]
-    m.lathe([(6, 71), *ribs(35), *ribs(157), (238, 71)], rust, axis="z", sides=20, caps=False)
+    m.lathe([(8, 72), *ribs(35), *ribs(157), (234, 72)], rust, axis="z", sides=20, caps=False)
     m.lathe([(8, 72), (6, 77), (1, 77), (-2, 73), (-1, 66), (3, 60), (3, 0)], chrome, axis="z", sides=20, caps=False, flow=-1)
     m.lathe([(234, 72), (237, 78), (243, 78), (247, 74), (245, 68), (236, 65), (236, 0)], chrome, axis="z", sides=20, caps=False, flow=1)
     m.lathe([(236, 45), (241, 40), (318, 28), (323, 25)], look.iron, axis="z", sides=14)

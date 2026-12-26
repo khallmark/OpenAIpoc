@@ -89,7 +89,8 @@ def build():
         for f, a, b, z in [(-2.95, 0.22, 0.24, 1.22), (-3.15, 0.46, 0.50, 1.20), (-3.55, 0.60, 0.68, 1.18), (-3.75, 0.64, 0.73, 1.16), (-3.80, 0.58, 0.67, 1.16), (-3.95, 0.58, 0.67, 1.16), (-4.00, 0.64, 0.73, 1.16), (-4.25, 0.64, 0.73, 1.16), (-4.30, 0.60, 0.69, 1.16),
                            (-6.0, 0.56, 0.66, 1.14), (-7.2, 0.46, 0.56, 1.12), (-7.62, 0.44, 0.54, 1.12), (-7.62, 0.36, 0.46, 1.12), (-7.30, 0.32, 0.42, 1.12)]:
             rows.append(oval(s * 2.58, f, z, a, b, 20))
-        solid(m, rows, lambda i, j: PAINT_ if i < 2 or 8 <= i < 10 else DARK if i in (4, 12) else TRIM)
+        # Two white bands separated by the recessed seam on the plate.
+        solid(m, rows, lambda i, j: WHITE if i in (2, 3, 5, 6, 7) else DARK if i in (4, 12) else TRIM if i >= 10 else PAINT_)
         # Tall fin above, two small blades outside and below.
         plate(m, [(-3.9, 0.0), (-4.35, 0.50), (-4.85, 0.80), (-5.4, 0.86), (-7.78, 0.88), (-7.55, 0.45), (-7.35, 0.0)], 0.18, PAINT_, (s * 2.30, 0, 1.70), s * 4, 0.05)
         m.lathe([(5.70, 0.0), (5.95, 0.07), (7.75, 0.07), (7.95, 0.0)], TRIM, at=(s * 2.36, 0, 2.12), sides=8, caps=False)

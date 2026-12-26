@@ -92,7 +92,7 @@ def missile():
     moss = look.new("moss.skin", 0x86A074, 0.55, 0.0, custom=gnarled, grime=(0x140E08, 0.6))
     m = begin("missile", 0.0040, (0, 0, 190))
     m.lathe([(30, 34), (24, 46), (24, 46), (60, 50), (110, 50), (200, 56), (262, 66), (310, 64), (370, 52), (430, 35), (490, 16), (540, 0)], bark, axis="z", sides=18, caps=False, flow=1)
-    m.lathe([(30, 34), (52, 26), (52, 0)], look.void, axis="z", sides=12, caps=False, flow=1)
+    m.lathe([(30, 34), (52, 26), (52, 0)], look.void, axis="z", sides=18, caps=False, flow=-1)
     for k in range(5):
         with moved(m, (72 * k, "Z"), (0, -58, 158), (4, "X")):
             m.ball((0, 0, 0), (37, 33, 92), moss, sides=12, rings=9)
