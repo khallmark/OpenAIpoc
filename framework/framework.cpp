@@ -972,6 +972,7 @@ void Framework::translateSdlEvents()
 				fwE->mouse().WheelVertical = 0;   // These should be handled
 				fwE->mouse().WheelHorizontal = 0; // in a separate event
 				fwE->mouse().Button = e.motion.state;
+				fwE->mouse().Touch = e.motion.which == SDL_TOUCH_MOUSEID;
 				pushEvent(up<Event>(fwE));
 				break;
 			case SDL_MOUSEWHEEL:
