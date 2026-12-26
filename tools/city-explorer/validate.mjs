@@ -358,8 +358,8 @@ for(const [x,y,h] of [
 // The corner pillars of the hospital are narrower than their tiles. Grass shows beside them.
 const cross=layout.indexOf(573),beside=[cross%100*32+61,Math.floor(cross/100)%100*32+61];
 assert(Math.abs(detailHeight(...beside)-16.04)<.01,'no ground beside the hospital');
-// Steel and limestone keep the order of the painted pixels, even across a repeat.
-for(const [c,t,x,y,w,h] of [[23,398,20,30,16,8],[64,770,30,11,11,11]]){
+// Steel keeps the order of the painted pixels, even across a repeat.
+for(const [c,t,x,y,w,h] of [[23,398,20,30,16,8]]){
  const {image}=materials.get(c),stride=Math.sqrt(image.length);
  for(let j=0;j<2*h;j++)for(let i=0;i<2*w;i++)
   assert.equal(image[j*stride+i],art[t*3185+(y+j%h)*65+x+i%w]);

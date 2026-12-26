@@ -86,6 +86,11 @@ class Landmark(Part):
                 for a, b in pairwise(loop):
                     self.quad(p, a, b, p, caps)
 
+    def cream(self, *corners):
+        """Lay the Senate's roof on one quad, at most 32 by 36. The picture repeats every 16 by 18 units."""
+        left, top = min(p[0] for p in corners), min(p[1] for p in corners)
+        self.quad(*corners, ("roof", lambda x, y, z: (left % 16+x-left, top % 18+y-top)))
+
     def capsule(self, left, right, radius, heights, colors, cap):
         ring = []
         for s, x in ((-1, left), (1, right)):
@@ -121,6 +126,19 @@ class Landmark(Part):
             for (r, h, *_), (R, H, paint) in pairwise(profile):
                 self.quad(point(i, r, h), point(i + 1, r, h), point(i + 1, R, H), point(i, R, H),
                           paint, light if isinstance(paint, int) else 1)
+
+
+def silver_ball(m, x, y, z):
+    """A silver dome between two fins, with a mast behind it."""
+    m.rings(x, y, [(5.5, z), (6.6, z+2, 25), (6.8, z+4, 23), (6.2, z+6, 21), (4.5, z+8, 19), (2.2, z+9.3, 17), (0, z+9.7, 16)], 24)
+    for a, b, h in ((-5.8, 5.8, 13), (-1, -8, 14)):
+        r = hypot(a, b)
+        u, v = a/r, b/r
+        for t in (-.8, .8):
+            m.quad(*[(x+u*q-v*t, y+v*q+u*t, z+w) for q, w in ((5.5, 0), (9.5, 0), (8.4, h), (7, h))], 191 if t < 0 else 188)
+        for q, w, Q, W in ((5.5, 0, 7, h), (9.5, 0, 8.4, h)):
+            m.quad(*[(x+u*c-v*t, y+v*c+u*t, z+k) for c, k, t in ((q, w, -.8), (q, w, .8), (Q, W, .8), (Q, W, -.8))], 189)
+    m.course(x-5, y-5, 1.1, z, x-5, y-5, .7, z+26, [192, 191, 188, 189], 188)
 
 
 def landing(t):
@@ -172,9 +190,8 @@ def landing(t):
     elif t in (413, 469):
         m.span(-16, 16, [(-16, 0), (-16, 16), (-12 if t == 413 else -9, 16), (8 if t == 413 else -9, 0)], 26, 24)
     elif t == 751:
-        m.rings(0, 0, [(15, 0), (15, 3, 84), (9, 3, 67), (8, 7, 24), (5, 10, 20), (0, 11, 18)], 24)
-        for x in (-10, 0, 10):
-            m.course(x, 0, 1.5, 3, x, 0, .4, 16, 84)
+        m.rings(-5, 1, [(11, 0), (11, 3, 80), (10, 4, 78), (0, 4, 77)], 24)
+        silver_ball(m, -5, 1, 4)
     else:
         m.course(0, 0, 16, 0, 0, 0, 16, 16, [87, 86, 84, 85], 23)
         for y in (-16.1, 16.1):
@@ -1423,16 +1440,30 @@ def terraces():
     for i in range(4):
         y, z = -46+10*i, 34+16*i
         profile.extend([(y, z), (y, z+6), (y+1, z+9), (y+3, z+11), (y+5, z+12), (y+10, z+12)])
-        paints.extend([79 if i else 81, 9, 8, 7, 6, 64])
+        paints.extend([79 if i else 80, 9, 8, 7, 6, 77])
     profile.extend([(6, 94), *((-y, z) for y, z in reversed(profile[:-1]))])
-    paints.extend([64, *reversed(paints)])
-    m.span(-47, 31, profile, paints, 85)
+    paints.extend([77, *reversed(paints)])
+    for ((y, z), (Y, Z)), paint in zip(pairwise(profile), paints, strict=True):
+        if paint == 77:
+            for x, X in pairwise((-47, -27, -8, 11, 31)):
+                m.cream((x, y, z), (X, y, z), (X, Y, Z), (x, Y, Z))
+        else:
+            m.quad((-47, y, z), (31, y, z), (31, Y, Z), (-47, Y, Z), paint)
+        if y != Y:
+            for x in (-47, 31):
+                m.quad((x, y, 0), (x, Y, 0), (x, Y, Z), (x, y, z), 85)
     ribs = [(-48, 0)]
     for i in range(4):
         ribs.extend([(-48+i*10, 48+i*16), (-38+i*10, 48+i*16)])
     ribs.extend([(8, 96), *((-y, z) for y, z in reversed(ribs[:-1]))])
     for x in range(-48, 29, 19):
-        m.span(x, x+4, ribs, 64, 83)
+        for (y, z), (Y, Z) in pairwise(ribs):
+            if y == Y:
+                m.quad((x, y, z), (x+4, y, z), (x+4, y, Z), (x, y, Z), 79)
+                continue
+            m.cream((x, y, z), (x+4, y, z), (x+4, Y, z), (x, Y, z))
+            for a in (x, x+4):
+                m.quad((a, y, 0), (a, Y, 0), (a, Y, z), (a, y, z), 85)
     return m
 
 
@@ -1452,10 +1483,16 @@ def senate():
         for i in range(48):
             m.quad(p(i, z), p(i+1, z), p(i+1, Z), p(i, Z), color(i) if callable(color) else color)
             if cap:
-                m.quad((x, 0, Z), p(i, Z), p(i+1, Z), (x, 0, Z), 64)
+                for k, K in pairwise((0, .3, .65, 1)):
+                    m.cream(*[(x+rx*q*cos(j*pi/24), ry*q*sin(j*pi/24), Z) for q, j in ((k, i), (K, i), (K, i+1), (k, i+1))])
 
-    drum(-23, 68, 74, 0, 14, lambda i: 85 if i % 2 else 84)
-    drum(-23, 70, 76, 14, 16, 80, True)
+    def stone(i):
+        # The wall is pale towards +Y and dark towards +X.
+        return 80 if 8 <= i < 30 else 83 if i < 40 else 85
+
+    drum(-23, 68, 74, 0, 10, stone)
+    drum(-23, 69, 75, 10, 12, 86)
+    drum(-23, 70, 76, 12, 16, lambda i: 78 if 6 <= i < 30 else 81, True)
     for s in (-1, 1):
         def p(i, r, z):
             return 80-r*cos(i*pi/32), s*(28+r*sin(i*pi/32)), z
@@ -1463,53 +1500,77 @@ def senate():
         for i in range(16):
             bay(p(i, 52, 0), p(i+1, 52, 0), 20, "arcade", 8, 16)
             x, y, _ = p(i, 51.9, 0)
-            m.course(x, y, .55, 0, x, y, .55, 20, [84, 84, 82, 83], 80)
+            m.course(x, y, 1, 0, x, y, .8, 20, [82, 83, 79, 81], 80)
             bay(p(i, 82, 0), p(i+1, 82, 0), 20, "ribbon", 7, 14)
             for r in (52, 82):
-                m.quad(p(i, r, 20), p(i+1, r, 20), p(i+1, r, 21), p(i, r, 21), 80)
-            m.quad(p(i, 52, 21), p(i, 82, 21), p(i+1, 82, 21), p(i+1, 52, 21), 64)
+                m.quad(p(i, r, 20), p(i+1, r, 20), p(i+1, r, 21), p(i, r, 21), 79)
+            m.cream(p(i, 52, 21), p(i, 82, 21), p(i+1, 82, 21), p(i+1, 52, 21))
         m.quad(p(0, 52, 0), p(0, 82, 0), p(0, 82, 21), p(0, 52, 21), 85)
         for y in range(80, 110, 5):
             bay((80, s*y, 0), (80, s*(y+5), 0), 20, "ribbon", 7, 14)
-            m.course(80, s*y, .55, 0, 80, s*y, .55, 20, 83, 80)
+            m.course(80, s*y, .8, 0, 80, s*y, .8, 20, [82, 83, 79, 81], 80)
         m.quad(p(16, 52, 20), p(16, 82, 20), p(16, 82, 21), p(16, 52, 21), 80)
 
-        def gate(v):
-            return 56-(v-16)*.8, s*v, 0
+    # The curved hall between the wings, with a step up to the round tower.
+    def front(i, z, r=0):
+        return 22+(34-r)*cos(i*pi/32), (46-r)*sin(i*pi/32), z
 
-        for y in range(16, 52, 6):
-            a, b = gate(y), gate(y+6)
-            bay(a, b, 17, "arcade", 8, 16)
-            m.quad((*a[:2], 17), (*b[:2], 17), (20, b[1], 16.2), (20, a[1], 16.2), 64)
+    for i in range(-14, 14):
+        bay(front(i, 0), front(i+1, 0), 17, "arcade", 8, 16)
+        x, y, _ = front(i, 0)
+        m.course(x, y, .9, 0, x, y, .8, 17, [82, 83, 79, 81], 80)
+        for z, Z, r in ((17, 19, -1), (19, 21, 5)):
+            m.quad(front(i, z, r), front(i+1, z, r), front(i+1, Z, r), front(i, Z, r), 79 if i > 3 else 82)
+            inner = r+(6 if z == 17 else 14)
+            m.cream(front(i, Z, r), front(i+1, Z, r), front(i+1, Z, inner), front(i, Z, inner))
 
     for s in (-1, 1):
         for i in range(4):
             y = s*(29-4*i)
             m.course(5, y, 5, 16, 5, y, 5, 26+10*i, [147, 27, 146, 147], 23)
-    drum(22, 23, 21, 16, 56, lambda i: 86 if i < 6 or i >= 42 else 81)
+    drum(22, 23, 21, 16, 56, lambda i: 86 if i < 6 or i >= 42 else 80 if 9 <= i < 30 else 83)
 
     def pane(i):
         return 22+23.2*cos(i*pi/24), 21.2*sin(i*pi/24), 16
 
     for i in range(-6, 6, 2):
         bay(pane(i), pane(i+2), 56, "glazing", 7, 10)
-    drum(22, 24, 22, 56, 58, 78, True)
+    drum(22, 24, 22, 56, 58, 77, True)
     drum(22, 16, 15, 58, 62, 133)
-    drum(22, 17, 16, 62, 64, 81, True)
+    drum(22, 17, 16, 62, 64, 79, True)
 
-    def dome(i, j):
-        a, b = i*pi/12, j*pi/10
-        return 22+9*cos(b)*cos(a), 9*cos(b)*sin(a), 64+8*sin(b)
-
-    for i in range(24):
-        for j, color in enumerate((27, 25, 22, 19, 17)):
-            m.quad(dome(i, j), dome(i+1, j), dome(i+1, j+1), dome(i, j+1), color)
+    # The top of the silver dome stays at 72.
+    m.rings(22, 0, [(8.5, 64), (9, 66, 25), (8, 68.5, 21), (5.5, 70.8, 19), (2.5, 71.8, 17), (0, 72, 16)], 24)
+    for y in (-10.5, 10.5):
+        for t in (-.8, .8):
+            m.quad((19, y+t, 64), (25, y+t, 64), (22.6, y+t, 78), (21.4, y+t, 78), 188 if y > 0 else 191)
+        for a, b in ((19, 21.4), (25, 22.6)):
+            m.quad((a, y-.8, 64), (a, y+.8, 64), (b, y+.8, 78), (b, y-.8, 78), 189)
+    m.course(10, -2, .8, 64, 10, -2, .35, 86, [192, 191, 188, 189], 188)
     for s in (-1, 1):
-        m.course(56, 15*s, 4.5, 0, 56, 15*s, 3.5, 14, [83, 84, 81, 84], 64)
-        m.span(48, 61, [(10*s, 13), (10*s, 18), (22*s, 22), (25*s, 22), (25*s, 13)], [82, 64, 64, 82], 81)
-    m.span(40, 60, [(-12, 11), (-12, 18), (12, 18), (12, 11)], [83, 64, 83], 84)
-    for y in (-9, 9):
-        m.course(22, y, 1.4, 64, 22, y, .65, 80, [26, 27, 24, 25], 21)
+        m.course(56, 15*s, 4.5, 0, 56, 15*s, 3.5, 14, [82, 85, 79, 83], 77)
+        m.span(48, 61, [(10*s, 13), (10*s, 18), (22*s, 22), (25*s, 22), (25*s, 13)], [80, 77, 77, 80], 85)
+    m.span(40, 60, [(-12, 11), (-12, 18), (12, 18), (12, 11)], [80, 77, 80], 85)
+    for s in (-1, 1):
+        m.cream((48, 10*s, 18.15), (61, 10*s, 18.15), (61, 22*s, 22.15), (48, 22*s, 22.15))
+        m.cream((48, 22*s, 22.15), (61, 22*s, 22.15), (61, 25*s, 22.15), (48, 25*s, 22.15))
+    m.cream((40, -12, 18.1), (60, -12, 18.1), (60, 12, 18.1), (40, 12, 18.1))
+    return m
+
+
+def senate_road():
+    # CITY 776: the end of the drive, under the gate. Repeat eight clean units of its own picture along it.
+    m = Landmark("tile-776")
+    for x in range(-16, 16, 8):
+        def paint(a, b, z, x=x):
+            return 32+(a-x-4)-b, 32+(a-x-4+b)/2-z
+
+        for y, Y in ((-16, -11), (-11, 11), (11, 16)):
+            m.quad((x, y, 2), (x+8, y, 2), (x+8, Y, 2), (x, Y, 2), ("tile", paint))
+    m.course(0, 0, 16, 0, 0, 0, 16, 2, 26)
+    m.course(8, -14.5, .5, 2, 8, -14.5, .4, 17, [22, 21, 18, 20], 18)
+    m.course(8, -13.5, .9, 16.6, 8, -13.5, .9, 17.4, 18, 17)
+    m.course(8, -11.8, .9, 16.6, 8, -11.8, .9, 17.4, 18, 17)
     return m
 
 
@@ -1688,6 +1749,7 @@ def parts():
     yield plant_link()
     yield terraces()
     yield senate()
+    yield senate_road()
     yield watchtower()
     yield approach(False)
     yield approach(True)

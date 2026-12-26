@@ -168,6 +168,7 @@ class Builder
 	void architecture(Model &shape, const Rows &rows, int type);
 	Sheet detail(int width, int height, const std::function<int(int, int)> &sample);
 	void starport(Model &shape, const Rows &rows);
+	std::function<UV(double, double)> senateRoof();
 	void senate(Model &shape);
 	void tower(Model &shape, const Rows &rows, int type);
 	struct Material

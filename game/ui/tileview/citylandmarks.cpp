@@ -234,6 +234,14 @@ void Builder::starport(Model &m, const Rows &rows)
 		       s * 112);
 }
 
+// The speckled stone on the roofs of the Senate, free of rubble. It repeats every 16 by 18 texels.
+std::function<UV(double, double)> Builder::senateRoof()
+{
+	const auto stone =
+	    detail(48, 54, [&](int x, int y) { return sprite(757, 25 + x % 16, 16 + y % 18); });
+	return [stone](double u, double v) { return stone(2 + 2 * u, 2 + 2 * v); };
+}
+
 void Builder::senate(Model &m)
 {
 	auto arcade = detail(8, 16, [&](int x, int y) { return sprite(780, 16 + x, 10 + y); });
@@ -241,9 +249,10 @@ void Builder::senate(Model &m)
 	auto glazing = detail(7, 10, [&](int x, int y) { return sprite(753, 38 + x, 21 + y); });
 	auto picture = [](Sheet sheet)
 	{ return [sheet](double u, double v) { return sheet(2 + 2 * u, 2 + 2 * v); }; };
-	m = *authored(
-	    "senate",
-	    {{"arcade", picture(arcade)}, {"ribbon", picture(ribbon)}, {"glazing", picture(glazing)}});
+	m = *authored("senate", {{"arcade", picture(arcade)},
+	                         {"ribbon", picture(ribbon)},
+	                         {"glazing", picture(glazing)},
+	                         {"roof", senateRoof()}});
 }
 
 void Builder::architecture(Model &m, const Rows &rows, int t)
@@ -267,7 +276,7 @@ void Builder::architecture(Model &m, const Rows &rows, int t)
 	else if (t == 319)
 		m = *authored("red-bays");
 	else if (t == 719)
-		m = *authored("terraces");
+		m = *authored("terraces", {{"roof", senateRoof()}});
 	else if (t == 504)
 		starport(m, rows);
 	else if (t == 781)

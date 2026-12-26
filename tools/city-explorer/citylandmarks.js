@@ -138,12 +138,14 @@ function works(rows){
  return shape;
 }
 function redBays(){return authored('red-bays')}
-function terraces(){return authored('terraces')}
+// The speckled stone on the roofs of the Senate, free of rubble. It repeats every 16 by 18 texels.
+function senateRoof(){return detailSheet(48,54,(x,y)=>art[757*3185+(16+y%18)*65+25+x%16])}
+function terraces(){return authored('terraces',{roof:senateRoof()})}
 function senateBase(){
  const arcade=detailSheet(8,16,(x,y)=>art[780*3185+(10+y)*65+16+x]);
  const ribbon=detailSheet(7,14,(x,y)=>art[775*3185+(18+y)*65+34+x]);
  const glazing=detailSheet(7,10,(x,y)=>art[753*3185+(21+y)*65+38+x]);
- const shape=authored('senate',{arcade,ribbon,glazing});
+ const shape=authored('senate',{arcade,ribbon,glazing,roof:senateRoof()});
  return shape;
 }
 function arboretum(rows){
