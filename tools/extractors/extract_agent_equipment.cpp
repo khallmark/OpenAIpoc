@@ -16,6 +16,7 @@
 #define A_SPITTER 98   // tactical / aliens / attacks / spitter
 #define A_WORMSPIT 99  // tactical / aliens / attacks / wormspit
 #define A_WRMATTAK 100 // tactical / aliens / attacks / wrmattak
+#define W_BOOMROID 160 // TACP.EXE non-4 0x2fb15c
 #define W_BULLET1 161  // bullet1
 #define W_BULLET2 162  // bullet2
 #define W_BULLET3 163  // bullet3
@@ -839,6 +840,9 @@ void InitialGameStateExtractor::extractAgentEquipment(GameState &state) const
 					break;
 				case A_WRMATTAK:
 					fire_sfx_path = "tactical/aliens/attacks/wrmattak";
+					break;
+				case W_BOOMROID:
+					fire_sfx_path = "tactical/weapons/boomroid";
 					break;
 				case W_BULLET1:
 					fire_sfx_path = "tactical/weapons/bullet1";

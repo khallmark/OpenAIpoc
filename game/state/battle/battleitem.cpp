@@ -76,6 +76,8 @@ void BattleItem::hopTo(GameState &state, Vec3<float> targetPosition)
 	if (distance > 1)
 	{
 		falling = true;
+		if (item->type->fire_sfx)
+			fw().soundBackend->playSample(item->type->fire_sfx, position);
 		velocity = (glm::normalize(Vec3<float>{targetVector.x, targetVector.y, 0.0f}) * velXY +
 		            Vec3<float>{0.0f, 0.0f, velZ}) *
 		           VELOCITY_SCALE_BATTLE;

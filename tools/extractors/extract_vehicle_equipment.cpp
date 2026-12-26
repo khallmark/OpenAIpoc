@@ -147,14 +147,15 @@ void InitialGameStateExtractor::extractVehicleEquipment(GameState &state) const
 					case 81:
 						sfx_path = "strategc/weapons/lancer";
 						break;
+					// ISO non-4 UFO2P.EXE, 64-byte sound names at 0x1947fc..0x19487c.
 					case 82:
-						sfx_path = "strategc/weapons/mars_glm";
-						break;
-					case 83:
 						sfx_path = "strategc/weapons/marsdef";
 						break;
-					case 84:
+					case 83:
 						sfx_path = "strategc/weapons/marsplas";
+						break;
+					case 84:
+						sfx_path = "strategc/weapons/mars_glm";
 						break;
 					case 85:
 						sfx_path = "strategc/weapons/mcannon";
