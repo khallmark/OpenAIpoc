@@ -614,8 +614,8 @@ approximation.
   `// FIXME: This is a MADE UP VALUE!` on [line 12](../../game/state/battle/battlehazard.h#L12).
   Consumed at [battlehazard.cpp:396](../../game/state/battle/battlehazard.cpp#L396) and
   [:425](../../game/state/battle/battlehazard.cpp#L425).
-- `TICKS_PER_ENZYME_EFFECT = TICKS_PER_SECOND / 9` —
-  [battleunit.h:45](../../game/state/battle/battleunit.h#L45).
+- `TICKS_PER_ENZYME_EFFECT`: resolved. Enzyme is not a hazard. It is unit byte `+0x25A`, set at VA
+  `0x5DE8F` and worked off by `FUN_000220AC` every 6 ticks.
 
 **RE steps**
 
@@ -634,7 +634,6 @@ approximation.
 1. Delete `HAZARD_SPREAD_CHANCE` outright. Do not retune it.
 2. Route generic hazards through the recovered placement/spread functions, as fire already is via
    `Battle::updateFireScheduler`.
-3. Replace `TICKS_PER_ENZYME_EFFECT` with the recovered cadence.
 
 **Lock test** — extend [tests/test_battle_hazard.cpp](../../tests/test_battle_hazard.cpp)
 (existing locks: `fire_hazard_item_resist`, `fire_overlay_power_progression`,

@@ -1864,6 +1864,10 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 			if (shieldResult.absorbed)
 			{
 				agent->drainShields(state, damage);
+				if (damageType->effectType == DamageType::EffectType::Enzyme)
+				{
+					addEnzyme(state, power);
+				}
 				return true;
 			}
 			disruptorShieldCapacity = 0;
@@ -1871,12 +1875,9 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 		}
 	}
 
-	// Apply enzyme if penetrated shields
 	if (damageType->effectType == DamageType::EffectType::Enzyme)
 	{
-		enzymeDebuffIntensity += power * 2;
-		enzymeDebuffTicksAccumulated = 0;
-		applyEnzymeEffect(state);
+		addEnzyme(state, power);
 	}
 
 	if (damageType->effectType == DamageType::EffectType::Psionic)
@@ -4470,31 +4471,101 @@ void BattleUnit::requestGiveWay(const BattleUnit &requestor,
 	}
 }
 
+// TACP 0x5DE8F..0x5DF3D: the enzyme meets the shield again after the hit itself
+void BattleUnit::addEnzyme(GameState &state, int intensity)
+{
+	if (disruptorShieldCurrent > intensity)
+	{
+		disruptorShieldCurrent -= intensity;
+		agent->drainShields(state, intensity);
+		return;
+	}
+	if (disruptorShieldCurrent > 0)
+	{
+		intensity -= disruptorShieldCurrent;
+		disruptorShieldCurrent = 0;
+		disruptorShieldCapacity = 0;
+		agent->destroyShields(state);
+	}
+	enzymeDebuffIntensity = std::min(MAX_ENZYME_INTENSITY, enzymeDebuffIntensity + intensity);
+}
+
+// TACP FUN_000220AC
 void BattleUnit::applyEnzymeEffect(GameState &state)
 {
 	spawnEnzymeSmoke(state);
 
-	// Damage random item
-	if (agent->type->inventory && !agent->equipment.empty())
+	auto corrode = [&](const sp<AEquipment> &item, int amount)
 	{
-		auto item = pickRandom(state.rng, agent->equipment);
-		item->armor -= enzymeDebuffIntensity / 2;
-
-		// Item destroyed
-		if (item->armor <= 0)
+		item->armor -= amount;
+		if (item->armor > 0)
 		{
-			if (item->type->type == AEquipmentType::Type::Grenade)
+			return 0;
+		}
+		const int left = -item->armor;
+		if (item->type->type == AEquipmentType::Type::Grenade)
+		{
+			item->explode(state);
+		}
+		else
+		{
+			agent->removeEquipment(state, item);
+		}
+		return left;
+	};
+
+	// One piece of worn armour takes it all. Natural armour takes it on all six parts, a sixth on
+	// the first and all of it on the last, the underside, which has no armour on units with items.
+	// What the armour cannot take goes on to the items.
+	int left = enzymeDebuffIntensity;
+	if (agent->type->hitLayout == HitLayout::Person)
+	{
+		std::vector<sp<AEquipment>> worn;
+		for (const auto &part : agent->type->armor)
+		{
+			if (auto armour = agent->getArmor(part.first))
 			{
-				item->explode(state);
+				worn.push_back(armour);
 			}
-			else
-			{
-				agent->removeEquipment(state, item);
-			}
+		}
+		if (!worn.empty())
+		{
+			left = corrode(pickRandom(state.rng, worn), enzymeDebuffIntensity);
+		}
+	}
+	else
+	{
+		int parts = 6;
+		for (auto part : {BodyPart::Legs, BodyPart::Body, BodyPart::LeftArm, BodyPart::RightArm,
+		                  BodyPart::Helmet})
+		{
+			const int armour =
+			    getNaturalArmour(part) - std::max(1, enzymeDebuffIntensity / parts--);
+			remainingNaturalArmour[part] = std::max(0, armour);
+			left += std::max(0, -armour);
 		}
 	}
 
-	// Finally, reduce debuff
+	// Items share it by the squares they cover. Alien items are immune.
+	std::vector<sp<AEquipment>> items;
+	int squares = 0;
+	for (const auto &item : agent->equipment)
+	{
+		if (item->type->manufacturer != state.getAliens())
+		{
+			items.push_back(item);
+			squares += item->type->equipscreen_size.x * item->type->equipscreen_size.y;
+		}
+	}
+	if (left > 0 && squares > 0)
+	{
+		const int perSquare = std::max(1, left / squares);
+		for (const auto &item : items)
+		{
+			corrode(item,
+			        perSquare * item->type->equipscreen_size.x * item->type->equipscreen_size.y);
+		}
+	}
 
 	enzymeDebuffIntensity--;
 }
@@ -4503,7 +4574,7 @@ void BattleUnit::spawnEnzymeSmoke(GameState &state)
 {
 	// FIXME: Ensure this is proper, for now just emulating vanilla crudely
 	// This makes smoke spawned by enzyme grow smaller when debuff runs out
-	int divisor = std::max(1, 36 / enzymeDebuffIntensity);
+	int divisor = std::max(1, 18 / enzymeDebuffIntensity);
 	StateRef<DamageType> smokeDamageType = {&state, "DAMAGETYPE_SMOKE"};
 	// Power of 0 means no spread
 	state.current_battle->placeHazard(state, owner, {&state, id}, smokeDamageType, position,

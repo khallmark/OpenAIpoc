@@ -910,6 +910,97 @@ static bool test_turn_based_rounds_run_400_ticks()
 	return true;
 }
 
+// 0x5DE8F and FUN_000220AC
+static bool test_enzyme_eats_armour_then_items()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	auto enzyme = makeExactDamage(state, "ENZYME", DamageType::EffectType::Enzyme);
+	auto step = [&](const sp<BattleUnit> &unit, int ticks)
+	{ unit->updateStateAndStats(state, vanillaTicks(ticks)); };
+
+	auto soldier = makeSturdyUnit(state, battle, state.getPlayer(), findSoldierType(state), 1000);
+	soldier->agent->equipment.clear();
+	auto armour = soldier->agent->addEquipmentByType(
+	    state, {&state, "AEQUIPMENTTYPE_MEGAPOL_BODY_ARMOR"}, true);
+	TEST_REQUIRE((bool)armour, "no body armour on the soldier");
+	armour->armor = 100;
+	auto carry = [&](const UString &name, StateRef<Organisation> maker)
+	{
+		auto type = mksp<AEquipmentType>();
+		type->id = "AEQUIPMENTTYPE_TEST_" + name;
+		type->equipscreen_size = {1, 2};
+		type->manufacturer = maker;
+		state.agent_equipment[type->id] = type;
+		auto item = mksp<AEquipment>();
+		item->type = {&state, type->id};
+		item->armor = 1000;
+		soldier->agent->equipment.push_back(item);
+		return item;
+	};
+	auto item = carry("HUMAN_ITEM", state.getPlayer());
+	auto alienItem = carry("ALIEN_ITEM", state.getAliens());
+	soldier->applyDamage(state, 18, enzyme, BodyPart::Body, DamageSource::Blast, {});
+	step(soldier, 5);
+	TEST_CHECK(armour->armor == 100, "armour {0} before the first step", armour->armor);
+	step(soldier, 1);
+	TEST_CHECK(armour->armor == 82, "armour {0}, want 100 - 18", armour->armor);
+	step(soldier, 30);
+	TEST_CHECK(armour->armor == 7 && item->armor == 1000,
+	           "armour {0} and item {1}, want 7 and 1000", armour->armor, item->armor);
+	// 12 against 7 leaves 5: 2 for each of the item's 2 squares
+	step(soldier, 6);
+	TEST_CHECK(!soldier->agent->getArmor(BodyPart::Body) && item->armor == 996,
+	           "item {0}, want 996 and no armour left", item->armor);
+	step(soldier, 6);
+	TEST_CHECK(item->armor == 986 && alienItem->armor == 1000,
+	           "items {0} and {1}, want 986 and an untouched alien item", item->armor,
+	           alienItem->armor);
+
+	auto alien =
+	    makeSturdyUnit(state, battle, state.getAliens(), {&state, "AGENTTYPE_ANTHROPOD"}, 1000);
+	for (auto &part : alien->remainingNaturalArmour)
+	{
+		part.second = 50;
+	}
+	alien->applyDamage(state, 18, enzyme, BodyPart::Body, DamageSource::Blast, {});
+	step(alien, 6);
+	// The hit itself wears 18 x 3 / 50 = 1 off the body.
+	const std::map<BodyPart, int> want = {{BodyPart::Legs, 47},
+	                                      {BodyPart::Body, 46},
+	                                      {BodyPart::LeftArm, 46},
+	                                      {BodyPart::RightArm, 44},
+	                                      {BodyPart::Helmet, 41}};
+	for (const auto &[part, value] : want)
+	{
+		TEST_CHECK(alien->getNaturalArmour(part) == value, "part {0}: {1}, want {2}", (int)part,
+		           alien->getNaturalArmour(part), value);
+	}
+
+	// The shield meets the hit and then the enzyme, 18 points each.
+	const std::map<int, std::pair<int, int>> shields = {{50, {14, 0}}, {36, {0, 0}}, {30, {0, 6}}};
+	for (const auto &[charge, result] : shields)
+	{
+		auto unit = makeSturdyUnit(state, battle, state.getPlayer(), findSoldierType(state), 1000);
+		unit->agent->equipment.clear();
+		auto shield = mksp<AEquipment>();
+		shield->type = {&state, "AEQUIPMENTTYPE_PERSONAL_DISRUPTOR_SHIELD"};
+		shield->ammo = charge;
+		unit->agent->equipment.push_back(shield);
+		unit->updateDisruptorShield(state, 0);
+		unit->applyDamage(state, 18, enzyme, BodyPart::Body, DamageSource::Blast, {});
+		TEST_CHECK(unit->disruptorShieldCurrent == result.first &&
+		               unit->enzymeDebuffIntensity == result.second,
+		           "shield {0}: {1} left and {2} enzyme, want {3} and {4}", charge,
+		           unit->disruptorShieldCurrent, unit->enzymeDebuffIntensity, result.first,
+		           result.second);
+	}
+	state.agent_equipment.erase(item->type.id);
+	state.agent_equipment.erase(alienItem->type.id);
+	state.current_battle = nullptr;
+	return true;
+}
+
 // FUN_00063B34
 static bool test_hit_location()
 {
@@ -1219,6 +1310,7 @@ int main(int argc, char **argv)
 	    {"weight_and_leg_wounds_slow_units", test_weight_and_leg_wounds_slow_units},
 	    {"wounds_bleed_while_a_medikit_closes_them", test_wounds_bleed_while_a_medikit_closes_them},
 	    {"turn_based_rounds_run_400_ticks", test_turn_based_rounds_run_400_ticks},
+	    {"enzyme_eats_armour_then_items", test_enzyme_eats_armour_then_items},
 	    {"hit_location", test_hit_location},
 	    {"blasts", test_blasts},
 	    {"older_saves_get_the_right_parts", test_older_saves_get_the_right_parts},
