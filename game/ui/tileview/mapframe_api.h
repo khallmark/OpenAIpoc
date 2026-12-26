@@ -194,10 +194,22 @@ extern "C"
 		OAMapSprite sprite;
 	} OAEffect;
 
+	// A picture that the game asks for, such as a stop on a tour. The camera that takes it is
+	// yours. Keep the player's own camera for when the request ends.
+	typedef struct OAMapShot
+	{
+		float target[3]; // the middle of the picture, in tiles
+		float yaw;       // of the line of sight, radians clockwise from north
+		float pitch;     // of the line of sight, radians down from the horizon
+		float distance;  // from the eye to the target in tiles, 0 for a parallel view
+		float size[2];   // tiles to fit across and up the picture at the target
+	} OAMapShot;
+
 	typedef struct OAMapFrame
 	{
 		uint64_t id;                // never zero, new for every render call of a view
 		OAView view;                // OA_CITY or OA_BATTLE, and where the game's map is centered
+		const OAMapShot *shot;      // null while the camera is the player's
 		uint32_t width, height;     // logical size of the map surface
 		int32_t mapSize[3];         // in tiles
 		int32_t tileUnits[3];       // voxels in one tile
@@ -242,7 +254,8 @@ extern "C"
 #define OA_MAP_SCENE_SIZE                                                                          \
 	(sizeof(OAMapFrame) + sizeof(OAMapSprite) * 3 + sizeof(OAPartType) * 5 +                       \
 	 sizeof(OAMapPart) * 7 + sizeof(OALot) * 11 + sizeof(OAMapMount) * 13 +                        \
-	 sizeof(OAVehicle) * 17 + sizeof(OAUnit) * 19 + sizeof(OAItem) * 23 + sizeof(OAEffect) * 29)
+	 sizeof(OAVehicle) * 17 + sizeof(OAUnit) * 19 + sizeof(OAItem) * 23 + sizeof(OAEffect) * 29 +  \
+	 sizeof(OAMapShot) * 31)
 
 	typedef struct OAMapImage
 	{

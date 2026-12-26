@@ -24,7 +24,8 @@ own instance, and all calls come from the rendering thread.
 
 The camera is yours. The game asks `project`, `ray` and `scroll` about the image on
 screen, so keep the camera of that image until the next `render`. Input that arrives in
-between must not change their answers.
+between must not change their answers. A frame may ask for a `shot`, such as a stop on a
+tour. Show it with a camera of your own making and return to the player's when it ends.
 
 Each frame carries the scene: tiles with their pictures and solid shapes, vehicles,
 units, items, shots and hazards. The game leaves out undiscovered tiles, unseen enemies
