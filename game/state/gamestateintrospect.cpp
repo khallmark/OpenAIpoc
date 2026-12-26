@@ -906,8 +906,23 @@ UString introspectGameState(GameState &state, const UString &query)
 		}
 		UString built;
 		size_t pending = 0;
+		// The base screen draws this plan: rows from the top, '.' for floor that can be built on.
+		UString floor;
+		UString rooms;
+		int beds = 0, sleepers = 0;
 		if (state.current_base)
 		{
+			auto &base = *state.current_base;
+			beds = base.getCapacityTotal(FacilityType::Capacity::Quarters);
+			sleepers = base.getCapacityUsed(state, FacilityType::Capacity::Quarters);
+			for (int y = 0; y < Base::SIZE; y++)
+			{
+				floor += y > 0 ? "/" : "";
+				for (int x = 0; x < Base::SIZE; x++)
+				{
+					floor += base.corridors[x][y] ? "." : "#";
+				}
+			}
 			for (const auto &fac : state.current_base->facilities)
 			{
 				if (!fac || !fac->type)
@@ -920,11 +935,17 @@ UString introspectGameState(GameState &state, const UString &query)
 				}
 				built +=
 				    (built.empty() ? "" : ",") + format("{0}:{1}", fac->type.id, fac->buildTime);
+				rooms +=
+				    (rooms.empty() ? "" : "|") + format("{0}:{1}:{2}:{3}", fac->type.id, fac->pos.x,
+				                                        fac->pos.y, fac->type->size);
 			}
 		}
-		return format("buildable={0} pending={1} offer={2} base={3} costs={4}", idx, pending,
-		              out.empty() ? UString("-") : out, built.empty() ? UString("-") : built,
-		              costs.empty() ? UString("-") : costs);
+		return format("buildable={0} pending={1} offer={2} base={3} costs={4} floor={5} rooms={6} "
+		              "beds={7} sleepers={8}",
+		              idx, pending, out.empty() ? UString("-") : out,
+		              built.empty() ? UString("-") : built, costs.empty() ? UString("-") : costs,
+		              floor.empty() ? UString("-") : floor, rooms.empty() ? UString("-") : rooms,
+		              beds, sleepers);
 	}
 	// Which craft unlock what when recovered. Recovering a UFO force-completes its type's
 	// researchUnlock list (cityview.cpp:4376-4379), and that is the *only* way hidden UFO unlock
@@ -1175,7 +1196,7 @@ UString introspectGameState(GameState &state, const UString &query)
 			out += (out.empty() ? "" : "|") +
 			       format("{0}:{1}:flying={2},armed={3},crew={4},shifter={5},pax={6},city={7},"
 			              "transit={8},home={9},id={10},portal={11},row={12},fighters={13},"
-			              "at={14},idle={15},x={16},y={17}",
+			              "at={14},idle={15},x={16},y={17},bio={18}",
 			              idx, safeName, flying ? 1 : 0, armed ? 1 : 0, crew,
 			              veh->hasDimensionShifter() ? 1 : 0, pax, veh->city.id,
 			              veh->betweenDimensions ? 1 : 0,
@@ -1184,7 +1205,7 @@ UString introspectGameState(GameState &state, const UString &query)
 			              // Where it is parked, and whether it has orders: a crewed craft parked
 			              // at someone else's building with none is a squad nobody is using.
 			              veh->currentBuilding ? veh->currentBuilding.id : UString("-"),
-			              veh->missions.empty() ? 1 : 0, place.x, place.y);
+			              veh->missions.empty() ? 1 : 0, place.x, place.y, veh->getMaxBio());
 			idx++;
 		}
 		return format("craft={0} interceptors={1} detail={2}", idx, usable,
@@ -1419,10 +1440,11 @@ UString introspectGameState(GameState &state, const UString &query)
 				target = craft->missions.front().targetVehicle.id;
 			}
 			auto &out = own ? mine : ufos;
-			out += format("{0}{1}:{2}:{3},{4},{5}:hp={6}/{7}:shield={8}:speed={9}:target={10}",
+			out += format("{0}{1}:{2}:{3},{4},{5}:hp={6}/{7}:shield={8}:speed={9}:target={10}:"
+			              "crash={11}",
 			              out.empty() ? "" : "|", v.first, craft->type.id, at.x, at.y, at.z,
 			              craft->getHealth(), craft->getMaxHealth(), craft->getShield(),
-			              (int)craft->getSpeed(), target);
+			              (int)craft->getSpeed(), target, craft->type->crash_health);
 		}
 		return format("mine={0} ufos={1}", mine.empty() ? UString("-") : mine,
 		              ufos.empty() ? UString("-") : ufos);
