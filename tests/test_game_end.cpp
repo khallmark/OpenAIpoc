@@ -19,6 +19,10 @@ static bool test_defeat_messages()
 	TEST_REQUIRE(GameEvent(GameEventType::GameLost).message() ==
 	                 tr("The last X-COM base has fallen. Earth is lost to the Alien invasion."),
 	             "lose banner");
+	TEST_REQUIRE(!GameEvent(GameEventType::GameLostDebts).message().empty() &&
+	                 GameEvent(GameEventType::GameLostDebts).message() !=
+	                     GameEvent(GameEventType::GameLost).message(),
+	             "bankruptcy banner");
 	return true;
 }
 

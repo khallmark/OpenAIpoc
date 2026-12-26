@@ -308,7 +308,8 @@ class GameState : public std::enable_shared_from_this<GameState>
 	void updateUfoGrowth();
 	void updateItemMarket();
 	void updateOrgFinances();
-	void weeklyPlayerUpdate();
+	// Returns true if X-COM's debts end the game
+	bool weeklyPlayerUpdate();
 	int calculateFundingModifier() const;
 
 	void logEvent(GameEvent *ev);

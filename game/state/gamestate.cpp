@@ -2102,7 +2102,10 @@ void GameState::updateEndOfWeek(bool gameStart)
 	if (!gameStart)
 	{
 		fw().pushEvent(new GameEvent(GameEventType::WeeklyReport));
-		weeklyPlayerUpdate();
+		if (weeklyPlayerUpdate())
+		{
+			fw().pushEvent(new GameEvent(GameEventType::GameLostDebts));
+		}
 
 		int maxOrgTechLevel = 1;
 		for (auto &es : equipment_sets)
@@ -2127,7 +2130,7 @@ void GameState::updateEndOfWeek(bool gameStart)
 	}
 }
 
-void GameState::weeklyPlayerUpdate()
+bool GameState::weeklyPlayerUpdate()
 {
 	// Government funding, as UFO2P.EXE assesses it (non-4 file 0xF6880), after every
 	// organisation, the Government included, has been paid this week (updateOrgFinances).
@@ -2227,6 +2230,8 @@ void GameState::weeklyPlayerUpdate()
 		}
 	}
 	player->balance = player->balance - totalSalary - basesCosts;
+	// UFO2P.EXE file 0xC3548, the last act of the weekly pass
+	return player->balance < -5000;
 }
 
 // Recalculates AI organization and civilian finances, updating budgets and salaries

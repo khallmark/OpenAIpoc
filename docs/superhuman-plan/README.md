@@ -37,7 +37,7 @@ The opening economy (G4) is fixed in [#151](https://github.com/khallmark/OpenAIp
 | --- | --- | --- |
 | **NA-WEAR**, parts 2 and 3 | One hit can take any amount of an agent's health; the wearer's own damage modifier is not applied behind worn armour | One hit on some body parts is capped at a third of maximum health; the modifier applies |
 | **BD14a+BD16** | A lost base kills everyone and every craft in it | People and craft move to the next base |
-| **BD08, BD04, G8** | Organisation raids on bases need a reload; staff do not dilute the garrison; no bankruptcy | All three apply, so fixing them makes the game harder |
+| **BD08, BD04** | Organisation raids on bases need a reload; staff do not dilute the garrison | Both apply, so fixing them makes the game harder |
 | **UFO_GROWTH_STOP + VC-10** | UFO growth stops at raid 8 and there is no retaliation | Growth stops at raid 6, then a mass assault |
 
 A victory on today's engine is not yet a victory over the 1997 game. 04 names the endgame fixes that must land before that claim.

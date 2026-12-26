@@ -504,6 +504,9 @@ void Lab::update(unsigned int ticks, StateRef<Lab> lab, sp<GameState> state)
 						}
 					}
 					lab->current_project->dependencies.items.produceRemains(thisBase);
+					// Scored here, not by the screen that shows the event, which may not be open.
+					state->totalScore.researchCompleted += lab->current_project->score;
+					state->weekScore.researchCompleted += lab->current_project->score;
 
 					auto event = new GameResearchEvent(GameEventType::ResearchCompleted,
 					                                   lab->current_project, lab);

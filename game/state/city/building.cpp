@@ -843,6 +843,8 @@ void Building::detect(GameState &state, bool forced)
 	// attack -- and detection is not one of them: FUN_0006f964 raises an ordinary incident in a
 	// base building, not a base-defence mission. See docs/original-game/findings/base-defence.md.
 	detected = true;
+	state.totalScore.alienIncidents += ALIEN_INCIDENT_SCORE;
+	state.weekScore.alienIncidents += ALIEN_INCIDENT_SCORE;
 
 	fw().pushEvent(new GameBuildingEvent(GameEventType::AlienSpotted,
 	                                     {&state, Building::getId(state, shared_from_this())}));

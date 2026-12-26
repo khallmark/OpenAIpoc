@@ -86,6 +86,9 @@ UString GameEvent::message()
 			          "vanquished and victory is ours!");
 		case GameEventType::GameLost:
 			return tr("The last X-COM base has fallen. Earth is lost to the Alien invasion.");
+		case GameEventType::GameLostDebts:
+			return tr("X-COM cannot pay its debts and has been closed down. Earth is lost to the "
+			          "Alien invasion.");
 		default:
 			break;
 	}

@@ -182,6 +182,9 @@ void checkLabWork(const sp<GameState> &state)
 		auto topic = mksp<ResearchTopic>();
 		topic->type = lab->type;
 		topic->man_hours = 1;
+		topic->score = 7;
+		const auto scoreBefore = state->weekScore.researchCompleted;
+		const auto totalBefore = state->totalScore.researchCompleted;
 		const auto topicId = "RESEARCH_TEST_STARTING_" + id;
 		state->research.topics[topicId] = topic;
 		if (lab->type == ResearchTopic::Type::Engineering)
@@ -200,6 +203,10 @@ void checkLabWork(const sp<GameState> &state)
 			Lab::setResearch(labRef, {state.get(), topicId}, state);
 			Lab::update(TICKS_PER_HOUR, labRef, state);
 			check(topic->isComplete(), "Starting lab did not complete research");
+			// UFO2P.EXE file 0x10D5B0 scores the topic as it completes, whatever screen is open.
+			check(state->weekScore.researchCompleted == scoreBefore + 7 &&
+			          state->totalScore.researchCompleted == totalBefore + 7,
+			      "Completed research did not score");
 		}
 	}
 }

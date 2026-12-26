@@ -24,6 +24,8 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 | `G2` (`G1`, `G3`, `G9`, `SCORE-C7`) | Monday funding: old income credited; cut for good if the Government is hostile or earlier weeks sum below -2,400; score tier; stored cap at half the Government balance. | `game/state/gamestate.cpp` `GameState::weeklyPlayerUpdate` | `test_weekly_funding` `credit_cap_and_debit`, `cutoff_uses_the_previous_weeks`, `cutoff_boundaries` | `879d0d73` | "Hostile" is a float test below -50 (`BD09`). |
 | `G4` | A new game keeps the difficulty's opening balance and weekly income: 100,000 and 80,000 (140,000 - 10,000 x difficulty and 92,000 - 3,000 x difficulty). Nothing is paid or charged before the first Monday. [EXE `FUN_000b94c0`, file `0x11BC47` and `0x11BC5D`; resolved-facts 3.3] | `game/state/gamestate.cpp` `GameState::updateEndOfWeek` | `test_starting_base` `checkNewGameFunding`, all five difficulties | [#151](https://github.com/khallmark/OpenAIpoc/pull/151) | The original's two quiet Government debits are not reproduced: a new game leaves the Government 2,319,503 (observed), so its cap does not bind. Saves from older builds keep their old balance and income. |
 | `F-M1+F-M2+F-M3` (`F-M4`) | Weekly market: the row's first week picks the rule, not its maker. Unsold loot and X-COM goods decay by whole-number steps, and the standing stock cuts their price; city goods move 1% for each unit from the middle stock, at most 3%. | `game/state/city/economyinfo.cpp` `EconomyInfo::update` | `test_economy` | AI-1694 | Stock and price run row by row instead of in two passes. Only the order of random numbers differs. |
+| `G8` (`VC-14`) | X-COM is closed down when its balance is below -5,000 after the weekly bills. [EXE `FUN_00060ea4`, file `0xC3548`] | `gamestate.cpp` `GameState::weeklyPlayerUpdate` | `test_weekly_funding` `bad_debts_end_the_game` | AI-1695 | The harness still ends a run by its own rule (`tools/oa_victory.py` `bankrupt`). |
+| `SCORE-C1`, `SCORE-C4`, `SCORE-C6` | Research and incident points are booked in the simulation. A downed craft scores once. A falling craft is not charged for the buildings it hits. | `research.cpp` `Lab::update`; `building.cpp` `Building::detect`; `vehicle.cpp` `adjustRelationshipOnDowned`, `updateFalling` | `test_starting_base` `checkLabWork`; `test_city_rules` `detection_ufo2p_rules`, `downed_craft_scores_once`, `falling_craft_costs_no_city_damage` | AI-1695 | An X-COM craft lost to a crash without an attacker costs nothing. The original's only callers are in its projectile code, so this probably matches. |
 | `T1` | Takeover only if `rand(0..100) < raw - 100`; raw is twice the displayed percentage. Nothing flips at raw 100 or less: "displayed 49 or less" is safe. | `game/state/shared/organisation.cpp` `Organisation::takeOver` | `test_organisation` `takeover_roll_ufo2p_rules` | `dc0a0409` | No rate check at raw 200; nothing at 0, 1, 50. |
 | `T2` | Each organisation is tested once every 5 hours. | `organisation.h` `TICKS_PER_TAKEOVER_ATTEMPT` | same | `dc0a0409` | Random phase per organisation instead of the original's slot order; not limited to the human city. Fidelity only; no fix planned. |
 | `SCORE-C2` (`BD07`, `T12`) | The original's detection roll; crew weight x100 on Day 1 before 16:00; no forced detection of X-COM buildings. | `building.cpp` `Building::detect`, `updateDetection` | `test_city_rules` `detection_ufo2p_rules`, `detection_weights_from_exe` | `bc4bf2c5` | A timer per building (110 minutes at Superhuman) instead of five buildings every 5 minutes. |
@@ -45,8 +47,8 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 
 | Engine is | Keys, in fix order | Blocks |
 | --- | --- | --- |
-| harsher | `NA-WEAR` parts 2 and 3; `BD14a+BD16`; `F02+F05` (`F01`, `F06`, `T13`); `BD03` (`BD05`); `F11b` (`F12`); `SCORE-C6`; `SCORE-C1` | 3.1 |
-| softer | `G8` (`VC-14`); `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `RR-12+RR-13`; `V-AG-01` (`V-AG-02`, `V-AG-04`); `RR-09+RR-10+F-M12`; `F-M7`; `T10`; `F9`; `F6` reset; `F15b`; `BD13`; `BD14b` (`F-M13`, `F10`) | 3.2 |
+| harsher | `NA-WEAR` parts 2 and 3; `BD14a+BD16`; `F02+F05` (`F01`, `F06`, `T13`); `BD03` (`BD05`); `F11b` (`F12`) | 3.1 |
+| softer | `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `RR-12+RR-13`; `V-AG-01` (`V-AG-02`, `V-AG-04`); `RR-09+RR-10+F-M12`; `F-M7`; `T10`; `F9`; `F6` reset; `F15b`; `BD13`; `BD14b` (`F-M13`, `F10`) | 3.2 |
 | harsher, endgame | `TD12` (`TD13`); `T4/F14` (`F21`, `VC-11`); `BD02` | 3.3 |
 | pair, endgame | `UFO_GROWTH_STOP+VC-10` (`RR-15`, `VC-9`, `F4`, `F5`): the stop is late (harsher) and the wave is missing (softer) | 3.3 |
 | neutral or mixed | `BD09` (`F13-thresholds`, `F-M15`, `G13`); `F11`; `F7`; `TD17+SCORE-C0` (`TD18`); `RAID-UNITS` (new key); `F17` (unbound, no change planned); `V-AG-14` (do not port) | 3.4 |
@@ -62,7 +64,7 @@ Findings that match, or are low-impact with no action, are in `evidence/findings
 3. **No runtime switches.** There are no `OpenApoc.Fidelity.*` options and none will be added. A benchmark arm is two binaries: the fix commit and its parent. For landed rules the pairs are the fix commits of 1.1 on `kevinhallmark/strategic-coach` (`T1` and `T2` share one). Before and after on develop compares the whole December bundle, not one rule.
 4. **Data fixes are fixes.** `base_gamestate` is generated and untracked. A change in `tools/extractors/` or a patch file needs a fresh extraction, and its test must fail on stale data. A benchmark run records the hash of the game state it loaded as well as the engine commit. For a rule that lives only in data (the research chain), the control arm is the same binary on older data.
 5. **Keep upstream's design:** its names, data model and APIs. Depart only with binary evidence or a proven bug, stated in the commit message (section 5).
-6. **Re-baseline** after the first group (3.1) and again after each softer fix that changes fights or cash (`G8`, `BD08` with the roster bundle, the market rules). 06 owns the protocol.
+6. **Re-baseline** after the first group (3.1) and again after each softer fix that changes fights or cash (`BD08` with the roster bundle). 06 owns the protocol.
 
 ---
 
@@ -130,24 +132,13 @@ Order: `NA-WEAR` parts 2 and 3, `BD14a+BD16`, `F02+F05`, `BD03`, then the three 
 - **Play.** Garrison sizing in 03 can then use 4 to 22 attackers instead of "up to 36".
 - **Risk.** The cap code is shared with the roster bundle (3.2).
 
-#### `F11b`, `SCORE-C6`, `SCORE-C1` - three small ones
+#### `F11b` - a victim is not its own ally
 
 - **`F11b`. Original:** the victim's organisation is left out of the "allies of the victim" loop; a kill by the victim's own organisation changes nothing. [EXE TACP `FUN_00060720`] **Engine:** the loop leaves out only the attacker's organisation and Civilians, so the victim's organisation, which is allied to itself, pays 5 twice: 35 instead of 30, or 10 instead of 5. [ENGINE `battleunit.cpp` `BattleUnit::die`] **Change:** exclude the victim's organisation; skip the block when attacker and victim share one. The stun block further down the same file has the same loop; fix both. **Test first:** `kill_victim_not_own_ally` in `test_org_relations.cpp` (Government 60 ends at 30, not 25). **Play:** none.
-- **`SCORE-C6`. Original:** only the Overspawn is charged for scenery it ploughs through; a falling craft never is. [EXE `FUN_00041644`, both callers behind a movement-type test] **Engine:** `VehicleMover::updateFalling` charges the tile's value for any falling craft over a building. **Change:** delete that charge and its comment. **Test first:** `falling_vehicle_is_not_charged` in `test_city_damage_score.cpp`. **Play:** until then, shoot UFOs down away from buildings.
-- **`SCORE-C1`. Original:** research score is added in the simulation, once per topic. **Engine:** the research score and the -30 incident score are added in `CityView` event handlers and are lost if another screen is on top. [ENGINE `game/ui/tileview/cityview.cpp`] **Change:** book both where the event is raised (`Lab::update`, `Building::detect`). **Test first:** `research_score_credited_in_update` in `test_research.cpp`. **Play:** today a missed handler loses a penalty as well as a bonus; the harness must keep the city view on top.
 
 ### 3.2 Softer group: the engine is easier than the original
 
-Land these after the re-baseline; each makes the game harder. Order: `G8`, `BD08`, the roster bundle, `RR-12+RR-13`, `V-AG-01`, then the rest in any order.
-
-#### `G8` - bankruptcy
-
-- **Original.** The last act of every funding pass: defeat if the balance is strictly below -5,000. [EXE `FUN_00060ea4`, file `0xC3548`]
-- **Engine.** No such test; `GameLost` is raised only at the last base. The harness ends a run on a different, three-part rule. [ENGINE `gamestate.cpp` `weeklyPlayerUpdate`; `tools/oa_victory.py` `bankrupt`]
-- **Change.** After the overhead line: `if (player->balance < -5000)` raise game-lost with the original's bad-debts text. It must not run at new game (trap 4.2).
-- **Test first.** `bankruptcy` in `test_weekly_funding.cpp`: -5,000 survives, -5,001 ends; nothing at new game.
-- **Play.** With funding cut, 100,000 in hand and only the starting overheads of 22,700, the Mondays read 77,300, 54,600, 31,900, 9,200, -13,500: defeat on the fifth [DERIVED]. 01's cut ladder (EC-39) plans for it.
-- **Risk.** Campaigns that limp on today will end, so survival numbers drop.
+Land these after the re-baseline; each makes the game harder. Order: `BD08`, the roster bundle, `RR-12+RR-13`, `V-AG-01`, then the rest in any order.
 
 #### `BD08` - organisation raids on X-COM bases (with `BD10`, `BD11`)
 
@@ -247,7 +238,7 @@ Order: `TD12`, `T4/F14`, then the growth stop and the wave in one commit, then `
 ## 4. Traps
 
 1. **The Corporate Boss exemption is the turret record.** `Agent::applyBattleDifficulty` skips the type `AGENTTYPE_CORPORATE_BOSS`. That record (record 5, image id 0x15) *is* the base turret: the data gives it health 500, armour 35 and the gun-emplacement damage modifier. In the original the tactical program creates and scales turrets, so the exemption never reaches them. Today it does nothing: no code spawns that type, and turrets are separate patch types. If the turret fix spawns record 5 as the turret, turrets will skip scaling and stay at 500 and 35. Keep distinct turret type ids, or remove the exemption, and let `turret_record` prove it; the existing scaling test leaves that type out and would not notice.
-2. **`G8` at new game.** Since `G4` landed, `weeklyPlayerUpdate` does not run at new game, so a bankruptcy test added to it needs no guard. Keep it inside that function: `updateEndOfWeek(true)` still runs at new game.
+2. **Bankruptcy at new game.** The test for bad debts is the last line of `weeklyPlayerUpdate`, which does not run at new game. Keep it inside that function: `updateEndOfWeek(true)` still runs at new game for the market.
 3. **Tests that assert the wrong rule.** Each passes today and must change with its fix:
 
 | Test | File | Asserts | Fix |
@@ -332,7 +323,6 @@ Each goes with the fix named, or in a documentation commit.
 | --- | --- | --- |
 | `docs/campaign-plan.md`, body text (a banner at its top lists the errors) | Takeover every 125 minutes at any infiltration; stations inert; Organic Factory stops growth | `T1`/`T2`; 4 turrets a station; Control Chamber (3.3) |
 | `ufogrowth.h`; `ufoincursion.h` | Gate justified from UFOpaedia prose; threshold "is NOT type_percent" | `FUN_0006edac`, `FUN_000b4538` case 7; the threshold is the package slot's percentage |
-| `vehicle.cpp`, comment in `VehicleMover::updateFalling` | The original charges any vehicle that clears building scenery | Only the Overspawn (`SCORE-C6`) |
 | `agent.cpp`, comment in `applyBattleDifficulty` | "UFO2P skips record 0x15" | 0x15 is the image id; the record is 5, the base turret |
 | `doc/damage-spec.md` | "Humans have natural armour 0"; shield collapse "not fixed" | Guards have up to 25 before scaling; the shield rule is in this fork |
 | `docs/original-game/findings/O2-cargo-seize-pass2.md`; `evidence/validation_register.md` rows `F-M13`, `F10` | `worth` is always zero, or unbound | Bound: the `BD14b` refuter row and 3.2 |

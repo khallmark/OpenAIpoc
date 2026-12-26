@@ -242,7 +242,7 @@ BM-12 and BM-17 to BM-19 measure the owner's pillars: expand bases, manufacture 
 | `progress.battles` | Calls of `fight`: 59 against 69 debriefings in December; a re-entered battle counts again |
 | `metrics.ufos_downed`, `metrics.tactical_missions` | Score points, not counts |
 | `metrics.armed` | Soldiers holding any weapon, loaded or not |
-| `exit: bankrupt` | A harness rule: funding cut, balance below +5,000, nobody armed. The original ends below -5,000 after a Monday [EXE G8]; the engine has no such end. In December it ended two runs at +2,669 and +3,970 while two played on below -44,000 |
+| `exit: bankrupt` | A harness rule: funding cut, balance below +5,000, nobody armed. The original ends below -5,000 after a Monday [EXE G8], and so does the engine since AI-1695. In December it ended two runs at +2,669 and +3,970 while two played on below -44,000 |
 | `exit: restart_failed` | After four restarts the checkpoint is retired and the counters zeroed. Unreachable under `--validation`; the learner does not pass it |
 
 ## 4. Reward: problems and proposed fixes
