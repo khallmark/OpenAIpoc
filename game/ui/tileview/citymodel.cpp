@@ -273,11 +273,13 @@ void Builder::scenery()
 			auto &model = models[t];
 			if (!hasAuthored(name))
 				continue;
-			model = authored(name, {{"tile", [t](double u, double v) { return tileUV(t, u, v); }}});
+			auto pictures = paving;
+			pictures["tile"] = [t](double u, double v) { return tileUV(t, u, v); };
+			model = authored(name, pictures);
 			clad(*model);
 		}
 		if (models[t])
-			place(models[t], p);
+			place(models[t], p, 0, 1, 24, Part::Rebuilt);
 	}
 }
 
