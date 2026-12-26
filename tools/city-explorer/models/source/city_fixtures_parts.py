@@ -9,8 +9,10 @@ from city_parts import Part, export  # noqa: E402
 
 # Outer sides stop short of the tile, so that none shares a plane with the building.
 E = 15.95
-# The voxels put the road before the bays at 4. The bays meet it there.
-APRON = 4
+# The road before the bays meets the street at 2, below its voxels, which reach 4.
+APRON = 2
+# A hoverbike is 10 high. A doorway of 8.5 keeps it out of the solid voxels.
+LINTEL = APRON + 8.5
 
 
 def tile(shift=0, height=None):
@@ -43,19 +45,18 @@ class Fixture(Part):
 
     def road(self, z, clear):
         """Lay the painted road. West of `clear` something stands in front of it in the
-        picture. The stripe is painted .75 off the middle."""
-        def paint(shift):
-            _, project = tile(shift, height=2)
-            return "tile", lambda x, y, z: project(x, min(max(y + .75, -15), 15.5), z)
+        picture. Four lanes put its kerbs and its stripe where the next street has them."""
+        lanes = ((-16, -15.5), (-10.25, -10.4), (0, 1.1), (10.25, 9.4), (16, 15.5))
         x = -16
-        while x < clear:
-            X = min(x + 8 - (x + 4) % 8, clear)
+        while x < 16:
+            X = min(x + 8 - (x + 4) % 8, clear) if x < clear else 16
             shift = 0
-            while x + shift < 4:
+            while x + shift < clear:
                 shift += 8
-            self.top(x, X, -16, 16, z, paint(shift))
+            _, project = tile(shift, height=2)
+            for (y, v), (Y, V) in zip(lanes, lanes[1:]):
+                self.top(x, X, y, Y, z, ("tile", lambda a, b, c: project(a, v if b == y else V, c)))
             x = X
-        self.top(clear, 16, -16, 16, z, paint(0))
 
 
 def broken(place):
@@ -68,7 +69,7 @@ def bay(name, wall, crest):
     """The wall across a bay, from x = `wall`, with its opening between two buttresses.
     Its ragged top is `crest` high in the picture."""
     p = Fixture(name)
-    side, lintel, front = 10, 12.5, 13
+    side, front = 10, 13
     # The floor darkens inwards.
     for x, X, ink in ((wall, 5, 147), (5, 9, 146), (9, 13, 27), (13, E, 26)):
         p.top(x, X, -side, -.75, APRON, ink)
@@ -77,12 +78,12 @@ def bay(name, wall, crest):
     p.east(E, -side, side, 0, APRON, 26)
     # Both cheeks of the opening, in shade at the back.
     for x, X, ink in ((wall, 7, 110), (7, front, 27)):
-        p.north(side, x, X, APRON, lintel, ink)
-        p.south(-side, x, X, APRON, lintel, ink, .9)
+        p.north(side, x, X, APRON, LINTEL, ink)
+        p.south(-side, x, X, APRON, LINTEL, ink, .9)
     p.north(side, front, E, APRON, 16, 27)
     p.south(-side, front, E, APRON, 16, 27)
-    p.under(wall, front, -side, side, lintel, 147)
-    p.east(front, -side, side, lintel, 16, 26)
+    p.under(wall, front, -side, side, LINTEL, 147)
+    p.east(front, -side, side, LINTEL, 16, 26)
     for y, Y in ((-E, -side), (side, E)):
         p.east(E, y, Y, 0, 16, 26)
         p.top(front, E, y, Y, 16, 26)
@@ -106,12 +107,12 @@ def south_bay():
     p.west(-E, -E, back, 0, 2, 86)
     p.north(-E, -E, wall, 2, 16, broken(lambda x, y: -x))
     p.north(-E, -E, wall, 0, 2, 86)
-    p.east(wall, -10, back, APRON, 12.5, 110)
+    p.east(wall, -10, back, APRON, LINTEL, 110)
     p.top(-E, wall, back, E, ground, 105)
     p.west(-E, back, E, 0, ground, 82)
     p.south(E, -E, wall, 0, ground, 82)
-    p.west(wall, back, 10, ground, APRON, 86)
-    p.west(wall, back, 10, 12.5, 16, 86)
+    p.east(wall, back, 10, APRON, ground, 86)
+    p.west(wall, back, 10, LINTEL, 16, 86)
     p.west(wall, 10, E, ground, 16, 86)
     return p
 
@@ -125,12 +126,11 @@ def north_bay():
     p.west(-E, back, E, 0, 2, 86)
     p.south(E, -E, wall, 2, 16, tile())
     p.south(E, -E, wall, 0, 2, 86)
-    p.east(wall, back, 10, APRON, 12.5, 110)
+    p.east(wall, back, 10, APRON, LINTEL, 110)
     p.top(-E, wall, -E, back, ground, 87)
     p.west(-E, -E, back, 0, ground, 86)
     p.north(-E, -E, wall, 0, ground, 86)
-    p.west(wall, -10, back, ground, APRON, 86)
-    p.west(wall, -10, back, 12.5, 16, 86)
+    p.west(wall, -10, back, LINTEL, 16, 86)
     p.west(wall, -E, -10, ground, 16, 86)
     return p
 
