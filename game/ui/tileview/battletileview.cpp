@@ -879,9 +879,10 @@ void BattleTileView::render()
 
 			if (scene3d)
 			{
-				renderSceneOverlay(r, zFrom, zTo, targetIconLocations, waypointLocations,
-				                   waypointImageSource, unitsToDrawSelectionArrows,
-				                   unitsToDrawFocusArrows);
+				if (!Tour::running())
+					renderSceneOverlay(r, zFrom, zTo, targetIconLocations, waypointLocations,
+					                   waypointImageSource, unitsToDrawSelectionArrows,
+					                   unitsToDrawFocusArrows);
 				if (auto fire = nearestFire())
 				{
 					fireEncountered = true;
@@ -1485,7 +1486,7 @@ void BattleTileView::render()
 				}
 			}
 
-			if (revealWholeMap)
+			if (revealWholeMap && !Tour::running())
 			{
 				static const Vec2<float> offset = {-13.0f, -19.0f};
 				static const Vec2<float> offsetTU = {13.0f, -5.0f};
