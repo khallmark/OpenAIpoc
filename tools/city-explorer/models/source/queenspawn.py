@@ -223,6 +223,8 @@ def build():
     stations = [-18.5, -18.3, -17.9, -17.1, -16.0, -15.0, -13.8, -12.4, -11.0, -9.4, -7.6, -6.0] + [-4.4 + 1.5 * k for k in range(24)] + [31.6, 33.0, 34.2, 35.0]
     rows = [[m.v(surface(i * TAU / sides, y), trunk(y)) for i in range(sides)] for y in stations]
     m.grid(rows, HIDE, wrap=True, flip=False)
+    m.cap(rows[0], HIDE, flip=True)
+    m.cap(rows[-1], HIDE)
 
     # Tentacles: a flared root that leaves the head on a tangent.
     for i, p in enumerate(paths, 1):
@@ -244,7 +246,7 @@ def build():
             r *= lerp(0.3, 1.0, smoothstep(0.0, 0.055, t))
             # The sprites end every tentacle in a club twice its width.
             return r + 0.55 * smoothstep(0.885, 0.945, t) - 0.12 * smoothstep(0.97, 1.0, t)
-        m.tube(p, radius, SKIN, sides=10, weight=weight, mask=lambda t: t, caps=False)
+        m.tube(p, radius, SKIN, sides=10, weight=weight, mask=lambda t: t)
         # Two-pronged claw, like a cloven hoof.
         m.bone = f"tentacle{i}_{JOINTS}"
         end, d = p[-1], (p[-1] - p[-4]).normalized()
@@ -267,16 +269,18 @@ def build():
     inner = [(5.6, 2.95), (5.2, 2.6), (4.0, 2.3), (2.4, 1.6), (1.2, 0.7), (1.0, 0.02)]
     throat = [[m.v(at(f, i * TAU / n, r)) for i in range(n)] for f, r in inner]
     m.grid(throat, GILL, wrap=True, flip=True)
+    m.cap(rings[0], SKIN)
+    m.cap(throat[-1], GILL, flip=True)
     for count, f, r, size in ((13, 5.2, 2.55, 1.25), (10, 4.0, 2.2, 1.0)):
         for i in range(count):
             a = (i + 0.5 * (count == 10)) * TAU / count
-            m.tube([at(f, a, r + 0.1), at(f + 0.1, a, r - 0.55 * size), at(f + 0.45, a, r - 1.05 * size)], lambda t: [0.30, 0.19, 0.015][round(t * 2)] * size, CLAW, sides=6, caps=False)
+            m.tube([at(f, a, r + 0.1), at(f + 0.1, a, r - 0.55 * size), at(f + 0.45, a, r - 1.05 * size)], lambda t: [0.30, 0.19, 0.015][round(t * 2)] * size, CLAW, sides=6)
 
     # Raised, branching veins over the hump. (degrees from the top, y)
     def vein(path, size):
         pts = []
         for (a0, y0), (a1, y1) in zip(path, path[1:]):
-            pts += [(lerp(a0, a1, k / 5), lerp(y0, y1, k / 5)) for k in range(5)]
+            pts += [(lerp(a0, a1, k / 4), lerp(y0, y1, k / 4)) for k in range(4)]
         pts.append(path[-1])
         for _ in range(2):
             pts = [pts[0]] + [tuple((a[c] + 2 * b[c] + d[c]) / 4 for c in (0, 1)) for a, b, d in zip(pts, pts[1:], pts[2:])] + [pts[-1]]
@@ -301,8 +305,7 @@ def build():
         frame = (q - p).to_track_quat("Z", "Y").to_matrix().to_4x4()
         m.bone = trunk(y)
         m.xf = Matrix.Translation(p) @ frame
-        m.lathe([(-0.25, r * 1.8), (r * 0.30, r * 1.25), (r * 0.42, r * 0.95), (r * 0.25, r * 0.75)], VEIN, axis="z", sides=9, caps=False, flow=1)
-        m.lathe([(r * 0.25, r * 0.76), (-0.02, 0.0)], GILL, axis="z", sides=9, caps=False, flow=1)
+        m.lathe([(-0.25, r * 1.8), (r * 0.30, r * 1.25), (r * 0.42, r * 0.95), (r * 0.25, r * 0.75, GILL), (-0.02, 0.0)], VEIN, axis="z", sides=9, flow=1)
         m.xf = Matrix()
     for k in range(8):
         for s in (1, -1):

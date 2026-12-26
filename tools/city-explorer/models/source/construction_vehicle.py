@@ -73,7 +73,8 @@ def build():
         m.box((s * 1.52 - 0.24, -7.66, 0.36), (s * 1.52 + 0.24, -6.85, 1.14), TRIM, 0.10)
         m.box((s * 1.52 - 0.17, -7.55, 1.10), (s * 1.52 + 0.17, -6.30, 1.30), TRIM, 0.07)
         m.lathe([(-7.64, 0.17), (-7.74, 0.15), (-7.76, 0.0)], LAMP, at=(s * 1.52, 0, 0.72), sides=12, caps=False, flow=-1)
-        spot(m, (s * 1.90, 3.25, 3.42), 0.19, TRIM, LAMP, stem=0.55)
+        spot(m, (s * 1.90, 3.25, 3.42), 0.19, TRIM, LAMP, stem=0.90)
+        m.lathe([(-3.53, 0.18), (-3.56, 0.18), (-3.57, 0.13)], TRIM, at=(s * 1.90, 0, 3.42), sides=12)
 
         # Side pod: a deep rounded nose that sweeps up to a pointed tail.
         rows = [oval(s * x, f, z, a, b, 22, power=0.9) for f, x, z, a, b in (
@@ -94,7 +95,8 @@ def build():
         # Rear frame, bumper horns and tail lamps.
         m.box((s * 3.72 - 0.16, 6.36, 0.20), (s * 3.72 + 0.16, 6.60, 3.02), TRIM, 0.05)
         m.box((s * 2.5 - 0.14, 6.40, 0.30), (s * 2.5 + 0.14, 7.30, 0.62), TRIM, 0.05)
-        m.lathe([(7.52, 0.17), (7.66, 0.15), (7.72, 0.0)], RED, at=(s * 3.05, 0, 0.55), sides=12, caps=False)
+        m.lathe([(7.42, 0.21), (7.54, 0.20), (7.56, 0.16)], TRIM, at=(s * 3.05, 0, 0.55), sides=12)
+        m.lathe([(7.52, 0.17), (7.66, 0.15), (7.72, 0.0)], RED, at=(s * 3.05, 0, 0.55), sides=12)
         m.lathe([(6.58, 0.17), (6.68, 0.15), (6.74, 0.0)], RED, at=(s * 3.72, 0, 2.62), sides=12, caps=False)
     # Tail bumper: a deep chrome channel with a rolled lip above and below.
     m.box((-4.05, 7.20, 0.22), (4.05, 7.46, 0.92), TRIM, 0.08)

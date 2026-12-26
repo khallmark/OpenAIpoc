@@ -41,7 +41,7 @@ def tracker():
     loft(m, look.jade, [ring(24, 24, 150), ring(31, 32, 162), ring(37, 38, 178), ring(38, 39), ring(35, 36, None, 3)], caps=(True, False))
     loft(m, look.steel, [ring(35, 36, None, 3), ring(33, 34, None, 5), ring(30, 31, None, 4)], caps=(False, False))
     loft(m, look.new("screen.visor", 0x0C0E10, 0.28, 0.0), [ring(30.5, 31.5, None, 2), ring(30, 31, None, 4)], caps=(False, True))
-    m.lathe([(-36, 13), (-44, 12), (-44, 12), (-44, 7), (-56, 6), (-58, 0)], look.chrome, axis="x", at=(0, 6, 196), sides=12, caps=False)
+    m.lathe([(-31, 13), (-44, 12), (-44, 12), (-44, 7), (-56, 6), (-58, 0)], look.chrome, axis="x", at=(0, 6, 196), sides=12, caps=False)
     strap(m, look.chrome, [(-52, 6, 190), (-52, 9, 240), (-52, 13, 290), (-52, 17, 338)], (0, 1, 0), lambda t: lerp(10, 5, t), 3)
     done(m.object())
 

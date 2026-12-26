@@ -48,13 +48,13 @@ def fingers(m, look, spans, start, stop, thick=0.13, segments=2):
 def back(m, look, front, rear):
     """Black core behind the fingers, closed by a chrome ring."""
     m.lathe([(front, 0.84), (rear - 0.10, 0.84)], look.black, sides=20)
-    m.lathe([(rear - 0.11, 0.74), (rear - 0.05, 0.72), (rear - 0.05, 0.60), (rear - 0.09, 0.58)], look.chrome, sides=20, caps=False, flow=1)
+    m.lathe([(rear - 0.11, 0.74), (rear - 0.05, 0.72), (rear - 0.05, 0.60), (rear - 0.11, 0.58)], look.chrome, sides=20, caps=False, flow=1)
 
 
 def hub(m, look, front, size, long, bore):
     m.lathe([(front + 0.02, size), (front - long + 0.03, size), (front - long, size - 0.03), (front - long, size - 0.03), (front - long, bore + 0.03),
              (front - long, bore + 0.03), (front - long + 0.03, bore), (front + 0.05, bore)], look.chrome, sides=18, caps=False, flow=-1)
-    m.lathe([(front + 0.03, bore), (front + 0.04, 0)], look.void, sides=12, caps=False, flow=-1)
+    m.lathe([(front + 0.05, bore), (front + 0.06, 0)], look.void, sides=18, caps=False, flow=-1)
 
 
 def round_nose(m, mat, x, y, z, size, long, sides=6):
@@ -67,7 +67,7 @@ def m4000():
     f, b = -0.58, 0.58
     cells = [c for k in range(4) for c in ((45 + 90 * k, 30, 0.59, 0.27), (90 + 90 * k, 15, 0.74, 0.085))]
     rim = bored(m, look, f, 0.14, 0.93, cells, 0.30, 12)
-    skirt(m, look, rim, [(f, 0.93), (f + 0.02, 0.975), (f + 0.08, 1), (f + 0.62, 1)])
+    skirt(m, look, rim, [(f, 0.93), (f + 0.02, 0.975), (f + 0.08, 1), (f + 0.62, 1), (f + 0.62, 0.81)])
     fingers(m, look, [(11.25 + 22.5 * k, 9.6) for k in range(16)], f + 0.60, b, segments=1)
     back(m, look, f + 0.5, b)
     for k in range(4):
@@ -98,7 +98,7 @@ def high_explosive():
     m = begin("clip", 1.42)
     f, b = -0.5, 0.5
     rim = bored(m, look, f, 0.24, 0.93, [(22.5 + 45 * k, 22.5, 0.62, 0.155) for k in range(8)], 0.24, 10)
-    skirt(m, look, rim, [(f, 0.93), (f + 0.02, 0.975), (f + 0.08, 1), (f + 0.36, 1), (f + 0.36, 1), (f + 0.36, 0.84)])
+    skirt(m, look, rim, [(f, 0.93), (f + 0.02, 0.975), (f + 0.08, 1), (f + 0.36, 1), (f + 0.36, 1), (f + 0.36, 0.82)])
     hub(m, look, f, 0.28, 0.16, 0.13)
     # Eight claws with slanted tips.
     for k in range(8):
@@ -132,8 +132,9 @@ def incendiary():
     cap = look.new("cap.paint", 0xF2D818, 0.4, 0.0, grime=(0x6A4A08, 0.4))
     for k in range(12):
         a = math.radians(30 * k)
-        m.lathe([(f + 0.36, 0.17), (f + 0.36, 0.17), (b - 0.39, 0.17)], look.rust, at=(0.98 * sin(a), 0, 0.98 * cos(a)), sides=8, caps=False)
-        m.lathe([(f + 0.355, 0.17), (f + 0.355, 0)], cap, at=(0.98 * sin(a), 0, 0.98 * cos(a)), sides=8, caps=False, flow=-1)
+        front, rear = m.lathe([(f + 0.355, 0.17), (b - 0.39, 0.17)], look.rust, at=(0.98 * sin(a), 0, 0.98 * cos(a)), sides=8, caps=False)
+        m.cap(front[0], cap)
+        m.cap(rear[0], look.rust, flip=True)
     done(m.object())
 
 

@@ -133,7 +133,9 @@ def turbine(M, r, k, cowl, rib, tail, n=48, busy=False):
     lip = arc((-2.30, 0.715), (-2.28, 0.885), 0.25, 8 if fine else 6)
     groove = [(-1.54, 0.90), (-1.52, 0.87), (-1.41, 0.87), (-1.39, 0.90)] if fine else []
     m.lathe(s([(-1.30, 0.70), (-2.05, 0.703)] + [(*at, M.chrome) for at in lip[:-1]] + [lip[-1], (-1.88, 0.908)] + groove + [(-1.16, 0.895), (-1.14, 0.945, M.copper), (-1.02, 0.945, M.copper), (-0.99, 0.90), (-0.80, 0.84), (-0.69, 0.62)]), cowl, sides=n, caps=False, flow=1)
-    m.lathe(s([(-1.30, 0.71), (-1.29, 0.0)]), M.black, sides=n // 2, caps=False, flow=-1)
+    # The backing disc uses half as many sides. Its flats must span the intake.
+    backing = max(0.71, 0.70 / cos(pi / (n // 2)))
+    m.lathe(s([(-1.30, backing), (-1.29, 0.0)]), M.black, sides=n // 2, caps=False, flow=-1)
     fan = rotor(M, q, k, -1.98, 0.23, 0.692, 0.50, 22 if fine else 18, n // 2, (1.92, 0.42, 16 if fine else 12), fine)
     # Core: ribs over black machinery, then a clamp ring.
     m.lathe(s([(-0.75, 0.62), (0.5, 0.62)]), M.works, sides=n // 2, caps=False)
@@ -176,7 +178,8 @@ def booster(M, q, k, cowl, rib, n=28):
         lip = [(*at, M.chrome) for at in lip[:-1]] + lip[-1:]
     groove = [(-0.50, 0.28), (-0.48, 0.25), (-0.38, 0.25), (-0.36, 0.28)] if fine else []
     m.lathe(s([(-0.55, 0.212), (-0.74, 0.212)] + lip + [(-0.70, 0.284)] + groove + [(-0.14, 0.28), (-0.10, 0.20)]), cowl, sides=n, caps=False, flow=1)
-    m.lathe(s([(-0.55, 0.215), (-0.545, 0.0)]), M.black, sides=n // 2, caps=False, flow=-1)
+    backing = max(0.215, 0.212 / cos(pi / (n // 2)))
+    m.lathe(s([(-0.55, backing), (-0.545, 0.0)]), M.black, sides=n // 2, caps=False, flow=-1)
     fan = rotor(M, q, k, -0.77, 0.072, 0.208, 0.17, 14 if fine else 12, 16 if fine else 12, (1.74, 0.125, 9), fine)
     m.lathe(s([(-0.12, 0.21), (0.75, 0.21)]), M.works, sides=n // 2, caps=False)
     for i in range(6):
@@ -307,9 +310,12 @@ def rail(m, M, x, s):
 
 
 def standard(m, M):
-    for s in (-1, 1):
-        pad(m, M, (s * 1.10, 0.12, -0.10), 0.36)
-        pipe(m, M.steel, [(s * 0.50, 0.12, 0.10), (s * 0.78, 0.12, 0.16), (s * 1.08, 0.12, 0.10)])
+    # The plate shows transverse ovals under the intake and nozzle.
+    for y in (-0.83, 0.90):
+        m.xf = Matrix.Scale(1.86, 4, (1, 0, 0))
+        pad(m, M, (0, y, -1.00), 0.56)
+        m.xf = Matrix()
+        pipe(m, M.steel, [(0, y, -0.78), (0, y * 0.90, -0.68), (0, y * 0.80, -0.54)], 0.11)
 
 
 def deluxe(m, M):
@@ -351,6 +357,9 @@ def special(m, M):
         m.box((-0.95, y, -0.12), (0.95, y + 0.22, 0.10), M.black, 0)
         for s in (-1, 1):
             m.box((s * 0.70 - 0.07, y, 0.05), (s * 0.70 + 0.07, y + 0.20, 1.40), M.graphite, 0)
+            # Hang the drive from the same crossbars as the upper boosters.
+            x = s * 0.31
+            m.box((x - 0.05, y + 0.07, -0.83), (x + 0.05, y + 0.17, -0.08), M.graphite, 0)
     for s in (-1, 1):
         rail(m, M, s * 1.46, s)
     drive(m, M, (0, 0.40, -0.95), 0.80, 1.5, 0.36)

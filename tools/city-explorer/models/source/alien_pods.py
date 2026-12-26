@@ -29,7 +29,7 @@ def brainsucker():
         return (r * sin(math.radians(a)), -r * cos(math.radians(a)), z)
 
     def branch(path, thick):
-        m.tube([on(a, z, 0.5) for a, z in path], lambda t: thick * (1 - 0.8 * t), vein, sides=5, caps=False)
+        m.tube([on(a, z, 0.5) for a, z in path], lambda t: thick * (1 - 0.8 * t), vein, sides=5 if thick > 5 else 4)
 
     # Creepers climb from the foot and fork, as on the front of the plate.
     for turn, count in ((0, 11), (128, 5), (243, 6)):
@@ -46,7 +46,7 @@ def brainsucker():
         p = Vector(on(a, z))
         nz = 0.55 if z > 110 else (-0.3 if z < 60 else 0.1)
         with moved(m, tuple(p), (a, "Z"), (-math.degrees(math.atan(nz)), "X")):
-            m.lathe([(4, r * 1.25), (-5, r), (-5, r * 0.62), (1, 0)], wart, sides=7, caps=False, flow=-1)
+            m.lathe([(8, r * 1.25), (-5, r), (-5, r * 0.62), (1, 0)], wart, sides=6, flow=-1)
     for a, z, r in ((-30, 108, 13), (12, 92, 12), (64, 98, 10), (-75, 45, 10), (128, 80, 13), (170, 110, 12), (250, 60, 12), (310, 110, 12)):
         m.ball(on(a, z, -2), (r, r, r * 1.7), wart, sides=6, rings=4)
     done(m.object())
@@ -57,7 +57,8 @@ def entropy():
 
     def membrane(n, c, r):
         """Smooth dark crown; below it, pale webbing over olive cells that redden towards the foot."""
-        z = split(n)[2]
+        # The bake uses grip coordinates; the cells fade at the lobes' equator.
+        z = n.math("SUBTRACT", split(n)[2], 60 * 0.0078)
         web = n.math("SUBTRACT", 1.0, n.ramp(n.cells(3.3, "DISTANCE_TO_EDGE"), 0.03, 0.13))
         low = n.math("SUBTRACT", 1.0, n.ramp(z, 0.0, 0.34))
         cell = n.mix(n.ramp(z, -0.45, 0.0), rgb(0x8E1410), rgb(0x5C5E30))
@@ -74,13 +75,15 @@ def entropy():
     m.ball((0, -30, -108), 60, look.leather, sides=16, rings=10)
     # A horn grows out between the pods and opens to the rear.
     path = [(0, -46, -70), (0, 0, -78), (0, 46, -92), (0, 92, -112), (0, 134, -134), (0, 170, -154)]
-    m.tube(path, lambda t: 26 + 8 * t + 30 * smoothstep(0.35, 1, t), meat, sides=14, caps=False)
+    horn = m.tube(path, lambda t: 26 + 8 * t + 30 * smoothstep(0.35, 1, t), meat, sides=14, caps=False)
+    m.cap(horn[0], meat)
     d = (Vector(path[-1]) - Vector(path[-2])).normalized()
     turn = math.degrees(math.atan2(d.z, d.y))
-    with moved(m, path[-1], (turn, "X")):
+    # The lathe starts half a segment later than the tube. Align their lip.
+    with moved(m, path[-1], (turn, "X"), (180 / 14, "Y")):
         m.lathe([(0, 64), (5, 61), (4, 55), (-26, 38), (-60, 20), (-60, 0)], look.new("throat.dark", 0x2A0608, 0.5, 0.0, vary=(0x120203, 4.0, 0.6)), sides=14, caps=False, flow=1)
     for s in (-1, 1):
-        m.tube([(s * 12, 74, -86), (s * 34, 72, -58), (s * 62, 62, -36), (s * 80, 44, -22)], lambda t: 17 + 8 * abs(t - 0.5), meat, sides=8, caps=False)
+        m.tube([(s * 12, 74, -86), (s * 34, 72, -58), (s * 62, 62, -36), (s * 80, 44, -22)], lambda t: 17 + 8 * abs(t - 0.5), meat, sides=8)
     done(m.object())
 
 

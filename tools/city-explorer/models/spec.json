@@ -1,8 +1,22 @@
 {
   "format": 1,
   "spaces": {
-    "ground": { "unitsPerTile": [24, 24, 32.66], "note": "isotropic; multiply height by sqrt(3/8) for the 24 x 24 x 20 Ground grid" },
-    "city": { "unitsPerTile": [32, 32, 13.06], "note": "isotropic; multiply height by sqrt(3/2) for the 32 x 32 x 16 City grid" }
+    "ground": {
+      "unitsPerTile": [
+        24,
+        24,
+        32.66
+      ],
+      "note": "isotropic; multiply height by sqrt(3/8) for the 24 x 24 x 20 Ground grid"
+    },
+    "city": {
+      "unitsPerTile": [
+        32,
+        32,
+        13.06
+      ],
+      "note": "isotropic; multiply height by sqrt(3/2) for the 32 x 32 x 16 City grid"
+    }
   },
   "slots": {
     "plate": "hard armour or bare structural metal",
@@ -22,15 +36,42 @@
     "clay": "blockout only; never in a finished model"
   },
   "budgets": {
-    "agent": { "triangles": 20000, "texture": 2048 },
-    "weapon": { "triangles": 8000, "texture": 1024 },
-    "item": { "triangles": 2000, "texture": 512 },
-    "alien": { "triangles": 18000, "texture": 2048 },
-    "turret": { "triangles": 8000, "texture": 1024 },
-    "craft": { "triangles": 12000, "texture": 1024 },
-    "ufo": { "triangles": 16000, "texture": 1024 },
-    "pod": { "triangles": 8000, "texture": 512 },
-    "prop": { "triangles": 12000, "texture": 1024 }
+    "agent": {
+      "triangles": 20000,
+      "texture": 2048
+    },
+    "weapon": {
+      "triangles": 8000,
+      "texture": 1024
+    },
+    "item": {
+      "triangles": 2000,
+      "texture": 512
+    },
+    "alien": {
+      "triangles": 18000,
+      "texture": 2048
+    },
+    "turret": {
+      "triangles": 8000,
+      "texture": 1024
+    },
+    "craft": {
+      "triangles": 12000,
+      "texture": 1024
+    },
+    "ufo": {
+      "triangles": 16000,
+      "texture": 1024
+    },
+    "pod": {
+      "triangles": 8000,
+      "texture": 512
+    },
+    "prop": {
+      "triangles": 12000,
+      "texture": 1024
+    }
   },
   "tiers": "2929d0786494a18f32fe9a85f8098efc84da9d267fec4dd0b44c907f126b5739",
   "fullOnly": {
@@ -260,7 +301,6 @@
     "blue-stone-pillar": "the last trial kept 100% of its 58 triangles",
     "blue-suitcase": "plain boxes: the last trial kept 100% of its 24 triangles",
     "blue-suitcase-pair": "plain boxes: the last trial kept 100% of its 48 triangles",
-    "body-cultist-arms-up": "the hands, feet and folds need them: the last trial kept 80% of its 600 triangles",
     "bookcase-bright": "the last trial kept 98% of its 922 triangles",
     "bookcase-bright-left": "the last trial kept 98% of its 1,010 triangles",
     "bookcase-bright-right": "the last trial kept 98% of its 1,010 triangles",
@@ -604,7 +644,6 @@
     "park-table-plain": "the last trial kept 100% of its 80 triangles",
     "partitioned-booths": "the last trial kept 100% of its 110 triangles",
     "partitioned-booths-mirrored": "the last trial kept 100% of its 110 triangles",
-    "passenger-module": "seats and frames of flat plates: the last trial kept 93% of the triangles",
     "patchwork-bed": "the last trial kept 99% of its 902 triangles",
     "pedestal-basin": "the last trial kept 85% of its 494 triangles",
     "pedestal-fan-broad": "the last trial kept 82% of its 2056 triangles",
@@ -1001,43 +1040,268 @@
     "wraparound-control-desk-right": "the last trial kept 86% of its 475 triangles",
     "wraparound-control-desk-wide": "the last trial kept all of its 1,626 triangles",
     "xcom-base-turret-fitted": "the last trial kept 93% of its 1,164 triangles",
-    "yellow-pole": "the last trial kept 86% of its 28 triangles"
+    "yellow-pole": "the last trial kept 86% of its 28 triangles",
+    "district-rubble-cairn": "the last trial kept 91% of its 1,598 triangles",
+    "district-rubble-scatter": "the last trial kept 96% of its 1,174 triangles",
+    "district-rubble-shards": "the last trial kept 92% of its 1,466 triangles",
+    "district-rubble-splinter": "the last trial kept 91% of its 1,146 triangles",
+    "district-rubble-stump": "the last trial kept 96% of its 1,254 triangles",
+    "district-rubble-tusk": "the last trial kept 97% of its 1,360 triangles",
+    "hydro-rubble-fork": "the last trial kept 90% of its 814 triangles",
+    "hydro-rubble-splinter": "the last trial kept 87% of its 1,120 triangles",
+    "hydro-rubble-stump": "the last trial kept 96% of its 1,254 triangles",
+    "sewage-rubble-boulder": "the last trial kept 95% of its 1,568 triangles",
+    "sewage-rubble-fin": "the last trial kept 96% of its 1,122 triangles",
+    "appliance-scrap-arch": "the last trial kept 99% of its 546 triangles",
+    "appliance-scrap-bank": "the last trial kept 98% of its 766 triangles",
+    "appliance-scrap-dome": "the last trial kept 100% of its 592 triangles",
+    "appliance-scrap-mast": "the last trial kept 99% of its 560 triangles",
+    "appliance-scrap-stack": "the last trial kept 99% of its 734 triangles",
+    "armory-scrap-horn": "the last trial kept 100% of its 596 triangles",
+    "armory-scrap-shards": "the last trial kept 100% of its 538 triangles",
+    "water-scrap-arch": "the last trial kept 99% of its 546 triangles",
+    "water-scrap-cone": "the last trial kept 99% of its 560 triangles",
+    "water-scrap-crag": "the last trial kept 99% of its 518 triangles",
+    "water-scrap-dome": "the last trial kept 100% of its 592 triangles",
+    "water-scrap-knot": "the last trial kept 95% of its 552 triangles",
+    "water-scrap-mast": "the last trial kept 99% of its 560 triangles",
+    "park-rubble-arch": "the last trial kept 100% of its 1,246 triangles",
+    "park-rubble-buttress": "the last trial kept 100% of its 1,538 triangles",
+    "park-rubble-crest": "the last trial kept 100% of its 1,270 triangles",
+    "park-rubble-fang": "the last trial kept 100% of its 1,504 triangles",
+    "park-rubble-wedge": "the last trial kept 100% of its 1,276 triangles",
+    "flyer-rubble-boulder": "the last trial kept 100% of its 1,124 triangles",
+    "flyer-rubble-pillar": "the last trial kept 100% of its 1,666 triangles",
+    "flyer-rubble-prong": "the last trial kept 100% of its 860 triangles",
+    "flyer-rubble-scatter": "the last trial kept 100% of its 674 triangles",
+    "flyer-rubble-tusk": "the last trial kept 100% of its 1,174 triangles",
+    "lifter-rubble-apron": "the last trial kept 100% of its 1,094 triangles",
+    "robotics-rubble-fin": "the last trial kept 100% of its 976 triangles",
+    "robotics-rubble-splinter": "the last trial kept 100% of its 538 triangles",
+    "robotics-rubble-stump": "the last trial kept 100% of its 678 triangles",
+    "corporate-rubble-needle": "the last trial kept 100% of its 1,266 triangles",
+    "corporate-rubble-stump": "the last trial kept 100% of its 1,390 triangles",
+    "office-rubble-wedge": "the last trial kept 100% of its 1,422 triangles",
+    "rescue-rubble-fork": "the last trial kept 100% of its 2,092 triangles",
+    "rescue-rubble-scatter": "the last trial kept 100% of its 1,418 triangles",
+    "rescue-rubble-stump": "the last trial kept 100% of its 1,282 triangles",
+    "rescue-rubble-uprights": "the last trial kept 100% of its 1,872 triangles",
+    "church-rubble-fin": "the last trial kept 100% of its 1,094 triangles",
+    "church-rubble-shards": "the last trial kept 100% of its 1,296 triangles",
+    "church-rubble-splinter": "the last trial kept 100% of its 1,042 triangles",
+    "church-rubble-stump": "the last trial kept 100% of its 1,170 triangles",
+    "salvage-rubble-boulder": "the last trial kept 100% of its 1,412 triangles",
+    "salvage-rubble-cairn": "the last trial kept 100% of its 1,398 triangles",
+    "salvage-rubble-prong": "the last trial kept 100% of its 1,490 triangles",
+    "salvage-rubble-scatter": "the last trial kept 100% of its 1,232 triangles",
+    "salvage-rubble-tusk": "the last trial kept 100% of its 1,264 triangles",
+    "police-rubble-boulder": "the last trial kept 100% of its 1,364 triangles",
+    "police-rubble-prong": "the last trial kept 100% of its 1,918 triangles",
+    "police-rubble-tusk": "the last trial kept 100% of its 1,276 triangles",
+    "senate-rubble-cairn": "the last trial kept 100% of its 1,612 triangles",
+    "senate-rubble-fin": "the last trial kept 100% of its 1,104 triangles",
+    "senate-rubble-scatter": "the last trial kept 100% of its 1,050 triangles",
+    "senate-rubble-shards": "the last trial kept 100% of its 1,122 triangles",
+    "senate-rubble-spire": "the last trial kept 100% of its 930 triangles",
+    "senate-rubble-stump": "the last trial kept 100% of its 1,228 triangles",
+    "gate-quarter-guns": "the last trial kept 83% of its 1,150 triangles",
+    "burnt-tissue-block": "the last trial kept 89% of its 2,430 triangles",
+    "burnt-tissue-column": "the last trial kept 97% of its 2,238 triangles",
+    "burnt-tissue-frame": "the last trial kept 96% of its 2,238 triangles",
+    "burnt-tissue-heap": "the last trial kept 95% of its 1,230 triangles"
   },
-  "parts": ["body", "legs", "helmet", "left_arm", "right_arm"],
+  "parts": [
+    "body",
+    "legs",
+    "helmet",
+    "left_arm",
+    "right_arm"
+  ],
   "rigs": {
-    "humanoid": ["root", "hips", "spine", "chest", "neck", "head",
-      "clavicle_l", "upperarm_l", "forearm_l", "hand_l",
-      "clavicle_r", "upperarm_r", "forearm_r", "hand_r",
-      "thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r"]
+    "humanoid": [
+      "root",
+      "hips",
+      "spine",
+      "chest",
+      "neck",
+      "head",
+      "clavicle_l",
+      "upperarm_l",
+      "forearm_l",
+      "hand_l",
+      "clavicle_r",
+      "upperarm_r",
+      "forearm_r",
+      "hand_r",
+      "thigh_l",
+      "shin_l",
+      "foot_l",
+      "thigh_r",
+      "shin_r",
+      "foot_r"
+    ]
   },
-  "upper": { "humanoid": ["spine", "chest", "neck", "head", "clavicle_l", "upperarm_l", "forearm_l", "hand_l", "clavicle_r", "upperarm_r", "forearm_r", "hand_r"] },
-  "cloth": { "humanoid": { "bones": "^skirt_\\d\\d_\\d$", "limit": 40, "note": "hang from the hips; their clips stay in the model's own file and only turn them" } },
-  "clipFiles": { "humanoid": "humanoid-clips" },
-  "clips": { "humanoid": [
-    "idle", "idle_two_handed", "walk", "walk_two_handed", "run", "run_two_handed", "kneel", "kneel_two_handed", "prone", "aim", "aim_kneel",
-    "aim_prone", "aim_moving", "fire", "fire_kneel", "fire_prone", "fire_moving", "aim_down", "aim_down_one_handed", "aim_fly",
-    "aim_fly_one_handed", "aim_kneel_one_handed", "aim_moving_one_handed", "aim_one_handed", "aim_prone_one_handed", "aim_up", "aim_up_one_handed",
-    "crawl", "crawl_one_handed", "crawl_two_handed", "dead", "downed", "fall", "fall_fly", "fall_kneel", "fall_prone", "fire_down",
-    "fire_down_one_handed", "fire_fly", "fire_fly_one_handed", "fire_kneel_one_handed", "fire_moving_one_handed", "fire_one_handed",
-    "fire_prone_one_handed", "fire_up", "fire_up_one_handed", "fly", "fly_back", "fly_forward", "fly_left", "fly_one_handed", "fly_right",
-    "fly_two_handed", "get_up", "idle_one_handed", "jump", "jump_air", "kneel_one_handed", "kneel_to_prone", "kneel_to_prone_one_handed",
-    "kneel_to_prone_two_handed", "kneel_to_stand", "kneel_to_stand_one_handed", "kneel_to_stand_two_handed", "land", "lower", "lower_fly",
-    "lower_fly_one_handed", "lower_kneel", "lower_kneel_one_handed", "lower_one_handed", "lower_prone", "lower_prone_one_handed",
-    "prone_one_handed", "prone_to_kneel", "prone_to_kneel_one_handed", "prone_to_kneel_two_handed", "prone_two_handed", "raise", "raise_fly",
-    "raise_fly_one_handed", "raise_kneel", "raise_kneel_one_handed", "raise_one_handed", "raise_prone", "raise_prone_one_handed", "run_one_handed",
-    "stand_to_kneel", "stand_to_kneel_one_handed", "stand_to_kneel_two_handed", "strafe_left", "strafe_left_one_handed", "strafe_left_two_handed",
-    "strafe_right", "strafe_right_one_handed", "strafe_right_two_handed", "throw", "walk_back", "walk_back_one_handed", "walk_back_two_handed",
-    "walk_one_handed"] },
+  "upper": {
+    "humanoid": [
+      "spine",
+      "chest",
+      "neck",
+      "head",
+      "clavicle_l",
+      "upperarm_l",
+      "forearm_l",
+      "hand_l",
+      "clavicle_r",
+      "upperarm_r",
+      "forearm_r",
+      "hand_r"
+    ]
+  },
+  "cloth": {
+    "humanoid": {
+      "bones": "^skirt_\\d\\d_\\d$",
+      "limit": 40,
+      "note": "hang from the hips; their clips stay in the model's own file and only turn them"
+    }
+  },
+  "clipFiles": {
+    "humanoid": "humanoid-clips"
+  },
+  "clips": {
+    "humanoid": [
+      "idle",
+      "idle_two_handed",
+      "walk",
+      "walk_two_handed",
+      "run",
+      "run_two_handed",
+      "kneel",
+      "kneel_two_handed",
+      "prone",
+      "aim",
+      "aim_kneel",
+      "aim_prone",
+      "aim_moving",
+      "fire",
+      "fire_kneel",
+      "fire_prone",
+      "fire_moving",
+      "aim_down",
+      "aim_down_one_handed",
+      "aim_fly",
+      "aim_fly_one_handed",
+      "aim_kneel_one_handed",
+      "aim_moving_one_handed",
+      "aim_one_handed",
+      "aim_prone_one_handed",
+      "aim_up",
+      "aim_up_one_handed",
+      "crawl",
+      "crawl_one_handed",
+      "crawl_two_handed",
+      "dead",
+      "downed",
+      "fall",
+      "fall_fly",
+      "fall_kneel",
+      "fall_prone",
+      "fire_down",
+      "fire_down_one_handed",
+      "fire_fly",
+      "fire_fly_one_handed",
+      "fire_kneel_one_handed",
+      "fire_moving_one_handed",
+      "fire_one_handed",
+      "fire_prone_one_handed",
+      "fire_up",
+      "fire_up_one_handed",
+      "fly",
+      "fly_back",
+      "fly_forward",
+      "fly_left",
+      "fly_one_handed",
+      "fly_right",
+      "fly_two_handed",
+      "get_up",
+      "idle_one_handed",
+      "jump",
+      "jump_air",
+      "kneel_one_handed",
+      "kneel_to_prone",
+      "kneel_to_prone_one_handed",
+      "kneel_to_prone_two_handed",
+      "kneel_to_stand",
+      "kneel_to_stand_one_handed",
+      "kneel_to_stand_two_handed",
+      "land",
+      "lower",
+      "lower_fly",
+      "lower_fly_one_handed",
+      "lower_kneel",
+      "lower_kneel_one_handed",
+      "lower_one_handed",
+      "lower_prone",
+      "lower_prone_one_handed",
+      "prone_one_handed",
+      "prone_to_kneel",
+      "prone_to_kneel_one_handed",
+      "prone_to_kneel_two_handed",
+      "prone_two_handed",
+      "raise",
+      "raise_fly",
+      "raise_fly_one_handed",
+      "raise_kneel",
+      "raise_kneel_one_handed",
+      "raise_one_handed",
+      "raise_prone",
+      "raise_prone_one_handed",
+      "run_one_handed",
+      "stand_to_kneel",
+      "stand_to_kneel_one_handed",
+      "stand_to_kneel_two_handed",
+      "strafe_left",
+      "strafe_left_one_handed",
+      "strafe_left_two_handed",
+      "strafe_right",
+      "strafe_right_one_handed",
+      "strafe_right_two_handed",
+      "throw",
+      "walk_back",
+      "walk_back_one_handed",
+      "walk_back_two_handed",
+      "walk_one_handed"
+    ]
+  },
   "sockets": {
-    "agent": ["grip_r", "grip_l", "back", "overhead"],
-    "weapon": ["grip", "support", "muzzle"],
-    "item": ["grip"],
+    "agent": [
+      "grip_r",
+      "grip_l",
+      "back",
+      "overhead"
+    ],
+    "weapon": [
+      "grip",
+      "support",
+      "muzzle"
+    ],
+    "item": [
+      "grip"
+    ],
     "alien": [],
-    "turret": ["muzzle"],
-    "craft": ["exhaust"],
+    "turret": [
+      "muzzle"
+    ],
+    "craft": [
+      "exhaust"
+    ],
     "ufo": [],
-    "pod": ["mount"],
+    "pod": [
+      "mount"
+    ],
     "prop": []
   },
-  "extensions": ["KHR_materials_emissive_strength", "MSFT_lod"]
+  "extensions": [
+    "KHR_materials_emissive_strength",
+    "MSFT_lod"
+  ]
 }

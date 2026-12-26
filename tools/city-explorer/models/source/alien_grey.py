@@ -63,7 +63,7 @@ def patch(m, fn, at, long, wide, tilt, mat, dome, sink=0.05, n=12, k=6):
         x, y = u * long * c - v * wide * s, u * long * s + v * wide * c
         return m.v(*fn(t0 + y / up.length, math.radians(a0 + x / across.length), lift=lift))
     rows = []
-    for j in range(k + 1):
+    for j in range(1, k + 1):
         f = j / k
         row = []
         for i in range(n):
@@ -72,10 +72,10 @@ def patch(m, fn, at, long, wide, tilt, mat, dome, sink=0.05, n=12, k=6):
             y = sin(b) * (1 - 0.35 * x * x) * (1 - 0.15 * x)
             row.append(spot(x * f, y * f, dome * (1 - f * f) - sink * f))
         rows.append(row)
-    centre = rows[0]
-    m.grid(rows[1:], mat, wrap=True, flip=False)
-    m.f(rows[1][::-1], mat)
-    return centre
+    # Close the lens behind the socket and share one vertex at the highlight.
+    centre = spot(0, 0, dome)
+    m.grid([[centre] * n, *rows], mat, wrap=True)
+    m.cap(rows[-1], mat)
 
 
 def build():

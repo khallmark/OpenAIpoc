@@ -33,7 +33,7 @@ def build():
 
     # Bent tube from the back of the dish into the grip.
     m.xf = size
-    bend = [(415, 192), (462, 182), (482, 200), (485, 260), (485, 390), (497, 445), (530, 482), (568, 484), (602, 455), (630, 405), (652, 335)]
+    bend = [(407, 194), (462, 182), (482, 200), (485, 260), (485, 390), (497, 445), (530, 482), (568, 484), (602, 455), (630, 405), (652, 335)]
     m.tube([(0, *at(*q)) for q in bend], 26, chrome, sides=8)
 
     # Grip: (row, front, back, half width) read from both views.
