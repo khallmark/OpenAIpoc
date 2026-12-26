@@ -479,8 +479,10 @@ void main(){
  if(kind==4){float a=exp(-pow((r-.78)*9.,2.))*col.a;color=vec4(col.rgb*a,0.);return;}
  if(kind==7){
   vec4 gas=burningGas(q,meta.z,meta.y);
+  if(gas.a<.004)discard;
   float a=gas.a*col.a;
-  color=vec4(gas.rgb*a,.94*a);return;
+  float body=smoothstep(.14,.76,gas.a),core=smoothstep(.70,.98,gas.a);
+  color=vec4(gas.rgb*(1.+.28*core)*a,a*mix(.20,.82,body));return;
  }
  vec2 p=mat2(cos(meta.w),sin(meta.w),-sin(meta.w),cos(meta.w))*q;
  if(kind==5){
@@ -588,28 +590,55 @@ function burn(f,t,lights){
  // A fire on a falling building comes down with it.
  const at=t=>{const [x,y,z]=f.pos,foot=f.rides?.it.low+4;return [x,y,f.rides?foot+(z-foot)*(1-progress(f.rides,t)):z]};
  const p=at(t),high=flame(f,total),warm=heat(f,total),stop=Math.min(t,f.t1);
- const surge=draft(total,rnd(s,0,12)),glow=(.16*warm+.84*high*surge)*out;
- if(glow>.01)lights.push([p[0],p[1],p[2]+size*glow,size*11,[1,.42,.1].map(c=>c*glow),null,(.16*warm+.84*high)*out]);
- // Root each tongue separately in the debris. The outer ones cool first.
- if(high*out>.002)for(let i=0;i<7;i++){
-  const seed=rnd(s,i,13),clock=total*(.72+seed*.65),angle=i*2.4+s%31,d=Math.sqrt(i/6)*size;
-  const x=p[0]+Math.cos(angle)*d,y=p[1]+Math.sin(angle)*d;
-  const h=high*(1.7-i*.13)*(.52*surge+.48*draft(clock,seed)),w=size*h;
-  sprite(true,[x,y,p[2]+w*.82],w,1,[1,1,1],out*smooth(high*3-i*.17),7,clock*3.9,Math.floor(seed*96));
-  const k=(clock*.69+seed*17)%1;
-  sprite(true,[x+k*size*.7,y-k*size*.35,p[2]+size*(.6+2.8*k)],size*.085,1.2,[1,.46,.09],high*out*4*k*(1-k),0);
+ const surge=draft(total,rnd(s,0,12)),sway=draft(total*.7+3.1,rnd(s,1,12))-.9;
+ const steady=(.18*warm+.82*high)*out,glow=(.18*warm+.82*high*surge)*out;
+ if(glow>.01){
+  const hot=clamp(high*(.65+.45*(surge-.85)),0,1);
+  const bright=(.7+2.2*high)*glow;
+  lights.push([p[0]+sway*size*.35,p[1]-sway*size*.22,p[2]+size*(1.1+1.2*glow),size*22,[1,.24+.36*hot,.04+.14*hot].map(c=>c*bright),null,steady]);
+ }
+ // Radiant bloom around the fire bed and hot core.
+ if(high*out>.002){
+  sprite(true,[p[0]+sway*size*.18,p[1]-sway*size*.1,p[2]+size*.85],size*(2.5+.4*surge)*high,4,[1,.28,.03],.28*high*out*surge,0);
+  sprite(true,[p[0],p[1],p[2]+size*.40],size*(1.2+.22*surge)*high,3,[1,.58,.12],.28*high*out*surge,0);
+  // Root each tongue separately in the debris. Tall central crown, faster outer licks.
+  for(let i=0;i<8;i++){
+   const seed=rnd(s,i,13),spin=rnd(s,i,14),clock=total*(.82+seed*.72),angle=i*2.39996+s%31,d=Math.sqrt(i/7)*size*.96;
+   const x=p[0]+Math.cos(angle)*d,y=p[1]+Math.sin(angle)*d;
+   const crown=i<3?1.98-i*.15:1.42-(i-3)*.12;
+   const h=high*crown*(.5*surge+.5*draft(clock,seed)),w=size*h;
+   sprite(true,[x+w*.08,y-w*.04,p[2]+w*.66],w,1,[1,1,1],out*smooth(high*3-i*.15),7,clock*4.6,Math.floor(seed*96));
+   // Embers swirl upward in the updraft, drift with the wind, and cool from white-gold to crimson.
+   const sparks=i<4?2:1;
+   for(let m=0;m<sparks;m++){
+    const k=(clock*(.52+m*.24)+seed*17+m*.53)%1,dir=(i+m)%2?1:-1,ang=seed*6.2832+m*3.1+k*(4.4+3.6*spin)*dir;
+    const sr=size*(.22+k*(.75+.45*spin));
+    const ec=k<.32?[1,.98-.46*(k/.32),.76-.68*(k/.32)]:[1-.14*((k-.32)/.68),.52-.40*((k-.32)/.68),.08-.06*((k-.32)/.68)];
+    const tw=.65+.35*Math.sin(total*(17+9*spin)+i*13+m*7);
+    sprite(true,[x+Math.cos(ang)*sr+k*size*(1.35+m*.45),y+Math.sin(ang)*sr-k*size*(.68+m*.22),p[2]+size*(.55+(4.8+m*1.6)*Math.pow(k,.86))],size*(.07+.085*(1-k)),2.1,ec,high*out*5.2*k*(1-k)*tw,0);
+   }
+  }
  }
  const embers=(1-high)*warm*out*smooth(total/burning(f)*3-1);
- if(embers>.02)for(let i=0;i<14;i++){
-  const beat=.55+.45*Math.sin(t*(1.5+2*rnd(s,i,6))+i*2.4);
-  sprite(true,[p[0]+(rnd(s,i,7)-.5)*size*1.8,p[1]+(rnd(s,i,8)-.5)*size*1.8,p[2]+rnd(s,i,9)*size*.5],size*(.12+.14*rnd(s,i,10)),1.6,[1,.3,.06],embers*beat,0);
+ if(embers>.02){
+  sprite(true,[p[0],p[1],p[2]+size*.22],size*1.85,3,[.95,.22,.03],embers*(.32+.12*surge),0);
+  for(let i=0;i<16;i++){
+   const rad=rnd(s,i,10),ang=i*2.39996+rnd(s,i,7),dist=Math.sqrt(rad)*size*1.2;
+   const beat=.45+.55*Math.sin(t*(1.8+2.4*rnd(s,i,6))+i*2.4)*(.6+.4*surge);
+   const hot=clamp(beat*(1-rad*.65),0,1);
+   sprite(true,[p[0]+Math.cos(ang)*dist,p[1]+Math.sin(ang)*dist,p[2]+rnd(s,i,9)*size*.35],size*(.09+.13*(1-rad*.5)),1.6,[.82+.18*hot,.12+.48*hot,.01+.10*hot],embers*(.45+.55*hot),0);
+  }
  }
- for(let k=Math.max(0,Math.ceil((t-6-f.t0)*5));k<=Math.floor((stop-f.t0)*5);k++){
-  const age=t-f.t0-k/5,life=6,grey=.14+.18*age/life,h=heat(f,k/5),p=at(f.t0+k/5);
+ for(let k=Math.max(0,Math.ceil((t-6-f.t0)*6));k<=Math.floor((stop-f.t0)*6);k++){
+  const age=t-f.t0-k/6,life=6,h=heat(f,k/6),p=at(f.t0+k/6);
   // Thickest while the flames die, then it thins out with the embers.
-  if(rnd(s,k,11)>h*1.5)continue;
-  const lift=age*(8+4*rnd(s,k,6));
-  sprite(false,[p[0]+age*6+(rnd(s,k,3)-.5)*size,p[1]-age*3,p[2]+size+lift],size*(1.1+age*.75),3,[grey,grey,grey*1.05],(.24+.25*h*(1-flame(f,k/5)))*(1-age/life)*Math.min(1,age*2),2,0,Math.floor(rnd(s,k,8)*128),rnd(s,k,4)*6+age*.18);
+  if(rnd(s,k,11)>h*1.65)continue;
+  const lift=age*(8.5+4.5*rnd(s,k,6)),bornFlame=flame(f,k/6);
+  const soot=.10+.15*(1-bornFlame)+.08*age/life;
+  // Smoke right above an active fire catches pulsing orange light from below.
+  const lit=high*(.65+.4*surge)*smooth(1-age/2.7)*out;
+  const rc=soot+(1-soot)*lit*.88,gc=soot+(.42-soot)*lit*.88,bc=soot*1.04+(.08-soot*1.04)*lit*.88;
+  sprite(false,[p[0]+age*6.2+(rnd(s,k,3)-.5)*size*1.1,p[1]-age*3.1+(rnd(s,k,5)-.5)*size*.7,p[2]+size*.9+lift],size*(1.15+age*.92),3,[rc,gc,bc],(.38+.30*h*(1-bornFlame))*(1-age/life)**.82*Math.min(1,age*2.6),2,0,Math.floor(rnd(s,k,8)*128),rnd(s,k,4)*6+age*.22);
  }
 }
 function topple(b,t,lights){

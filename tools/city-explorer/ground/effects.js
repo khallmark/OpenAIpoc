@@ -265,8 +265,10 @@ void main() {
     float r=length(q), s=kind.y, a=0.;
     if (kind.x==13.) {
         vec4 gas=burningGas(q,floor(s),fract(s)*256.);
+        if (gas.a<.004) discard;
         a=gas.a*col.a*clear();
-        result=vec4(gas.rgb*a,a*.94);
+        float body=smoothstep(.14,.76,gas.a), core=smoothstep(.70,.98,gas.a);
+        result=vec4(gas.rgb*(1.+.28*core)*a,a*mix(.20,.82,body));
         return;
     }
     vec3 rgb=col.rgb;
