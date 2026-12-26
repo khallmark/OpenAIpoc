@@ -1048,7 +1048,7 @@ bool BattleUnit::hasLineToUnit(const sp<BattleUnit> unit, bool useLOS) const
 {
 	if (!unit->isLarge())
 	{
-		return hasLineToPosition(unit->tileObject->getVoxelCentrePosition(), useLOS);
+		return hasLineToPosition(unit->tileObject->getVoxelCentrePosition(), useLOS, unit);
 	}
 	// A large unit has a line to/from it if any of its occupied tiles does, not just a single
 	// point at the exact geometric centre of its 2x2 block -- that centre sits precisely on the
@@ -1062,7 +1062,7 @@ bool BattleUnit::hasLineToUnit(const sp<BattleUnit> unit, bool useLOS) const
 		for (int dy = -1; dy <= 0; dy++)
 		{
 			Vec3<float> targetPosition = {corner.x + dx + 0.5f, corner.y + dy + 0.5f, targetZ};
-			if (hasLineToPosition(targetPosition, useLOS))
+			if (hasLineToPosition(targetPosition, useLOS, unit))
 			{
 				return true;
 			}
@@ -1071,7 +1071,8 @@ bool BattleUnit::hasLineToUnit(const sp<BattleUnit> unit, bool useLOS) const
 	return false;
 }
 
-bool BattleUnit::hasLineToPosition(Vec3<float> targetPosition, bool useLOS) const
+bool BattleUnit::hasLineToPosition(Vec3<float> targetPosition, bool useLOS,
+                                   const sp<BattleUnit> target) const
 {
 	auto muzzleLocation = getMuzzleLocation();
 	// Map part that prevents Line to target
@@ -1087,8 +1088,10 @@ bool BattleUnit::hasLineToPosition(Vec3<float> targetPosition, bool useLOS) cons
 	// No map part blocks Line
 	return !cMap
 	       // No unit blocks Line
-	       && (!cUnit ||
-	           owner->isRelatedTo(cUnit->owner) == Organisation::Relation::Hostile
+	       && (!cUnit
+	           // TACP 0x5BAD8: anyone in front of the target is in the way, an enemy too
+	           || (target ? cUnit == target
+	                      : owner->isRelatedTo(cUnit->owner) == Organisation::Relation::Hostile)
 	           // If our head blocks brainsucker on it - no problem, hit will go versus brainsucker
 	           // anyway
 	           || cUnit->brainSucker);
