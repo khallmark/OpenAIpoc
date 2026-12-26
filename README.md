@@ -34,16 +34,17 @@ game against the web City pass there. `city-wip/joined-next` is an older step.
 
 ## Next
 
-The release thread, https://ampcode.com/threads/T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, merges #556, then #553, then the new PR made
-from this work. #577 is ahead of it too. #546 is never merged.
+The release thread, https://ampcode.com/threads/T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, has merged #556 and #553. The new PR made
+from this work waits for #586, which replaced #577, and for #581 if it is queued by then. #546 is never merged.
 
 1. `city-wip/rehearsal` (015f9162c) is the joined city with #556, #553 and #577 merged in. It is tested. Fetch it as `rehearse`.
-2. Once those three are on develop, run `land.py origin/develop`. It makes the branch `land` with three commits (`land-steps.txt`).
-   A conflicting file takes the tested answer of the rehearsal, so read what it lists. A new name there needs a look by hand.
+2. Once they are on develop, run `land.py origin/develop`. It makes the branch `land` with three commits (`land-steps.txt`).
+   A conflicting file takes the tested answer of the rehearsal, except Toronto's, which stay develop's. The script stops if develop
+   changed such a file since. It needs the tag `rehearsed` (`city-rehearsed` on GitHub), develop as the rehearsal knew it: b5021698a with #577.
 3. On `land`: `assemble.py`, `validate.mjs`, a bake that must equal the scenes, the recipe check, the native tests and the comparison.
    Test the first two commits as well: only the last one has been tested so far.
 4. Push it with `signpush.py` to a new branch, open the PR with the pictures of #546, and tell the release thread.
-5. If `toronto.bin` changed on develop, export the ruins again (below).
+5. If `toronto.bin` changed on develop, export the ruins to check that its files fit (below).
 
 ## The orbs' branches
 
@@ -113,7 +114,8 @@ compares two bakes, and `rows.mjs BAKE` counts the rows used in the paint sheet 
 
 ## Toronto
 
-Last done at e56f3bb07. `shared.glb` came out byte for byte as on develop, which shows that the recipe is right.
+This work changes no file of Toronto. At e56f3bb07 the export gave all six of develop's files byte for byte, with the rule that parts
+175 to 177 carry no ruins. Always keep develop's files, and export only to check them.
 `layouts.py` and `dump.cpp` come from Claude's modeling support.
 
     uv run layouts.py PRIVATE/cd.iso        # writes layout-1.i32 to layout-5.i32 here; keep them private

@@ -28,7 +28,11 @@ for step,msg in STEPS:
         env=dict(os.environ,GIT_INDEX_FILE=W+'-land.index'); run=lambda *a: subprocess.run(['git','-C',W,*a],env=env,check=True,capture_output=True,text=True).stdout.strip()
         run('read-tree',tree)
         for f in filter(None,files):
-            e=g('ls-tree','rehearse','--',f).split()
+            # Toronto's files are develop's own: export them again to check them, never take an old one.
+            src=new if '/models/toronto/' in f or f.endswith('toronto.bin') else 'rehearse'
+            # The rehearsal's answer only counts while develop's side is the one it answered (tag `rehearsed`).
+            if src=='rehearse' and g('rev-parse',f'{new}:{f}')!=g('rev-parse',f'rehearsed:{f}'): sys.exit(f'{f} changed on develop since the rehearsal: merge it by hand')
+            e=g('ls-tree',src,'--',f).split()
             run('update-index','--cacheinfo',f'{e[0]},{e[2]},{f}')
         tree=run('write-tree')
     head=commit(tree,[head],msg); print(step[:9],head[:9],msg.split('\n')[0], g('diff','--shortstat',head+'^',head))
