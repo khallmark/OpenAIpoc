@@ -292,7 +292,9 @@ def sleep_point(a, t):
         k = 1 / np.array([wide, tall, wide])
         A, B, C = ((d * k) ** 2).sum(-1), (d * k * o * k).sum(-1), ((o * k) ** 2).sum(-1) - 1
         D = B * B - A * C
+        # A soft rim, or the grid would cut each bulb's edge into steps.
         far = np.where(D > 0, (-B + np.sqrt(np.maximum(D, 0))) / A, 0)
+        far = np.where(far > husk, husk + (far - husk) * smooth(0, 0.06, D / A), far)
         second = np.where(far > first, first, np.maximum(second, far))
         first = np.maximum(first, far)
     # Each bulb is round, and its top reaches the outline.
@@ -411,18 +413,18 @@ def food_paint(porous):
     pit = pit * porous
     fold = leather(p * (0.62, 0.40, 0.62), 31)
     blot = noise(p * 0.11, 41, 3)
-    c = mix(rgb(0xA89C90), rgb(0xCABEB0), smooth(0.35, 0.65, blot))
+    c = mix(rgb(0xA89E94), rgb(0xCABEB0), smooth(0.35, 0.65, blot))
     c = mix(c, rgb(0x82888A), 0.5 * smooth(0.5, 0.7, noise(p * 0.17, 47, 2)))
-    c = mix(rgb(0x5A524C), c, 0.30 + 0.70 * fold)
+    c = mix(rgb(0x5E5852), c, 0.30 + 0.70 * fold)
     c = mix(c, rgb(0xF4ECE0), 0.32 * smooth(0.6, 1.0, fold) * smooth(0.40, 0.7, noise(p * 0.8, 43, 2)))
     # Paler, taut skin over the crown; raw and wet at the foot.
     c = mix(c, rgb(0xD6CEC2), 0.35 * smooth(60, 67, y))
     c = mix(c, rgb(0xB0847C), 0.45 * (1 - smooth(6, 19, y)))
     c = mix(c, rgb(0xF2DED4), 0.4 * (1 - smooth(1, 9, y)) * smooth(0.5, 0.75, fold))
     on, halo = near_veins(food_veins(), a, y)
-    c = mix(c, rgb(0x3C1C20), 0.5 * halo)
-    c = mix(c, mix(rgb(0xD0201C), rgb(0xFF5A44), noise(p * 1.4, 53)), 0.95 * on)
-    c = mix(c, rgb(0x2C1A20), 0.62 * np.clip(deep, 0, 1))
+    c = mix(c, rgb(0x3C2824), 0.35 * halo)
+    c = mix(c, mix(rgb(0xD0201C), rgb(0xFF5A44), noise(p * 1.4, 53)), 0.75 * on)
+    c = mix(c, rgb(0x2C2422), 0.62 * np.clip(deep, 0, 1))
     rim = smooth(0.02, 0.2, pit) * (1 - smooth(0.2, 0.55, pit))
     c = mix(c, rgb(0xC6BCAE), 0.5 * rim)
     return mix(c, rgb(0x150A0E), smooth(0.30, 0.75, pit))
