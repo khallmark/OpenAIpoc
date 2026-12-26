@@ -149,15 +149,36 @@ cmake --build --preset macos-signed -j$(sysctl -n hw.ncpu)
 
 ### iPad / iPhone (Apple Development)
 
+Build the Mac side first. It extracts the game data the app ships with and makes a code
+generator that cannot run on iOS:
+
 ```sh
-sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-cmake --preset ios-device -DAPPLE_TEAM_ID=YOURTEAMID
-cmake --build --preset ios-device --config RelWithDebInfo
+cmake --build build --target OpenApoc_GamestateSerializeGen extract-data
 ```
 
-The iOS preset sets `DEVELOPER_DIR` to Xcode.app so Homebrew CMake can see the `iphoneos` SDK. `VCPKG_ROOT` must be set for SDL2/Boost/libvorbis (`arm64-ios`).
+`VCPKG_ROOT` must point at a [vcpkg](https://github.com/microsoft/vcpkg) checkout, which builds
+SDL2, Boost and libvorbis for `arm64-ios`. The iOS presets use `/Applications/Xcode.app`. Then:
 
-Install from the generated Xcode project / archive onto a registered device. Copy the original ISO into the app Documents folder via the Files app (File Sharing is enabled), or use the in-app picker. The same binary targets iPhone and iPad (`UIDeviceFamily` 1,2), landscape only. OpenGL ES 3.0 is required. Developer ID certificates cannot install on iOS.
+```sh
+cmake --preset ios-device -DAPPLE_TEAM_ID=YOURTEAMID \
+  -DOPENAPOC_SERIALIZE_GEN="$PWD/build/bin/OpenApoc_GamestateSerializeGen"
+cmake --build --preset ios-device -- -allowProvisioningUpdates
+```
+
+If Apple says the bundle ID is taken, add `-DAPPLE_BUNDLE_ID=com.example.openapoc` with a name of
+your own. For the simulator, use the `ios-simulator` preset with the same generator and no team.
+
+Turn on Developer Mode on the device (Settings > Privacy & Security), connect it, and install:
+
+```sh
+xcrun devicectl list devices
+xcrun devicectl device install app --device DEVICE_ID build-ios/bin/RelWithDebInfo/OpenApoc.app
+```
+
+On first launch the game asks for the original ISO. Pick it from the Files app, or copy it into
+the app's folder as `cd.iso` beforehand: in Finder, select the device, open Files, and drop it on
+OpenApoc. The same binary targets iPhone and iPad (`UIDeviceFamily` 1,2), landscape only, iOS 16
+or later. Developer ID certificates cannot install on iOS.
 
 ## Testing
 
