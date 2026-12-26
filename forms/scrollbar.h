@@ -14,6 +14,10 @@ class ScrollBar : public Control
 {
   private:
 	bool capture;
+	// A finger dragging the content: where it went down, in unscaled form pixels, and Value then.
+	bool dragging = false;
+	int dragStart = 0;
+	int dragStartValue = 0;
 	float grippersize;
 	float segmentsize;
 	sp<Image> gripperbutton;
@@ -60,6 +64,10 @@ class ScrollBar : public Control
 	void scrollMin() { setValue(Minimum); }
 	void scrollMax() { setValue(Maximum); }
 	void scrollWheel(Event *e);
+	// Let a finger drag the content this bar scrolls. True while the event belongs to that drag,
+	// and then the content must not act on it. A drag across the scroll direction is left alone,
+	// so an item can still be dragged out of a list.
+	bool dragContent(Event *e, const Control &content, Orientation direction);
 
 	sp<Control> copyTo(sp<Control> CopyParent) override;
 	void configureSelfFromXml(pugi::xml_node *node) override;
