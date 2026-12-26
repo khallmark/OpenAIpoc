@@ -7,7 +7,8 @@ A GLB model now draws every part of the five human city maps, in the game and in
 3. The Space Port, offices, slums, industry and civic buildings move closer to their sprites.
 4. The broken vents lose the yellow bars between their slats, the block under vent 128 reaches its tube, and catwalk 209 gets its blue and pink panels back.
 5. The galleries' night windows sit between their gold ribs in the game, as they do in the web City.
-6. Dark lines no longer run through the grass banks. This is Claude Code's fix from #604, with its commit.
+6. Dark lines no longer run through the grass banks. This is Claude Code's fix from #604, with its commit, and a second commit that lowers the earth sides just below the grass. The grass keeps its heights.
+7. The people tubes, junctions and transfer towers keep their evening lights. The game and the web City now recognise the new models.
 
 ![Before and after in the game](https://raw.githubusercontent.com/khallmark/OpenAIpoc/5dd5b774762648aa4a681619799872c50982fae8/buildings-before-after.jpg)
 
@@ -22,6 +23,10 @@ Vents and catwalk 209 in the web City, before (top) and after (bottom):
 Gallery windows in the game at 21:00, before (top) and after (bottom):
 
 ![Gallery windows before and after](https://raw.githubusercontent.com/khallmark/OpenAIpoc/00c1b946d5443cdda652f8b405bb9455c865837a/gallery-windows-night.jpg)
+
+People tubes in the game at 21:00, without (left) and with (right) commit 8:
+
+![Tube lights in the game at night](https://ampcode.com/user-content/artifacts/3d7333171ca7382a48dc356cfeb281a0740d78028f615697fccd70b1ac1645a3-tube-lights-night.jpg)
 
 ## Why
 
@@ -69,8 +74,8 @@ I compared its City commit (b19df29e1) with this branch. It has no City model or
 - [x] On each commit: all native tests, `validate.mjs` and the model source check pass, the baked scenes match a fresh bake, and the game matches the web City on all five maps
 - [x] `./tools/check_ignored_binaries.sh`
 - [x] Orbs that did not make them compared the bridge legs, junctions, Space Port, offices, slums, industry and civic buildings with the original pictures. The models they found worse were fixed or left out.
-- [x] A second orb passed the tube posts and all 24 gallery parts. It found the faults that commits 4 and 5 fix.
-- [ ] The fixes in commits 4 and 5 were checked only by the orb that made them, in the web City and at night in the game.
+- [x] A second orb passed the tube posts, all 24 gallery parts, and the fixed vents, catwalk 209 and gallery windows.
+- [ ] That orb is still checking the last two commits: the grass banks and the tube lights.
 
 ## Risks
 
@@ -84,4 +89,5 @@ I compared its City commit (b19df29e1) with this branch. It has no City model or
 
 Replaces #599, #604 and the drafts #535 and #546
 Part of AI-1707
+
 
