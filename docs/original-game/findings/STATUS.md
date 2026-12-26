@@ -80,7 +80,7 @@ overturned claims this project had already committed.
 | **K1** cloak | **CLOSED — negative.** All 19 readers of `agent_general_data`'s type field enumerated. Three recognise `0x0a`; none implements concealment. Decisive: `FUN_00066474`, the tick dispatcher hosting Mind Shield and Disruptor Shield cadences, has **no `0x0a` case at either hand slot** — there is no tick site to host a threshold. `CLOAK_TICKS_REQUIRED_UNIT` is forum folklore, now labelled as such at the constant. |
 | **C2** secondary objectives | **CLOSED — triple negative.** Queen live capture is generic (all 13 species share the pair). Sectoid rescue → Mutant alliance has no consumer: `Sectoid` appears exactly once in all of TACP, in the briefing prose. The evacuation phase does not exist — the "units will be lost" string's pool neighbours are `Abort mission?` / `Yes` / `No`. |
 | **B5** enzyme | **NOT BOUND, but properly.** Types 1 and 3 are treated identically by every consumer in the binary — 11 functions, 17 call sites. The armour-vs-health asymmetry that would discriminate them does not exist anywhere in the overlay code. |
-| **A2** psi upkeep | **CLOSED — negative.** No literal table in 3.17 MB, all 24 permutations. Strings unreachable four independent ways, validated against a live control. Panic stays at `3`; locking the test to the code was right. |
+| **A2** psi upkeep | **BOUND.** The table is at TACP VA `0x1C6F20`, 8 bytes a row, which is why a search for a contiguous run of costs missed it. Panic is `3`. |
 | **U1(b)** | **OVERTURNED.** The earlier "gate can never fire" reading was wrong on both halves — constitution does take damage and is repaired, and `+0x168` is recomputed at runtime. |
 | **U1(a)** arrived flag | **IMPLEMENTED.** See below. |
 

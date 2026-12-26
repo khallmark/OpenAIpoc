@@ -2751,14 +2751,13 @@ void Battle::beginTurn(GameState &state)
 		return;
 	}
 
-	// Cancel mind control
+	// TACP 0x8A334: probes end with each side's turn, other attacks when the round does
 	for (auto &u : units)
 	{
-		if (u.second->owner != currentActiveOrganisation)
+		if (u.second->psiStatus == PsiStatus::Probe)
 		{
-			continue;
+			u.second->stopAttackPsi(state);
 		}
-		u.second->stopAttackPsi(state);
 	}
 
 	// Update everything related to this turn

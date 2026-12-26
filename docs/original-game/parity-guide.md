@@ -368,55 +368,11 @@ bounds 1 and 2; and the "exactly one draw tile, inside the block" invariant is s
 Per §0 that is not a lock test, so it was not committed. This row stays **UNVERIFIED**, and the
 above is why.
 
-### A2 · Psionics timing parity
+### A2 · Psionics
 
-*Gap matrix: "implemented (parity unverified), medium."*
-
-The numbers are already recovered — in prior-art, not the binary — and are implemented. What is
-missing is anything that **holds them in place**. `TICKS_PER_PSI_CHECK = TICKS_PER_SECOND / 2`
-([battleunit.h:41](../../game/state/battle/battleunit.h#L41)) is exactly the kind of constant that
-a later TPS refactor silently breaks.
-
-From [psionics.txt](../../tools/extractors/docs/psionics.txt), applied each half-second:
-
-| Attack | Initial cost | Upkeep / sec |
-|---|---|---|
-| Control | 32 | 8 |
-| Panic | 10 | 4 |
-| Stun | 16 | 10 |
-| Probe | 8 | 6 |
-| *(regen)* | — | +1 |
-
-**Steps**
-
-1. Write the lock test below and confirm it passes today — this is the rare case where a passing
-   test is the deliverable, because it is a **freeze**, not a fix.
-2. Assert against the `psionics.txt` values by name, with the file cited in a comment, so a future
-   editor sees the provenance.
-3. Add an assertion that `TICKS_PER_PSI_CHECK * 2 == TICKS_PER_SECOND`, so the half-second cadence
-   fails loudly under a TPS change rather than drifting.
-
-**Lock test** — `tests/test_psionics.cpp`: `psi_costs_match_prior_art`,
-`psi_upkeep_per_second`, `psi_regen_one_per_second`, `psi_check_cadence_is_half_second`.
-
-**Do not** change any of these numbers to "feel better". They are prior-art, marked as such; the
-test's job is to make a future change deliberate.
-
-**Closed — with a correction to the first attempt.** The first version of `psi_costs_match_prior_art`
-asserted local constants against themselves and could never fail, because `getPsiCost()` was
-declared `static` at namespace scope in `battleunit.h`. That gives internal linkage in every
-translation unit that sees the header while the only definition lives in `battleunit.cpp`, so the
-test could not call it — and neither could anything else, making the declaration a latent
-undefined-reference independent of the test. `getPsiCost()` and its sibling `getPsiAttackChance()`
-are now public statics on `BattleUnit`, following `TacticalAIVanilla::retreatChancePercent()`, and
-the test drives the real cost table across both the attack and upkeep columns. Verified red by
-changing Stun's initial cost from 16 to 17.
-
-One divergence is deliberately locked to the code rather than to `psionics.txt`: Panic upkeep is
-`3` per half-second check (6/sec) where the document implies `2` (4/sec). Control, Stun and Probe
-all match exactly and so do all four initial costs, which makes a transcription slip likelier than
-the document being wrong — but that is an inference, and TACP has not been asked. See
-[findings/A2-psi-panic-upkeep-divergence.md](findings/A2-psi-panic-upkeep-divergence.md).
+*Done.* Costs, effects, chances and timing come from TACP:
+[findings/A2-psi-panic-upkeep-divergence.md](findings/A2-psi-panic-upkeep-divergence.md). Tests:
+`test_psionics` and `psionic_attacks`, `psionic_defence` in `test_battle_original_rules`.
 
 ### A3 · TU reservation parity
 
