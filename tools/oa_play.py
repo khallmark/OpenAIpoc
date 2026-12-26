@@ -5596,18 +5596,16 @@ def recover_crash_sites(d: Driver) -> int:
 
     d.h.click_xy(cx, cy)
 
-    # Give the order a moment to land, and do not mistake a craft that is still leaving the pad
-    # for a refusal. A craft ordered while parked reports mission=TakeOff_from_<base> first and
-    # only shows the recovery once airborne, so checking immediately and once read as "refused"
-    # on orders that had actually been accepted.
+    # Give the order a moment to land. A parked craft reports mission=TakeOff_from_<building>
+    # first, and stays there for as long as the clock is stopped, so that counts as accepted.
     mission = "none"
     for _ in range(6):
         time.sleep(0.8)
         mission = d.h.gs("selected").get("mission", "none")
-        if "ecover" in mission or "oto" in mission:
+        if "ecover" in mission or "oto" in mission or "TakeOff" in mission:
             d.say(f"  [recover] craft dispatched to wreck at {cx},{cy} (mission={mission})")
             return 1
-        if "TakeOff" not in mission and mission != "none":
+        if mission != "none":
             break
     d.say(f"  [recover] refused at {cx},{cy} (mission={mission})")
     return 0

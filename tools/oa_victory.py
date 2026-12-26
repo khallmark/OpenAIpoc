@@ -90,6 +90,7 @@ MAX_RESTARTS = 40
 # One recovery order per wreck is enough; re-issuing every second only fights the craft's own
 # pathing and floods the log.
 RECOVER_COOLDOWN_S = 90.0
+RECOVER_RETRY_S = 5.0       # wait before ordering again when the last order did not land
 # Re-issuing an attack order every pass only re-arms a craft that is already flying at the
 # target, and it starves the game of the frames it needs to actually resolve the fight.
 INTERCEPT_COOLDOWN_S = 25.0
@@ -169,6 +170,7 @@ class Victory:
         self.d: Driver | None = None
         self.restarts = 0
         self.last_recover = 0.0
+        self.recovering = False
         self.last_station = 0.0
         self.last_intercept = 0.0
         self.last_crew = 0.0
@@ -686,9 +688,15 @@ class Victory:
             if crew_transport(self.d) == 0:
                 self.say("could not crew a craft yet (craft probably still out)")
 
-        if crewed > 0 and crashed > 0 and time.time() - self.last_recover > RECOVER_COOLDOWN_S:
+        # A wreck opens the research that everything later needs, and it does not last. While the
+        # transport is on its way there, no building sweep may take it back.
+        self.recovering = (self.recovering and crashed > 0
+                           and time.time() - self.last_recover <= RECOVER_COOLDOWN_S)
+        if crewed > 0 and crashed > 0 and not self.recovering \
+                and time.time() - self.last_recover > RECOVER_RETRY_S:
             self.last_recover = time.time()
-            if recover_crash_sites(self.d):
+            self.recovering = bool(recover_crash_sites(self.d))
+            if self.recovering:
                 self.progress["recoveries"] += 1
                 self.flush()
 
@@ -707,13 +715,15 @@ class Victory:
         # driver trekking to the city screen for nothing; when there is a confirmed address it is
         # just delay, and delay is what loses the infiltration race.
         # Soldiers parked across town defend nothing; bring idle squads home first.
-        recall_stranded_squads(self.d)
+        if not self.recovering:
+            recall_stranded_squads(self.d)
         armed_now = int(self.d.h.gs("agents").get("armed", "0") or 0)
         due = INFIL_COOLDOWN_S if not self.d.alerted_buildings else 0.0
         # A crew beside a base is swept with whoever is armed; raid_infiltrated_building still
         # refuses odds the squad cannot win.
         needed = 1 if self.d.base_threats else self.strategy["infil_min_armed"]
-        if armed_now >= needed and time.time() - self.last_infil_raid >= due:
+        if armed_now >= needed and time.time() - self.last_infil_raid >= due \
+                and not self.recovering:
             self.last_infil_raid = time.time()
             self.infiltration_raid("infiltration raid")
             if self.last_battle_result and not self.last_battle_result.decided:
