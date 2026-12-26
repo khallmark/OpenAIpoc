@@ -78,7 +78,7 @@ def start(tag, more=()):
         while True:
             try: return send(line, *a, **k)
             except (TimeoutError, OSError):
-                if g.proc.poll() is not None or time.time() > end or line.split()[0] != 'gs' and line != 'status': raise
+                if g.proc.poll() is not None or time.time() > end or line.split()[0] not in ('gs', 'status', 'keyup'): raise
                 time.sleep(1)
     d.h.send = patient
     return g, d
