@@ -28,7 +28,7 @@ RAMPS = {
     "violet": ["693061", "8a4182", "9a4596", "aa4daa", "ba55ba", "cb69cb", "db8adb", "f6c8f6"],
 }
 # The original teal is the palest of the three.
-LIFT = {"teal": 0.95, "green": 0.1, "violet": -0.4}
+LIFT = {"teal": 0.6, "green": 0.1, "violet": -0.4}
 # Tiles at the edge of bare rock hold a smaller cluster, moved away from it.
 TILES = {
     "teal": {584: None, 581: (-3, -3), 583: (-3, -3), 585: (-3, -3), 586: (-3, 3), 587: (3, -3)},
