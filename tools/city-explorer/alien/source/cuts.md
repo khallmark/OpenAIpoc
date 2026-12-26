@@ -6,28 +6,34 @@ damage.
 
 ## What works
 
-- `source/cuts.py` makes `models/cuts.glb`: broken stone, red flesh, green pulp and the teal tissue of tubes. Pillars
-  share the stone, because their outer paint is as grey as the ground.
+- `source/cuts.py` makes `models/cuts.glb`: broken stone, red flesh, green pulp for the incubators, megapods and gates,
+  and the teal tissue of tubes. Pillars share the stone, because their outer paint is as grey as the ground.
 - The bake adds that paint after the rest of the sheet and lists its places as `cuts` in the scene's information. This
-  adds 0.17 MB to `city-alien.bin`.
+  adds 0.18 MB to `city-alien.bin`. Every shape, placement and texel of the old scene stays as it was.
 - `cutOf()` in `terrain.mjs` says which tile shows which inside. The shader baker hands that to the game as `alienCuts`.
 - `CityMesh::expose()` gives a cut face its paint instead of its sprite, and the alien shader spreads it by its place in
-  the world. `CityMesh::unroll()`, which held the sprites, is gone.
-- The game module builds with this. It needs a new `city-alien.bin`: with the committed one it reports "No paint for
-  damage" and falls back to Classic.
+  the world. All directions share one projection, so nothing breaks at a cell or a corner. The paint repeats every four
+  cells. `CityMesh::unroll()`, which held the sprites, is gone.
+- Flesh, pulp and tubes have material 7, which `alienMaterial()` in `renderer.js` maps to the library's `tissue`. Only
+  cuts use it.
+- Falling parts are the scene's own shapes. They needed develop's fix for vanishing buildings, which is merged here.
+- The human city's shaders come out of the baker byte for byte as on develop.
 
-From reading the code:
+Good to know:
 
+- The game needs a new `city-alien.bin`. The committed one has no `cuts`, so the module refuses it and the game shows
+  the classic view.
 - Only rock, tubes, pillars and organisms can show a cut. Plants, crystals, mushrooms and loose stones are `Loose` in
   `AlienPart`, and `build()` never exposes their neighbours. A destroyed plant turns into rock tile 46, or uncovers the
   rock below it.
-- The level ground is painted from the original sprites in the intact scene, too. That is meant to stay.
+- The intact ground keeps the original sprites on purpose.
+- Cut faces follow the hit shapes, which do not match the models everywhere. Some stand out past the skin, and at a rock
+  cut a gap about one unit wide shows what lies behind. Both were there before.
 
 ## What is left
 
-1. Compare the same damage before and after, falling parts, the intact city, the human city and Classic.
-2. Bake `scenes/city-alien.bin`. The lead thread does this last.
-3. Merge the fix for vanishing city buildings (`tileplugin.cpp`) once it lands, and check that alien parts still fall.
+1. Bake `scenes/city-alien.bin`. The lead thread does this last.
+2. Independent review.
 
 ## Build and test in the native game
 
