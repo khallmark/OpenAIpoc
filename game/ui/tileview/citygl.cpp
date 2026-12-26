@@ -250,7 +250,7 @@ bool ExplorerGL::read(Colour *pixels)
 struct CityGL::State : ExplorerGL
 {
 	GLuint program = 0, detail = 0, modelTexture = 0;
-	std::array<GLuint, 3> buffers{};
+	std::array<GLuint, 4> buffers{};
 	const CityMesh *city = nullptr;
 	bool alien = false;
 	GLuint fast = 0, fleet = 0, craft = 0, effects = 0, trails = 0;
@@ -343,10 +343,14 @@ struct CityGL::State : ExplorerGL
 			groups[f.cell.y / 5 * 20 + f.cell.x / 5].push_back(&f);
 		using RectVertex = std::array<uint16_t, 8>;
 		std::vector<RectVertex> vertices;
+		// The same corners as the GLB models have them, for the ground only: place in the tile,
+		// light and place in the sprite.
+		std::vector<std::array<float, 6>> sides;
 		auto &indices = faces;
 		indices.clear();
 		faceCells.clear();
 		vertices.reserve(mesh.faces.size() * 4);
+		sides.reserve(mesh.faces.size() * 4);
 		indices.reserve(mesh.faces.size() * 6);
 		for (int i = 0; i < 400; i++)
 		{
@@ -368,11 +372,27 @@ struct CityGL::State : ExplorerGL
 				               uint16_t(f.direction + 8 * f.plane), uint16_t(f.u + 32 * f.v),
 				               uint16_t(f.width + 64 * f.height), uint16_t(f.tile),
 				               uint16_t(f.rear)});
+				const auto surface = f.side ? f.surface() : CityMesh::Face::Surface{};
+				for (int i : {0, 1, 3, 2})
+				{
+					Vec3<float> p{0};
+					if (f.side)
+						p = surface.points[i] - Point(f.cell * Vec3<int>{32, 32, 16});
+					sides.push_back({p.x, p.y, p.z, f.side ? surface.light : 0, surface.uv[i].x,
+					                 surface.uv[i].y});
+				}
 			}
 		}
 		buffer(GL_ARRAY_BUFFER, buffers[0], vertices);
 		buffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1], indices);
 		attributes(GL_UNSIGNED_SHORT, sizeof(RectVertex));
+		buffer(GL_ARRAY_BUFFER, buffers[3], sides);
+		for (int i : {2, 3})
+		{
+			glEnableVertexAttribArray(i);
+			glVertexAttribPointer(i, i == 2 ? 4 : 2, GL_FLOAT, GL_FALSE, sizeof(sides[0]),
+			                      reinterpret_cast<void *>((i - 2) * 16));
+		}
 	}
 
 	void geometry(const CityMesh &mesh, bool compact)
