@@ -16,7 +16,7 @@ export const partOf = id => isRock(id)?'rock':holds(id)?'pillar':isTube(id)?'tub
 /** The insides in models/cuts.glb, in the order in which the scene lists their places. */
 export const cuts = ['stone','flesh','pulp','tube'];
 // The incubators, megapods and gates are green outside, too.
-const isGreen = either(between(109,191),between(403,439));
+const isGreen = either(between(107,191),between(403,439));
 /** Which of them a tile shows where damage cuts it open. The game asks. */
 export const cutOf = id => isTube(id)?'tube':isGreen(id)?'pulp':isPod(id)?'flesh':'stone';
 
