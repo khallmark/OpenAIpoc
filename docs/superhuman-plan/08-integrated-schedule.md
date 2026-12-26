@@ -113,7 +113,7 @@ Soldiers that must be present to field the garrison target after staff dilution.
 | Their armour, 2 AP grenades, medi-kit and sidearm each; 3 Auto Cannons with clips | -8,890 |
 | Balance at the end of Day 1 | 72,440 |
 
-   The Stormdog is 10,830 of the sales, a price the engine sets (F-M7, open); the original's formula gives 6,000.
+   These figures count the Stormdog at 10,830, which develop paid when the model ran. It now pays the original's 6,000 (F-M7), so the balance is 67,610.
 
    Kept, not sold: the Wolfhound (the Cult-raid carrier), the Valkyrie, both Phoenixes. Demolished: the Psi-Gym (900 a week, no refund).
 2. **Spending rule.** Keep 20,000 at all times. From the first Monday a purchase must also leave one Monday of pay and upkeep, counting no income, because a funding cut is announced only on the Monday it happens. The two spares count as garrison from the second Monday: held to the stricter test below, base 2's garrison falls short. Squad B and other buys off the critical path leave 1.5 Mondays plus 10,000. Hull materials are exempt from the floor: 12,000 returns 34,000 in two days. Lethal kit for a soldier already in a garrison or squad is bought down to the floor.

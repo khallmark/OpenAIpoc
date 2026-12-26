@@ -222,6 +222,28 @@ void checkConstructionLimits(GameState &state)
 	state.getPlayer()->balance = balance;
 }
 
+// UFO2P.EXE file 0xF0140: ammunition is worth nothing, and damage lowers the price of the hull only
+void checkCraftSale(GameState &state)
+{
+	const auto found = std::find_if(state.vehicles.begin(), state.vehicles.end(), [](const auto &v)
+	                                { return v.second->type.id == "VEHICLETYPE_STORMDOG"; });
+	check(found != state.vehicles.end(), "No starting Stormdog");
+	auto &craft = *found->second;
+	check(craft.getResaleValue(state) == 6000, "A new Stormdog sells for the wrong price");
+
+	int gear = 0;
+	for (const auto &e : craft.equipment)
+	{
+		gear += state.economy[e->type.id].currentPrice;
+	}
+	check(gear > 0 && gear < 6000, "The Stormdog has no equipment to price");
+	const auto health = craft.health;
+	craft.health = craft.getMaxHealth() / 2;
+	check(craft.getResaleValue(state) == gear + (6000 - gear) * craft.health / craft.getMaxHealth(),
+	      "A damaged Stormdog sells for the wrong price");
+	craft.health = health;
+}
+
 // A committed layout must support assignment and completion of lab work.
 void checkLabWork(const sp<GameState> &state)
 {
@@ -537,6 +559,7 @@ void testDifficulty(int difficulty)
 		{
 			state->fillOrgStartingProperty();
 			checkSave(state);
+			checkCraftSale(*state);
 			checkConstructionLimits(*state);
 			checkConstruction(*state);
 			checkLabWork(state);

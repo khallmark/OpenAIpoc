@@ -52,7 +52,7 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 | Engine is | Keys, in fix order | Blocks |
 | --- | --- | --- |
 | harsher | `BD14a+BD16`; `BD03` (`BD05`) | 3.1 |
-| softer | `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `RR-12+RR-13`; `V-AG-01` (`V-AG-02`, `V-AG-04`); `F-M7`; `T10`; `F9`; `F6` reset; `BD13`; `BD14b` (`F-M13`, `F10`) | 3.2 |
+| softer | `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `RR-12+RR-13`; `V-AG-01` (`V-AG-02`, `V-AG-04`); `T10`; `F9`; `F6` reset; `BD13`; `BD14b` (`F-M13`, `F10`) | 3.2 |
 | harsher, endgame | `TD12` (`TD13`); `T4/F14` (`F21`, `VC-11`); `BD02` | 3.3 |
 | pair, endgame | `UFO_GROWTH_STOP+VC-10` (`RR-15`, `VC-9`, `F4`, `F5`): the stop is late (harsher) and the wave is missing (softer) | 3.3 |
 | neutral or mixed | `F7`; `RAID-UNITS` (new key); `V-AG-14` (do not port) | 3.4 |
@@ -169,7 +169,7 @@ Land these after the re-baseline; each makes the game harder. Order: `BD08`, the
 
 #### The rest of the softer group
 
-- **`F-M7`. Original:** a craft sells for (hull price minus default equipment) x health / maximum health, plus installed equipment; ammunition adds nothing. [EXE `FUN_0008da9c`] **Engine:** no health term; loaded ammunition is paid for. [ENGINE `game/ui/general/transactioncontrol.cpp`] **Test first:** `craft_sale_value`. **Play:** 08's Day-1 sales count the Stormdog at the engine price, 10,830 (01, EC-1); the original formula gives 6,000.
+- **`F-M7`. Original:** a craft sells for (hull price minus default equipment) x health / maximum health, plus installed equipment; ammunition adds nothing. [EXE `FUN_0008da9c`] **Engine:** matches (`Vehicle::getResaleValue`, tests/test_starting_base.cpp).
 - **`T10`. Original:** guard equipment tier +3 when the organisation is taken over. [EXE `FUN_000b46c4`] **Engine:** no takeover term in the guards' `EquipmentSet::getForType` call. [ENGINE `agent.cpp`] **Test first:** `taken_over_guard_tier`. **Play:** raiding a taken-over organisation meets better guns.
 - **`F9`. Original:** every incursion craft, escorts and attackers included, carries the gear unlocked by the lifetime UFOs-shot-down score (1,000, 2,000, 4,000, 8,000). [EXE `FUN_00097b90`] **Engine:** `GameState::invasion` equips only the primary ships. **Change:** call `equipDefaultEquipment` in the escort and attack loops. **Test first:** `escort_gear_gate`. **Play:** the later air war is harder than engine logs show.
 - **`F6` reset.** The reset timer (24 to 72 h) matches the binary, but the binary drains the counter in two places, per frame and per 5 game minutes. At normal speed that would halve every interval: first UFO about 17:00 to 18:00 on Day 1, then one every 12 to 36 h. [EXE `FUN_0006d384`, `FUN_0004ab04`; read statically only] The engine drains once. **Do not change** until the original is watched running (section 6). **Play:** plan air cover for the engine's rate; twice the rate is the risk case.

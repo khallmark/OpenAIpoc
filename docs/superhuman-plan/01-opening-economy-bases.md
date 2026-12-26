@@ -84,7 +84,7 @@ A lab or workshop produces the sum of its seated skills each hour. Skill is fixe
 
 ## 3. The spending rule
 
-**EC-1 Day-1 list.** These purchases are committed before any income is seen. The list and its arithmetic are 08 section 3. The Stormdog is priced as develop pays it; at the original's 6,000 the balance is 67,610. On a build before fix G4 the Hoverbike row is dropped (EC-5).
+**EC-1 Day-1 list.** These purchases are committed before any income is seen. The list and its arithmetic are 08 section 3. The table counts the Stormdog at 10,830; develop now pays the original's 6,000, so the balance is 67,610. On a build before fix G4 the Hoverbike row is dropped (EC-5).
 
 | Day 1 | Amount |
 | --- | --- |
@@ -124,7 +124,7 @@ From milestone **First hull sold** 08's cash grows by about 100,000 a week and i
 | Valkyrie (Lancer, Janitor array, Passenger and Cargo Modules; 8 + 4 seats) | Keep | The only flying troop carrier; squad A's |
 | Wolfhound APC (14 seats, Cargo Module, GLM array, road only) | **Keep** | The Cult-raid carrier. Selling it pays 10,250 (08); a second Valkyrie costs 75,000. It cannot start a UFO recovery [ENGINE game/state/city/vehiclemission.cpp `canRecoverVehicle`]. Road access to a temple: [MEASURE] |
 | 2 Phoenix hovercars (4 seats, Bolter, Janitor array) | Keep | 03's air arm |
-| Stormdog (road, Airguard cannon) | Sell | 6,000 by the original's rule: `(price - default equipment) x health / constitution + installed equipment` [EXE F-M7]. **Engine today (F-M7, open):** 10,830, because loaded ammunition is paid for and health is ignored [ENGINE game/ui/general/transactioncontrol.cpp] |
+| Stormdog (road, Airguard cannon) | Sell | 6,000 by the original's rule: `(price - default equipment) x health / constitution + installed equipment` [EXE F-M7]. **Engine today:** matches (`Vehicle::getResaleValue`) |
 | 500 Airguard rounds, 500 Elerium-115 | Sell: 4,000 and 10,000 | The Stormdog was the only Airguard user; every starting engine burns Fusion Powerfuel [ENGINE vehicle_equipment.xml] |
 | 150 Janitor missiles, 50 GLM, 1,000 Fusion Powerfuel, 2 spare Bolters, 2 spare Lancers; 20 each of AP, stun and smoke grenades | Keep | Air arm, Wolfhound, fuel, loadouts |
 | Psi-Gym | Demolish | 900 a week, refunds nothing. 03 may keep it only for a declared psi cadre |
