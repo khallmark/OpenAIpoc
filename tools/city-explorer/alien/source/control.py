@@ -557,12 +557,12 @@ def blur(a, size, wrap=False):
     return a
 
 
-def shade(color, h, wrap=False, strength=1.0):
+def shade(color, h, wrap=False, strength=1.0, light=PALE):
     """Darken the folds of a height picture and lighten its ridges."""
     fine, wide = h - blur(h, 2, wrap), blur(h, 1, wrap) - blur(h, 9, wrap)
     low = np.clip(-(fine * 1.5 + wide * .55) * strength, 0, 1)
     high = np.clip((fine * 1.5 + wide * .40) * strength, 0, 1)
-    return mix(mix(color, DEEP, low * .85), PALE, high * .8)
+    return mix(mix(color, DEEP, low * .85), light, high * .8)
 
 
 def paint_top():
@@ -575,18 +575,18 @@ def paint_top():
     fold, line, hair = strands(x, y, q, 14, 4.5, 22), strands(x, y, q, 7, 1.7, 41), strands(x, y, q, 3.6, .9, 42)
     patch, tint, warm = cloud(x / 24, y / 24, 3, 51, 4), cloud(x / 34, y / 34, 9, 61), cloud(x / 30, y / 30, 5, 65)
     speck = cloud(x / 1.6, y / 1.6, 1, 71, 2)
-    h = shell(x, y) + .5 * fold + .6 * line + .5 * hair + .3 * speck
+    h = shell(x, y) + .5 * fold + .45 * line + .55 * hair + .45 * speck
     for px, py, size, high in WARTS:
         d, way = np.hypot(x - px, y - py) / size, np.arctan2(y - py, x - px)
         # Creases run down the outer slope, as on the big mound in the picture.
         down = step(-.2, .8, np.cos(way - math.atan2(py, px)))
         crease = noise(np.cos(way) * 4.5, np.sin(way) * 4.5, d * .8 + px, 72)
         h = h + high * 1.5 * np.exp(-((d - .7) / .7)**2) * down * crease
-    color = mix(np.broadcast_to(FLESH, x.shape + (3,)), rgb(0xB63A2A), step(0, .5, warm) * .6)
+    color = mix(np.broadcast_to(FLESH, x.shape + (3,)), rgb(0xB63A2A), step(-.1, .4, warm) * .6)
     color = mix(color, VIOLET, step(.02, .5, tint + .25 * (1 - line) - .1) * .65)
-    color = mix(color, rgb(0xE25A55), step(.02, .45, patch) * (.35 + .4 * line))
+    color = mix(color, rgb(0xE8545A), step(-.05, .40, patch) * (.55 + .3 * line))
     color = mix(color, BRUISE, step(.12, .42, -patch + .25 * (1 - fold) - .1) * (.45 + .45 * (1 - line)))
-    color = shade(color, h - blur(h, 24), strength=1.45)
+    color = shade(color, h - blur(h, 24), strength=1.1, light=rgb(0xF46A70))
     for px, py, size, high in WARTS:
         d = np.hypot(x - px, y - py) / size
         color = mix(color, PALE, np.exp(-(d / .9)**2) * high * (.12 + .4 * line))
