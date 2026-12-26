@@ -202,6 +202,8 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		return look.reveal || (known && i < known->size() && (*known)[i]);
 	};
 	auto shown = [&](float z) { return z >= look.bottom && z < look.top; };
+	// Shots also show one storey higher, as in the classic view. Large aliens fire from there.
+	auto shotShown = [&](float z) { return z >= look.bottom && z < look.top + 1; };
 
 	std::vector<OABattlePart> resting;
 	resting.reserve(parts.size() + 64);
@@ -402,10 +404,10 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	auto release = [&](OARelease &out, const UString &owner, const UString &weapon,
 	                   Vec3<float> origin, Vec3<float> &tip, bool &knownTip)
 	{
-		if (weapon.empty() || !visible(origin) || !shown(origin.z))
+		if (weapon.empty() || !visible(origin) || !shotShown(origin.z))
 			return;
 		put(out.launch, origin * TEXELS);
-		if (knownTip && visible(tip) && shown(tip.z))
+		if (knownTip && visible(tip) && shotShown(tip.z))
 		{
 			out.tipKnown = true;
 			put(out.tip, tip * TEXELS);
@@ -496,14 +498,14 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		    shot->projectile_sprites.empty() || shot->spritePositions.empty())
 			continue;
 		const auto head = shot->position;
-		if (!visible(head) || !shown(head.z))
+		if (!visible(head) || !shotShown(head.z))
 			continue;
 		// Only the stretch in view.
 		auto tail = head;
 		bool clipped = false;
 		for (const auto &point : shot->spritePositions)
 		{
-			if (!visible(point) || !shown(point.z))
+			if (!visible(point) || !shotShown(point.z))
 			{
 				clipped = true;
 				break;

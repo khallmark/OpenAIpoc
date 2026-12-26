@@ -742,6 +742,20 @@ static bool checkBattle(const char *path)
 		round.to[1] = 78;
 		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && pixels() == released,
 		             "The rendered path must match the barrel after switching weapons");
+		// A large alien fires from the storey above the one in view.
+		frame.shotCount = 0;
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image), "An empty view must draw");
+		const auto empty = pixels();
+		frame.shotCount = 1;
+		for (const auto &[height, drawn] : {std::pair<float, bool>{21, true}, {41, false}})
+		{
+			// Nearer the camera by as much, so that both would land in the picture.
+			round.from[0] = round.from[1] = 88 + height;
+			round.to[0] = round.to[1] = 100 + height;
+			round.from[2] = round.to[2] = height;
+			TEST_REQUIRE(api->scene(view.get(), &frame, &image) && (pixels() != empty) == drawn,
+			             "A shot must show up to one storey above the view: {0}", height);
+		}
 		frame.shotCount = 0;
 		// Whether the pixel at the middle of a tile of the prop is blue, white or neither.
 		const auto look = [&](int y)

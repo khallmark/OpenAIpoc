@@ -239,6 +239,9 @@ that battle, because whatever is missing from the picture could still shoot or b
 | Units | They are the player's, are in `visibleUnits`, or are down |
 | Lights and shadows | What casts them is passed |
 
+Shots also show one storey above the view, as in Classic. A Megaspawn or Queenspawn fires from
+there, so its shots would otherwise start in mid-air.
+
 A tile nobody discovered is left out, where Classic paints it black. A click takes the
 first map part on the way through the game's own voxels, never through a mesh, and skips
 undiscovered tiles. Units a little in front of it win. If a flying unit is selected, a
