@@ -62,6 +62,30 @@ class Landmark(Part):
                 for a in (x, X):
                     self.quad((a, y, profile[0][1]), (a, Y, profile[0][1]), (a, Y, Z), (a, y, z), end)
 
+    def tube(self, path, radius, inks, normal=(0, 1, 0), caps=None):
+        """A round pipe along a path in the plane with that normal. Its inks run around it, first on the normal side."""
+        def unit(v):
+            r = hypot(*v)
+            return tuple(c/r for c in v)
+
+        n = len(inks)
+        loops = []
+        for i, p in enumerate(path):
+            a, b = path[max(0, i-1)], path[min(len(path)-1, i+1)]
+            if len(path) > 2 and path[0] == path[-1] and i in (0, len(path)-1):
+                a, b = path[-2], path[1]
+            t = unit(tuple(q-w for q, w in zip(b, a)))
+            side = (t[1]*normal[2]-t[2]*normal[1], t[2]*normal[0]-t[0]*normal[2], t[0]*normal[1]-t[1]*normal[0])
+            loops.append([tuple(c+radius*(cos(j*2*pi/n)*u+sin(j*2*pi/n)*w) for c, u, w in zip(p, normal, side))
+                          for j in range(n+1)])
+        for a, b in pairwise(loops):
+            for j, ink in enumerate(inks):
+                self.quad(a[j], b[j], b[j+1], a[j+1], ink)
+        if caps is not None:
+            for p, loop in ((path[0], loops[0]), (path[-1], loops[-1])):
+                for a, b in pairwise(loop):
+                    self.quad(p, a, b, p, caps)
+
     def capsule(self, left, right, radius, heights, colors, cap):
         ring = []
         for s, x in ((-1, left), (1, right)):
@@ -273,28 +297,45 @@ def skylights():
 
 def cooling_stack():
     m = Landmark("cooling-stack")
-    profile = [(9, 11), (27, 11), (28, 11.5), (29, 11), (62, 11), (63, 11.5),
-               (64, 11), (74, 11), (97, 14), (99, 14), (99, 12), (95, 12)]
-    skin = "view", lambda x, y, h: (min(58, max(33, 46+(x-y)*.76)), 136+(x+y)/2-h)
+    slab = [(-16, 21), (-10, 27), (10, 27), (16, 21), (16, -21), (10, -27), (-10, -27), (-16, -21)]
+    for (a, b), (c, d) in pairwise(slab + slab[:1]):
+        light = .92 + .08*(b+d-a-c)/60
+        for z, Z, ink in ((0, 4, 84), (4, 5.5, 11), (5.5, 10, 83)):
+            m.quad((a, b, z), (c, d, z), (c, d, Z), (a, b, Z), ink, light)
+        m.quad((a, b, 10), (c, d, 10), (c*.8, d*.88, 10), (a*.8, b*.88, 10), 16)
+        m.quad((0, 0, 10), (a*.8, b*.88, 10), (c*.8, d*.88, 10), (0, 0, 10), 24)
+    profile = [(10, 12), (12, 12), (12, 11), (27, 11), (27, 11.4), (28.5, 11.4), (28.5, 11), (62, 11),
+               (62, 11.4), (63.5, 11.4), (63.5, 11), (74, 11), (74, 11.4), (75, 11.4), (97, 14), (99.5, 14.4),
+               (99.5, 12), (95, 12)]
 
     def pos(i, r, z):
         return r*cos(i*pi/12), r*1.17*sin(i*pi/12), z
 
     for i in range(24):
-        colors = [skin, 108, skin, skin, 108, skin, skin, 85 if i % 6 else 87, 16, 16, 26]
-        for ((z, r), (Z, R)), color in zip(pairwise(profile), colors, strict=True):
-            m.quad(pos(i, r, z), pos(i+1, r, z), pos(i+1, R, Z), pos(i, R, Z), color, .88+.12*sin(i*pi/12))
+        # A green pane runs up the left of the barrel, and dark joints divide the funnel.
+        lower, funnel = 107 if i in (8, 9, 20, 21) else 87, 87 if i % 6 == 4 else 85
+        inks = [147, 147, lower, 109, 109, 109, lower, 109, 109, 109, lower, 109, 109, funnel, 16, 16, 24]
+        for ((z, r), (Z, R)), ink in zip(pairwise(profile), inks, strict=True):
+            m.quad(pos(i, r, z), pos(i+1, r, z), pos(i+1, R, Z), pos(i, R, Z), ink, .9+.1*sin((i+.5)*pi/12))
         m.quad((0, 0, 95), pos(i, 12, 95), pos(i+1, 12, 95), (0, 0, 95), facade(48, 136))
+    gold = [72, 70, 68, 66, 67, 69, 71, 74]
+    # A thin pipe climbs one side, crosses the mouth and comes down the other.
+    side = [(15, 10), (15, 19), (13, 24), (13, 72), (15.4, 95), (15.4, 100), (13, 103)]
+    m.tube([(x, 0, z) for x, z in side] + [(-x, 0, z) for x, z in side[::-1]], 1.2, gold)
     for s in (-1, 1):
-        def p(x, y, z):
-            return s*x, s*y, z
-
-        m.quad(p(-16, 27, 0), p(16, 27, 0), p(16, 27, 10), p(-16, 27, 10), 24)
-        m.quad(p(16, -27, 0), p(16, 27, 0), p(16, 27, 10), p(16, -27, 10), 147)
-        m.quad(p(-16, 0, 10), p(16, 0, 10), p(16, 27, 10), p(-16, 27, 10), facade(48, 136, s))
-        m.course(0, 23*s, 3, 10, 0, 13*s, 2, 42, [123, 75, 68, 69])
-        m.course(12*s, 0, 1, 10, 14*s, 0, 1, 100, [75, 71, 67, 69])
-    m.quad((-14, -1, 100), (14, -1, 100), (14, 1, 100), (-14, 1, 100), 68)
+        m.course(15*s, 0, 1.8, 10, 15*s, 0, 1.8, 13, [183, 39, 37, 39], 36)
+        for z in (47, 80):
+            m.course(12.5*s, 0, 2.2, z, 12.5*s, 0, 2.2, z+3, [183, 39, 37, 39], 36)
+    # The main pipe bends out of the barrel into a red foot.
+    m.tube([(0, 11, 44), (0, 16, 44), (0, 19.5, 41.5), (0, 21.5, 37), (0, 23, 18)], 3, gold, (1, 0, 0))
+    m.tube([(0, 10, 44), (0, 14.5, 44)], 4.2, [183, 39, 37, 36, 37, 39, 183, 183], (1, 0, 0), 183)
+    m.course(0, 22, 5, 10, 0, 22.5, 4, 19, [183, 39, 37, 39], 36)
+    # A slim tank stands behind, held by two red arms.
+    tank = [(0, 10), (4, 10, 147), (4, 58, 147), (3, 60, 26), (0, 60.5, 25)]
+    m.rings(0, -20, tank, 16)
+    for z in (22, 42):
+        m.course(0, -14, 2.4, z, 0, -14, 2.4, z+4, [183, 39, 37, 39], 36)
+        m.rings(0, -20, [(4.1, z), (4.7, z, 183), (4.7, z+4, 39), (4.1, z+4, 36)], 16)
     return m
 
 
@@ -317,15 +358,54 @@ def works():
     m.capsule(-32, 8, 15, [0, 12, 16], [27, 25], 23)
     yield m
     m = Landmark("works-base")
-    m.span(-47, 46, [(-14, 69), (-14, 78), (-8, 80), (8, 80), (14, 78), (14, 69)], [27, 25, 23, 25, 27], 26)
-    m.course(-32, 0, 14, 0, -32, 0, 12, 69, [147, 26, 27, 146], 23)
-    m.course(3, 0, 12, 0, 3, 0, 10, 30, [146, 26, 27, 146], 23)
-    m.course(0, 0, 6, 30, 0, 0, 6, 69, [27, 228, 225, 26])
-    for y in (-8, 8):
-        m.course(10, y, 3, 24, 19, y, 3, 38, [75, 73, 68, 69])
-        m.course(19, y, 3, 38, 39, y, 3, 69, [229, 228, 225, 226])
-    for z in (42, 52, 62):
-        m.course(-32, 0, 13, z, -32, 0, 14, z+4, [108, 106, 104, 107], 105)
+    m.span(-47, 40, [(-14, 69), (-14, 78), (-8, 80), (8, 80), (14, 78), (14, 69)], [27, 25, 23, 25, 27], 26)
+    # The ledge ends in a narrow nose.
+    for s in (-1, 1):
+        m.quad((40, s*14, 69), (47, s*7, 71), (47, s*7, 78), (40, s*14, 78), 26)
+        m.quad((40, s*14, 78), (47, s*7, 78), (47, 0, 79), (40, s*8, 80), 24)
+        m.quad((40, 0, 80), (40, s*8, 80), (47, 0, 79), (40, 0, 80), 24)
+        m.quad((40, s*14, 69), (47, s*7, 71), (47, 0, 71), (40, 0, 69), 27)
+        m.quad((47, 0, 71), (47, s*7, 71), (47, s*7, 78), (47, 0, 79), 25)
+    m.quad((-47, -14, 69), (40, -14, 69), (40, 14, 69), (-47, 14, 69), 27)
+    # The round shaft at the back, with four green pipes wound about its head.
+    m.rings(-32, 0, [(15, 0), (15, 4, 27), (13.5, 6, 25), (13.5, 40, 27), (13.5, 69, 27)], 32)
+    green = [107, 106, 105, 104, 105, 107, 109, 109]
+    for z in (43, 50, 57, 64):
+        ring = [(-32+14.3*cos(i*pi/12), 14.3*sin(i*pi/12), z) for i in range(24)]
+        m.tube(ring + ring[:1], 1.7, green, (0, 0, 1))
+    # The front pier: a splayed foot with a notched head, and a slimmer neck above it.
+    for s in (-1, 1):
+        def p(x, y, z):
+            return x, s*y, z
+
+        light = 1 if s > 0 else .86
+        for (x, X, y, z), (a, b, c, h), ink in (((-8, 21, 13, 0), (-7, 13, 12, 26), 26),
+                                                ((-9, 15, 13.5, 26), (-9, 15, 13.5, 29), 23),
+                                                ((-9, 7, 11, 29), (-13, 12, 13, 69), 27)):
+            m.quad(p(x, y, z), p(X, y, z), p(b, c, h), p(a, c, h), ink, light)
+            m.quad(p(x, 0, z), p(x, y, z), p(a, c, h), p(a, 0, h), 27)
+            m.quad(p(X, 0, z), p(X, y, z), p(b, c, h), p(b, 0, h), 27 if ink != 23 else 24)
+        m.quad(p(-9, 0, 29), p(15, 0, 29), p(15, 13.5, 29), p(-9, 13.5, 29), 22)
+        m.quad(p(-9, 0, 26), p(15, 0, 26), p(15, 13.5, 26), p(-9, 13.5, 26), 27)
+        # A window set in the neck, and a green bracket on the foot.
+        m.quad(p(-6, 11.6, 32), p(4, 11.6, 32), p(4, 12.7, 52), p(-6, 12.7, 52), 27)
+        for i, ink in enumerate((228, 225, 224, 226, 228, 229)):
+            m.quad(p(-5+i*4/3, 12, 33), p(-5+(i+1)*4/3, 12, 33), p(-5+(i+1)*4/3, 13, 51), p(-5+i*4/3, 13, 51), ink)
+        for x, X, z, h in ((-7, 7, 18, 22), (3, 7, 0, 18)):
+            m.quad(p(x, 15, z), p(X, 15, z), p(X, 15, h), p(x, 15, h), 107, light)
+            for a in (x, X):
+                m.quad(p(a, 11, z), p(a, 15, z), p(a, 15, h), p(a, 11, h), 109)
+            m.quad(p(x, 11, h), p(X, 11, h), p(X, 15, h), p(x, 15, h), 105)
+    # The spout runs from the ledge down to the foot: gold, blue glass, gold.
+    glass, brass = [228, 226, 225, 224, 224, 225, 227, 229], [73, 70, 68, 67, 68, 71, 74, 75]
+    m.tube([(16, 0, 24), (23.5, 0, 37)], 5, brass, caps=74)
+    m.tube([(23, 0, 36), (35, 0, 57)], 4.6, glass, caps=225)
+    m.tube([(34.5, 0, 56), (42, 0, 69)], 2, brass, caps=74)
+    # Two silver drums lie at the foot.
+    steel = [23, 20, 17, 16, 18, 22, 25, 26]
+    m.tube([(17, 0, 6), (44, 0, 6)], 4, [27]*8, caps=27)
+    for x in (22, 35):
+        m.tube([(x, 0, 6), (x+8, 0, 6)], 6, steel, caps=24)
     yield m
     m = Landmark("works-pipe")
     path = [(-43, 18, 0), (-43, 26, 0), (-41, 30, .75), (-37, 32, pi/2),
