@@ -28,7 +28,7 @@ State on 26 December, 13:48 UTC.
 | control | bce143f3 merged in #573 | nothing |
 | incubator-spawning | 304c7739 merged in #573 | optional: turn the faces outward, invisible in both games |
 | gate-mushrooms | c3623121; mushrooms passed | the checker T-01a2b211-4308-7616-af69-81c6f1d86f45 rechecks the gate; the flora orb is stuck on a permission prompt |
-| food-sleeping | 23cc3d0f: Food pod reworked, stones orb rechecks it; Sleeping pods unchanged since fea7b394, which passed, native too | later PR; if the Food pod has not passed, take fea7b394 without it, see below |
+| food-sleeping | aa2a0e2f: Food pod with the spike gone and a lighter hide, stones orb rechecks it; Sleeping pods unchanged since fea7b394, which passed, native too | last model PR; if the Food pod has not passed, take fea7b394 without the node `food`, see below |
 | farm-maintenance | 3ff24b55, same model as d090030e, which passed | on `alien-city/last-models`; unseen in native live 3D and fog |
 
 ## Food pod: bring it closer to its sprite
