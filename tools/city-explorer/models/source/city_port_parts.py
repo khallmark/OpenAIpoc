@@ -76,16 +76,18 @@ def wall_x(m, x, ribs=()):
         m.quad((a, -16, z), (a, 16, z), (b, 16, Z), (b, -16, Z), ink)
     for s in (-1, 1):
         m.quad((x + 7 * s, -16, 0), (x + 7 * s, 16, 0), (x + 7 * s, 16, 21), (x + 7 * s, -16, 21), 87)
-        # The shadow under the tube, a foot of steel, and the posts between the panels.
+        # The shadow under the tube.
         m.quad((x + 7 * s, -16, 21), (x + 7 * s, 16, 21), (x + 8 * s, 16, 21), (x + 8 * s, -16, 21), 241)
-        m.box(*sorted((x + 7 * s, x + 7.9 * s)), -16, 16, 0, 2.2, 26, 25)
-        for y in (-16, 0):
-            m.box(*sorted((x + 7 * s, x + 7.7 * s)), y, y + 1.6, 2.2, 21, 26)
     for y in ribs:
-        ring = [(x + a * 1.05, 21 + (z - 21) * 1.045) for a, z in vault()]
-        for (a, z), (b, Z), ink in zip(ring[:-1], ring[1:], (74, 73, 72, 71, 70, 68, 66, 66, 68, 70, 72, 74), strict=True):
-            m.quad((a, y, z), (a, y + 2, z), (b, y + 2, Z), (b, y, Z), ink)
-        m.quad((x + 7.4, y, 0), (x + 7.4, y + 2, 0), (x + 7.4, y + 2, 21), (x + 7.4, y, 21), 74)
+        # A golden buttress on the outer side, that bends over the tube and ends on its crown.
+        m.box(x + 7, x + 10, y, y + 3, 0, 21, [75, 75, 74, 75])
+        inner, outer = vault()[:8], [(a * 1.25, 21 + (z - 21) * 1.2) for a, z in vault()[:8]]
+        for (a, z), (b, Z), (c, w), (d, W), ink in zip(outer[:-1], outer[1:], inner[:-1], inner[1:], (74, 73, 73, 72, 72, 71, 71), strict=True):
+            m.quad((x + a, y, z), (x + a, y + 3, z), (x + b, y + 3, Z), (x + b, y, Z), ink)
+            for v in (y, y + 3):
+                m.quad((x + c, v, w), (x + a, v, z), (x + b, v, Z), (x + d, v, W), ink)
+        (a, z), (c, w) = outer[-1], inner[-1]
+        m.quad((x + c, y, w), (x + c, y + 3, w), (x + a, y + 3, z), (x + a, y, z), 72)
 
 
 def wall_y(m):
@@ -96,12 +98,6 @@ def wall_y(m):
     for s in (-1, 1):
         m.quad((-16, 7 * s, 0), (16, 7 * s, 0), (16, 7 * s, 21), (-16, 7 * s, 21), 24)
         m.quad((-16, 7 * s, 21), (16, 7 * s, 21), (16, 8 * s, 21), (-16, 8 * s, 21), 27)
-        m.box(-16, 16, *sorted((7 * s, 7.9 * s)), 0, 2.2, 26, 23)
-        for x in (-16, 0):
-            m.box(x, x + 1.4, *sorted((7 * s, 7.6 * s)), 2.2, 21, 26)
-        # A low door in every second panel.
-        m.box(5, 11, *sorted((7 * s, 7.5 * s)), 2.2, 14, 25, 23)
-        m.quad((6, 7.6 * s, 2.2), (10, 7.6 * s, 2.2), (10, 7.6 * s, 13), (6, 7.6 * s, 13), 241)
 
 
 def corner_wall(m, s):
@@ -117,11 +113,9 @@ def corner_wall(m, s):
         arc = [(16 + y, z) for y, z in vault()]
         for (r, z), (R, Z), ink in zip(arc[:-1], arc[1:], TUBE, strict=True):
             ring(r, z, R, Z, ink)
-        for r, foot, eave in ((9, 8.1, 8), (23, 23.9, 24)):
+        for r, eave in ((9, 8), (23, 24)):
             ring(r, 0, r, 21, 24)
             ring(r, 21, eave, 21, 27)
-            ring(foot, 0, foot, 2.2, 26)
-            ring(foot, 2.2, r, 2.2, 24)
 
 
 def fin():
@@ -243,109 +237,104 @@ def shaft_sides():
     return m
 
 
-# The rows of the front's pictures at the foot and the head of a face. The crown of the pier reaches higher.
-PICTURE = {("crown", 48): (42, 9), ("doors", 0): (50, 0), ("doors", 20): (29, 0)}
+def front(name, row):
+    """A picture of the front, laid where the sprites show it, whatever the depth of the face."""
+    return name, lambda x, y, z: (109 + x - y, row + y - z)
+
+
+CROWN, DOORS = front("crown", 66), front("doors", 24)
+
+
+def roof_blade(m):
+    """The pointed blade that sweeps back from the pier and overhangs the roof."""
+    def edge(x, grow, low):
+        t = abs(x) / 60
+        return x, min(17 + grow, 20 - 9 * t - 38 * t ** 3 + grow), 88 + 6 * (1 - t ** 2) - low
+
+    marks = [-60 + 5 * i for i in range(25)]
+    for grow, low, thick, top in ((6, 5.5, 5, 24), (0, 0, 5.3, 22)):
+        for x, X in pairwise(marks):
+            a, b = edge(x, grow, low), edge(X, grow, low)
+            c, d = (x, -29, a[2]), (X, -29, b[2])
+
+            def down(p, thick=thick):
+                return p[0], p[1], max(p[2] - thick, 83.9)
+
+            m.quad(c, d, b, a, top)
+            m.quad(down(a), down(b), b, a, 26 if X <= 0 else 241)
+            m.quad(down(c), down(d), d, c, 26)
+            m.quad(down(c), down(d), down(b), down(a), 241)
+    for x in (-60, 60):
+        a = edge(x, 0, 0)
+        m.quad((x, -29, 84), (x, a[1], 84), a, (x, -29, a[2]), 26)
 
 
 def terminal():
     m = Port("port-terminal")
-    # The body, a plinth all round and the crown that overhangs it.
-    m.box(-94, 94, -31, 31, 0, 64, [27, 147, 27, 26])
-    m.box(-95.5, 95.5, -32, 31.4, 0, 3, 26, 24)
-    m.box(-96, 96, -32, 32, 63, 79, [26, 147, 27, 26])
-    m.quad((-96, -32, 63), (96, -32, 63), (96, 32, 63), (-96, 32, 63), 87)
-    for (x, y), (X, Y), ink in (((-96, -32), (96, -32), 25), ((96, -32), (96, 32), 26), ((96, 32), (-96, 32), 22), ((-96, 32), (-96, -32), 24)):
-        m.quad((x, y, 79), (X, Y, 79), (X * .985, Y * .955, 82), (x * .985, y * .955, 82), ink)
+    # The body, with a crown at the rear that overhangs it.
+    m.box(-92, 92, -31, 28, 0, 87, [27, 241, 27, 26])
+    m.box(-92, 92, -32, -31, 63, 87, [26, 241, 27, 26], 23)
+    m.quad((-92, -32, 63), (92, -32, 63), (92, -31, 63), (-92, -31, 63), 87)
     # A rim with a sunken roof behind it.
-    m.quad((-94.6, 30.6, 82), (94.6, 30.6, 82), (92, 27, 82), (-92, 27, 82), 22)
-    m.quad((-94.6, -30.6, 82), (94.6, -30.6, 82), (92, -28, 82), (-92, -28, 82), 23)
+    ring, well = [(-92, -31), (92, -31), (92, 28), (-92, 28)], [(-89, -28), (89, -28), (89, 25), (-89, 25)]
+    for i, ink in enumerate((25, 26, 26, 24)):
+        j = (i + 1) % 4
+        m.quad((*ring[i], 87), (*ring[j], 87), (*well[j], 87), (*well[i], 87), 21)
+        m.quad((*well[i], 84), (*well[j], 84), (*well[j], 87), (*well[i], 87), ink)
+    m.quad(*[(*p, 84) for p in well], 22)
+    roof_blade(m)
+    # A dorsal fin near each end, low at the front.
     for s in (-1, 1):
-        m.quad((94.6 * s, -30.6, 82), (94.6 * s, 30.6, 82), (92 * s, 27, 82), (92 * s, -28, 82), 23)
-        m.quad((92 * s, -28, 80), (92 * s, 27, 80), (92 * s, 27, 82), (92 * s, -28, 82), 26)
-    m.quad((-92, 27, 80), (92, 27, 80), (92, 27, 82), (-92, 27, 82), 26)
-    m.quad((-92, -28, 80), (92, -28, 80), (92, -28, 82), (-92, -28, 82), 25)
-    m.quad((-92, -28, 80), (92, -28, 80), (92, 27, 80), (-92, 27, 80), 23)
-    # Three plates like a wing on the roof. Each has pointed tips that sweep up, the top one carries the sign.
-    def lens(half, depth, shift, z, Z, lift, inks):
-        def edge(i, k):
-            t = -1 + i / 12
-            return half * t, shift + k * depth * (1 - abs(t) ** 2.4), lift * max(0, abs(t) - .68) ** 2 * 10
-
-        for i in range(24):
-            for k in (-1, 1):
-                (x, y, h), (X, Y, H) = edge(i, k), edge(i + 1, k)
-                m.quad((x, y, z + h), (X, Y, z + H), (X, Y, Z + H), (x, y, Z + h), inks[0] if k > 0 else inks[1])
-            (x, y, h), (X, Y, H) = edge(i, -1), edge(i + 1, -1)
-            (u, v, _), (U, V, _) = edge(i, 1), edge(i + 1, 1)
-            m.quad((x, y, Z + h), (X, Y, Z + H), (U, V, Z + H), (u, v, Z + h), inks[2])
-            if inks[3]:
-                m.quad((x, y, z + h), (X, Y, z + H), (U, V, z + H), (u, v, z + h), inks[3])
-
-    lens(78, 24, 0, 80, 84, 0, (26, 27, 24, None))
-    lens(66, 17, -1, 84, 92, 0, (27, 27, 25, None))
-    lens(80, 22, -2, 92, 97, 5, (26, 26, 23, 87))
-    # A dorsal fin at each end, low at the front.
+        x, X = sorted((s * 72, s * 79))
+        m.blade(x, X, [(16, 84), (12, 87), (2, 99), (-2, 102.5), (-8, 105.5), (-17, 107), (-24, 106), (-29, 103), (-29, 84)], 84,
+                [20, 20, 20, 21, 21, 22, 22, 26], 241 if s > 0 else 26)
+    # The pier in the middle, over the doorway.
+    m.box(-14, 13, 10, 30, 20, 94, [27, 241, 27, 26], 22)
+    m.quad((-14, 28, 20), (13, 28, 20), (13, 30, 20), (-14, 30, 20), 241)
+    for x, X, y in ((-76, -44, 28.1), (-44, -14, 28.1), (13, 44, 28.1), (44, 76, 28.1), (-14, 13, 30.1)):
+        m.quad((x, y, 52), (X, y, 52), (X, y, 87), (x, y, 87), CROWN)
+        low = 20 if y > 30 else 0
+        m.quad((x, y, low), (X, y, low), (X, y, 52), (x, y, 52), DOORS)
+    m.quad((-14, 30.1, 87), (13, 30.1, 87), (13, 30.1, 94), (-14, 30.1, 94), CROWN)
+    m.quad((-14, 28.1, 0), (13, 28.1, 0), (13, 28.1, 20), (-14, 28.1, 20), DOORS)
+    # Three notches with bright slats on each front corner.
     for s in (-1, 1):
-        x, X = sorted((s * 80, s * 86))
-        m.blade(x, X, [(20, 80), (2, 92), (-12, 98), (-26, 99.5), (-31, 98), (-31, 80)], 80, [20, 20, 21, 22, 26], 147 if s > 0 else 26)
-        # Its foot spreads over the roof.
-        m.course(s * 83, -6, 7, 80, s * 83, -6, 5, 84, 25, 24)
-    # The pictures of the front: the crown, the glass and the door between two piers.
-    m.box(-13, 13, 7, 33, 20, 84, [27, 27, 27, 26], 22)
-    for (x, X, y, z, Z), name in [((-13, 13, 33.1, 48, 84), "crown"), ((-52, -13, 32.1, 48, 79), "crown"), ((-76, -52, 32.1, 48, 79), "crown"),
-                                 ((13, 52, 32.1, 48, 79), "crown"), ((52, 76, 32.1, 48, 79), "crown"), ((-13, 13, 31.2, 0, 20), "doors"),
-                                 ((-13, 13, 33.1, 20, 48), "doors"), ((-52, -13, 32.1, 0, 48), "doors"), ((-76, -52, 32.1, 0, 48), "doors"),
-                                 ((13, 52, 32.1, 0, 48), "doors"), ((52, 76, 32.1, 0, 48), "doors")]:
-        # Each picture has a scale of its own: read off its corners.
-        v, V = (50, 29) if Z == 20 else (42, 1) if Z == 84 else PICTURE[name, z]
-        m.quad((x, y, z), (X, y, z), (X, y, Z), (x, y, Z),
-               (name, lambda a, _, c, z=z, Z=Z, v=v, V=V: (80 + a, v + (V - v) * (c - z) / (Z - z))))
-    for x in (-13.2, 13.2):
-        m.box(min(x, x * .96), max(x, x * .96), 31, 33.3, 0, 84.6, 26, 23)
-    # The notched corner piers.
-    for s in (-1, 1):
-        m.box(s * 85 - 9.2, s * 85 + 9.2, 13.8, 32.2, 0, 63, [27, 147, 26, 25])
-        for z in (5, 9, 13, 33, 37, 41, 53, 57, 61):
-            m.box(s * 90 - 5, s * 90 + 5, 23, 33, z, z + 1.4, [23, 24, 20, 23], 20)
-            m.quad((s * 90 - 5, 23, z), (s * 90 + 5, 23, z), (s * 90 + 5, 33, z), (s * 90 - 5, 33, z), 87)
+        for z in (4, 36, 64.5):
+            m.box(*sorted((s * 86, s * 92.3)), 22, 28.3, z, z + 10, 87, 87)
+            for i in range(4):
+                h = z + .3 + 2.7 * i
+                m.box(*sorted((s * 86, s * 92.7)), 22, 28.7, h, h + 1.3, [23, 24, 20, 23], 20)
     ends(m)
     rear(m)
-    # The sign: three golden boards that lean to +X, with a letter on each.
-    for i, x in enumerate((-48, -10, 28)):
-        a, b, c, d = (x, 97), (x + 12, 97), (x + 20, 119), (x, 119)
-        for y in (-2, 2):
-            m.quad(*[(u, y, v) for u, v in (a, b, c, d)], 71)
-        m.quad((x, -2, 97), (x, 2, 97), (x, 2, 119), (x, -2, 119), 72)
-        m.quad((x + 12, -2, 97), (x + 12, 2, 97), (x + 20, 2, 119), (x + 20, -2, 119), 74)
-        m.quad((x, -2, 119), (x + 20, -2, 119), (x + 20, 2, 119), (x, 2, 119), 68)
-        m.quad((x, 2.1, 101), (x + 14, 2.1, 101), (x + 14, 2.1, 115), (x, 2.1, 115),
-               ("letters", lambda u, _, v, i=i, x=x: (14 * i + u - x, 115 - v)))
+    # The sign: three golden boards, tall on the left, with a letter on each.
+    for i, x in enumerate((-52, -14, 24)):
+        face = [(x, 88), (x + 10, 88), (x + 19, 108), (x, 116)]
+        for y in (-13, -8):
+            m.quad(*[(u, y, v) for u, v in face], 71)
+        for (u, v), (U, V), ink in zip(face, face[1:] + face[:1], (74, 75, 67, 72), strict=True):
+            m.quad((u, -13, v), (U, -13, V), (U, -8, V), (u, -8, v), ink)
+        m.quad((x, -7.9, 97), (x + 14, -7.9, 97), (x + 14, -7.9, 110), (x, -7.9, 111),
+               ("letters", lambda u, _, v, i=i, x=x: (14 * i + u - x, 111 - v)))
     return m
 
 
 def ends(m):
-    # A plate between each end and its tower, on a strut that leans on the tower's foot.
+    # A plate between each end and its tower, above their feet.
     for s in (-1, 1):
-        plate = [(96, -4), (120, -4), (120, 3), (106, 25), (97, 25)]
+        plate = [(92, -4), (120, -4), (120, 1), (104, 22), (92, 22)]
         m.slab([(x * s, y) for x, y in plate][::s], 65, 69, 27, 22, 87, .08)
-        for y, z, Y, Z, ink in ((-2, 26, 14, 65, 147), (-2, 40, 8, 65, 147)):
-            m.quad((s * 108, y, z), (s * 117, y, z), (s * 117, Y, Z), (s * 108, Y, Z), ink)
-        for x, ink in ((108, 27), (117, 241)):
-            m.quad((s * x, -2, 26), (s * x, 14, 65), (s * x, 8, 65), (s * x, -2, 40), ink)
-        # Panels, a door and a row of slots on the bare end.
-        x = 94.3 * s
-        for y in (-22, -4):
-            m.quad((x, y, 8), (x, y + 14, 8), (x, y + 14, 58), (x, y, 58), 241 if s > 0 else 25)
-            for k in range(3 if s < 0 else 0):
-                m.quad((x * 1.001, y + 2 + 4 * k, 34), (x * 1.001, y + 4 + 4 * k, 34), (x * 1.001, y + 4 + 4 * k, 54),
-                       (x * 1.001, y + 2 + 4 * k, 54), 228)
-        m.box(*sorted((94 * s, 96 * s)), -20, -10, 3, 24, 26, 24)
-        m.quad((96.1 * s, -19, 3), (96.1 * s, -11, 3), (96.1 * s, -11, 22), (96.1 * s, -19, 22), 87)
+    # Panels, a door and rows of slots on the end that the original never shows.
+    for y in (-22, -4):
+        m.quad((-92.2, y, 8), (-92.2, y + 14, 8), (-92.2, y + 14, 58), (-92.2, y, 58), 25)
+        for k in range(3):
+            m.quad((-92.3, y + 2 + 4 * k, 34), (-92.3, y + 4 + 4 * k, 34), (-92.3, y + 4 + 4 * k, 54), (-92.3, y + 2 + 4 * k, 54), 228)
+    m.box(-94, -92, -20, -10, 0, 24, 26, 24)
+    m.quad((-94.1, -19, 0), (-94.1, -11, 0), (-94.1, -11, 22), (-94.1, -19, 22), 87)
 
 
 def rear(m):
     # The original never shows this side. It has the glass and the golden rails of the front, a freight gate and piers.
-    for x in (-92, -58, -24, 18, 52, 86):
+    for x in (-91.5, -58, -24, 18, 52, 85.5):
         m.course(x + 3, -29, 3.6, 2, x + 3, -29, 3, 63, [25, 26, 26, 25])
     m.box(-17, 17, -32.32, -31, 0, 34, [26, 26, 26, 25], 24)
     m.quad((-14, -32.375, 0), (14, -32.375, 0), (14, -32.375, 30), (-14, -32.375, 30), 87)
@@ -371,36 +360,31 @@ def rear(m):
 def tower(low):
     m = Port("port-tower-low" if low else "port-tower")
     top = 80 if low else 112
-    m.course(0, -16, 15, 0, 0, -16, 14.4, 24, [147, 241, 27, 147], 24)
-    m.course(0, -16, 14.4, 24, 0, -16, 13, 27, [26, 27, 22, 26])
-    m.box(-13, 13, -29, -3, 27, top - 2, [147, 241, 26, 147])
-    for z in (44, 60) if low else (50, 73):
-        # Thin joints between the storeys.
-        m.box(-13.2, 13.2, -29.2, -2.8, z, z + .9, [87, 87, 27, 87], 24)
+    m.course(0, -16, 14, 0, 0, -16, 14, 27, [27, 241, 27, 26])
+    m.course(0, -16, 14, 27, 0, -16, 12.5, 28.5, [26, 239, 22, 26])
+    m.course(0, -16, 12.5, 28.5, 0, -16, 12.5, top, [27, 241, 26, 26], 24)
     if not low:
         for k in range(4):
             def pane(u, z, out):
-                x, y = turn(u, -13 - out, k)
+                x, y = turn(u, -12.5 - out, k)
                 return x, y - 16, z
 
-            glass, sill = (11 if k % 2 else 8), 87
-            m.quad(pane(-6, 84.5, .1), pane(6, 84.5, .1), pane(12, 110, .1), pane(-12, 110, .1), sill)
-            m.quad(pane(-5, 86, .25), pane(5, 86, .25), pane(11, 109.5, .25), pane(-11, 109.5, .25), glass)
-            m.quad(pane(-4, 88, .35), pane(-1, 88, .35), pane(-1.5, 109, .35), pane(-9.5, 109, .35), 10 if k % 2 else 7)
-    m.course(0, -16, 13.4, top - 4, 0, -16, 16, top - .5, [147, 241, 27, 147])
-    m.course(0, -16, 16, top - .5, 0, -16, 16, top, 25, 24)
+            glass, edge = (11, 10) if k % 2 else (7, 9)
+            m.quad(pane(-4, 84.5, .1), pane(4, 84.5, .1), pane(10.5, 110, .1), pane(-10.5, 110, .1), edge)
+            m.quad(pane(-3.2, 85.5, .2), pane(3.2, 85.5, .2), pane(9.3, 109, .2), pane(-9.3, 109, .2), glass)
     # A service door behind, and louvres above it.
-    m.quad((-5, -31.1, 0), (5, -31.1, 0), (5, -31, 17), (-5, -31, 17), 241)
+    m.quad((-5, -30.1, 0), (5, -30.1, 0), (5, -30.1, 17), (-5, -30.1, 17), 241)
     for z in range(32, 42, 3):
-        m.quad((-7, -29.3, z), (7, -29.3, z), (7, -29.3, z + 1.2), (-7, -29.3, z + 1.2), 25)
+        m.quad((-7, -28.6, z), (7, -28.6, z), (7, -28.6, z + 1.2), (-7, -28.6, z + 1.2), 25)
     return m
 
 
-def wing(tile, outline, spine):
+def wing(tile, outline, spine, inks=(27, 26, 26, 23, 25, 21)):
     """A landing stage on the tower's side, with a fin that curves up at its outer end."""
     m = Port(f"port-wing-{tile}")
-    m.slab(outline, 0, 1.4, 27, 26, 87, .1)
-    m.slab(outline, 1.4, 4, 26, 23)
+    low, ledge, side, top, cheek, crest = inks
+    m.slab(outline, 0, 1.4, low, ledge, 87, .1)
+    m.slab(outline, 1.4, 4, side, top)
     n = len(spine) - 1
     for i, ((x, y), (X, Y)) in enumerate(pairwise(spine)):
         def at(x, y, t, side):
@@ -414,11 +398,11 @@ def wing(tile, outline, spine):
         nx, ny = (Y - y) / length, (x - X) / length
         a, b = at(x, y, t, (nx, ny)), at(X, Y, T, (nx, ny))
         c, d = at(x, y, t, (-nx, -ny)), at(X, Y, T, (-nx, -ny))
-        m.quad((*a, 4), (*b, 4), (*b, Z), (*a, z), 25)
-        m.quad((*c, 4), (*d, 4), (*d, Z), (*c, z), 147)
-        m.quad((*a, z), (*b, Z), (*d, Z), (*c, z), 21)
+        m.quad((*a, 4), (*b, 4), (*b, Z), (*a, z), cheek)
+        m.quad((*c, 4), (*d, 4), (*d, Z), (*c, z), 241)
+        m.quad((*a, z), (*b, Z), (*d, Z), (*c, z), crest)
         if i == n - 1:
-            m.quad((*b, 4), (*d, 4), (*d, Z), (*b, Z), 26)
+            m.quad((*b, 4), (*d, 4), (*d, Z), (*b, Z), side)
     return m
 
 
@@ -440,11 +424,11 @@ def port():
     wall_y(m)
     yield m
     m = Port("port-wall-492")
-    wall_x(m, 0, (-16, 0))
+    wall_x(m, 0, (-14, 2))
     horn(m, -7, -1)
     yield m
     m = Port("port-wall-494")
-    wall_x(m, 0, (-16, 0))
+    wall_x(m, 0, (-14, 2))
     yield m
     m = Port("port-wall-495")
     corner_wall(m, -1)
@@ -460,7 +444,8 @@ def parts():
     yield wing(498, [(16, -15.5), (19.4, -12.8), (19.4, 10.4), (-3.3, .8), (-3.3, -13.7)],
                [(6, -1), (4, -4), (3, -8), (4, -11), (7, -13), (11.8, -14)])
     yield wing(509, [(3.5, -7.5), (3.5, 7), (-16, 15.6), (-19.4, 12.8), (-19.4, -12.8), (-16, -15.6)],
-               [(-8, 4), (-10, 1), (-11, -3), (-10.5, -7), (-9, -10), (-6, -11)])
+               [(-8, 4), (-10, 1), (-11, -3), (-10.5, -7), (-9, -10), (-6, -11)],
+               (241, 241, 241, 240, 240, 27))
 
 
 if __name__ == "__main__":
