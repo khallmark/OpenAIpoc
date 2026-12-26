@@ -1,6 +1,6 @@
 # Food and Sleeping Chamber pods
 
-Left: a last look at the Food hide's color by the stones orb. Its shape and flight checks at 52c96b56 still count, because only the paint changed since.
+Left: match the Food pod's crown, band and hide to its city sprite and repeat its flight test. The Sleeping pods passed at fea7b394 and are unchanged since.
 
 ## What works
 
