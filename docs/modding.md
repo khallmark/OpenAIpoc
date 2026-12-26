@@ -57,10 +57,10 @@ look up names and values. Your mod repeats only what it changes, in a file of th
 
 - A new `key` makes a new object. Give it every value it needs, best by copying an existing one.
 - `<entry op="delete"><key>…</key></entry>` removes an object.
-- What you put in a list is added to it, so write only the new entries. The game repeats the old ones
-  if you copy them too.
+- What you put in a list is added to it. If your list starts with all of the old entries, the game
+  takes it for a copy that you extended and does not repeat them.
 - `op="delete"` on the list itself, such as `<research op="delete">`, empties it first. Use this to
-  change or remove an entry.
+  change or remove an entry. `op="append"` always adds.
 
 New rules apply to new campaigns. A saved game keeps the rules it began with.
 
