@@ -11,12 +11,6 @@
 namespace OpenApoc
 {
 
-// In vanilla, 5 buildings were checked every 5 minutes.
-// This meant on different difficulty levels it took different time to check every building.
-// We round this to nearest 5 and make it decoupled from the amount of buildings
-static const unsigned int TICKS_PER_DETECTION_ATTEMPT[5] = {
-    70 * TICKS_PER_MINUTE, 80 * TICKS_PER_MINUTE, 85 * TICKS_PER_MINUTE, 95 * TICKS_PER_MINUTE,
-    110 * TICKS_PER_MINUTE};
 static const unsigned int TICKS_DETECTION_TIMEOUT = 6 * TICKS_PER_HOUR;
 constexpr int ALIEN_INCIDENT_SCORE = -30;
 // How frequently building attack events are emitted
@@ -90,7 +84,6 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 
 	uint64_t timeOfLastAttackEvent = 0;
 	unsigned ticksDetectionTimeOut = 0;
-	unsigned ticksDetectionAttemptAccumulated = 0;
 	bool detected = false;
 	int pendingInvestigatorCount = 0;
 	// Unlocks when successful at raiding this
@@ -105,11 +98,12 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	// may fire a 'commence investigation' event
 	void decreasePendingInvestigatorCount(GameState &state);
 	bool hasAliens() const;
-	void updateDetection(GameState &state, unsigned int ticks);
+	void updateDetectionTimeOut(unsigned int ticks);
 	bool canFerryTo(const Building &target, const VehicleType &type) const;
 	StateRef<VehicleType> taxiFor(GameState &state, const Agent &passenger);
 	void updateCargo(GameState &state);
-	void detect(GameState &state, bool forced = false);
+	// Whether it found any
+	bool detect(GameState &state, bool forced = false);
 	void alienGrowth(GameState &state);
 	void depositAliens(GameState &state, const std::map<StateRef<AgentType>, int> &crew);
 	void alienMovement(GameState &state);

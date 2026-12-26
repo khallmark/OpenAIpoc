@@ -148,6 +148,8 @@ class GameState : public std::enable_shared_from_this<GameState>
 	int difficulty = 0;
 	bool fundingTerminated = false;
 	uint64_t nextInvasion = 0;
+	// Which building of the city the next search for aliens starts at
+	unsigned int nextBuildingToSearch = 0;
 	// Set by winning the Control Chamber raid: the next incursion is a mass assault.
 	bool massAssaultArmed = false;
 

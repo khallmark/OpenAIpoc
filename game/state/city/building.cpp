@@ -137,7 +137,7 @@ unsigned Building::countActiveTiles() const
 	return relevantTiles;
 }
 
-void Building::updateDetection(GameState &state, unsigned int ticks)
+void Building::updateDetectionTimeOut(unsigned int ticks)
 {
 	if (ticksDetectionTimeOut > 0)
 	{
@@ -152,13 +152,6 @@ void Building::updateDetection(GameState &state, unsigned int ticks)
 		return;
 	}
 	detected = false;
-	ticksDetectionAttemptAccumulated += ticks;
-	while (ticksDetectionAttemptAccumulated >= TICKS_PER_DETECTION_ATTEMPT[state.difficulty])
-	{
-		ticksDetectionAttemptAccumulated -= TICKS_PER_DETECTION_ATTEMPT[state.difficulty];
-		// FUN_0006f964 never forces a detection, not even the first or in X-COM buildings.
-		detect(state);
-	}
 }
 
 bool Building::canFerryTo(const Building &target, const VehicleType &type) const
@@ -771,11 +764,11 @@ void Building::updateCargo(GameState &state)
 	}
 }
 
-void Building::detect(GameState &state, bool forced)
+bool Building::detect(GameState &state, bool forced)
 {
 	if (ticksDetectionTimeOut > 0)
 	{
-		return;
+		return false;
 	}
 	if (!forced)
 	{
@@ -816,7 +809,7 @@ void Building::detect(GameState &state, bool forced)
 		}
 		if (!alien_spotted || randBoundsInclusive(state.rng, 0, 100) >= detectionValue - 10)
 		{
-			return;
+			return false;
 		}
 	}
 	else
@@ -833,7 +826,7 @@ void Building::detect(GameState &state, bool forced)
 		}
 		if (!alien_spotted)
 		{
-			return;
+			return false;
 		}
 	}
 	ticksDetectionTimeOut = TICKS_DETECTION_TIMEOUT;
@@ -848,6 +841,7 @@ void Building::detect(GameState &state, bool forced)
 
 	fw().pushEvent(new GameBuildingEvent(GameEventType::AlienSpotted,
 	                                     {&state, Building::getId(state, shared_from_this())}));
+	return true;
 }
 
 namespace

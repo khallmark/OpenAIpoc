@@ -75,6 +75,7 @@
     <member>difficulty</member>
     <member>fundingTerminated</member>
     <member>nextInvasion</member>
+    <member>nextBuildingToSearch</member>
     <member>massAssaultArmed</member>
   </object>
   <object external="true">
@@ -1151,7 +1152,6 @@
     <member>investment</member>
     <member>prestige</member>
     <member>ticksDetectionTimeOut</member>
-    <member>ticksDetectionAttemptAccumulated</member>
     <member>detected</member>
     <member>timeOfLastAttackEvent</member>
     <member>researchUnlock</member>

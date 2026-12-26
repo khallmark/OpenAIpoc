@@ -922,15 +922,6 @@ void GameState::startGame()
 		}
 	}
 
-	// Setup buildings
-	for (auto &pair : this->cities)
-	{
-		for (auto &b : pair.second->buildings)
-		{
-			b->ticksDetectionAttemptAccumulated =
-			    randBoundsExclusive(rng, (unsigned)0, TICKS_PER_DETECTION_ATTEMPT[difficulty]);
-		}
-	}
 	// Setup scenery
 	for (auto &pair : this->cities)
 	{
@@ -2132,14 +2123,22 @@ void GameState::updateEndOfFiveMinutes()
 		}
 	}
 
-	// Detection calculation stops when detection happens
 	for (auto &b : current_city->buildings)
 	{
-		bool detected = b->ticksDetectionTimeOut > 0;
-		b->updateDetection(*this, TICKS_PER_MINUTE * 5);
-		if (b->ticksDetectionTimeOut > 0 && !detected)
+		b->updateDetectionTimeOut(TICKS_PER_MINUTE * 5);
+	}
+	// FUN_0006f964 searches the next five buildings, or up to the first where it finds aliens. It
+	// does nothing while the player is in the alien dimension.
+	if (current_city.id == "CITYMAP_HUMAN")
+	{
+		for (int i = 0; i < 5; i++)
 		{
-			break;
+			auto &building = current_city->buildings[nextBuildingToSearch];
+			nextBuildingToSearch = (nextBuildingToSearch + 1) % current_city->buildings.size();
+			if (building->detect(*this))
+			{
+				break;
+			}
 		}
 	}
 }
