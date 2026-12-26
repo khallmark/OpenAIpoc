@@ -1983,9 +1983,9 @@ void Battle::updateTBBegin(GameState &state)
 
 	for (auto &o : this->units)
 	{
-		if (o.second->owner == currentActiveOrganisation)
+		if (o.second->owner == currentActiveOrganisation && !o.second->retreated)
 		{
-			o.second->updateTB(state);
+			o.second->updateMorale(state, TICKS_PER_TURN);
 		}
 	}
 }
@@ -2623,10 +2623,14 @@ void Battle::endTurn(GameState &state)
 	auto it = ++std::find(participants.begin(), participants.end(), currentActiveOrganisation);
 	if (it == participants.end())
 	{
-		// TACP FUN_000b8c50 runs the global fire scheduler and the reinforcement timer for 400
-		// vanilla iterations when the turn-based organisation cycle wraps.
+		// TACP FUN_000b8c50 runs the global fire scheduler, every unit and the reinforcement timer
+		// for 400 vanilla iterations when the turn-based organisation cycle wraps.
 		processFireSchedulerIterations(state, 400);
-		updateReinforcements(state, vanillaTicks(400));
+		for (auto &u : units)
+		{
+			u.second->updateTB(state);
+		}
+		updateReinforcements(state, TICKS_PER_ROUND);
 		currentTurn++;
 		it = participants.begin();
 	}

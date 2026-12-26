@@ -554,9 +554,8 @@ Once B1 exists: pass the cautious flag through so `Evasive` calls
 
 **Evidence.** TACP string `Unit critically wounded`. Fatal wounds already exist and tick:
 `BattleUnit::addFatalWound` ([battleunit.cpp:1610](../../game/state/battle/battleunit.cpp#L1610)),
-applied on `TICKS_PER_WOUND_EFFECT` — itself carrying
-`// FIXME: Seems to correspond to vanilla behavior, but ensure it's right`
-([battleunit.h:42](../../game/state/battle/battleunit.h#L42)).
+applied on `TICKS_PER_WOUND_EFFECT`, 100 original ticks (`FUN_00022020`, called from VA `0x662A8`
+in real time and `0xB8E2C` between rounds).
 
 **Blocker.** No recovered TU or accuracy constants. The original penalised a wounded unit; the size
 of the penalty is unknown.
