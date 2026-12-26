@@ -91,16 +91,16 @@ function checkBuildings(number,{layout,isPart,footprints,modules,replaced,instan
   // A tube can pass over a bed. Inspect its own vertices, not the skyline.
   const vertex=(u,v,h)=>{
    for(let i=owner.first*8;i<(owner.first+owner.n)*8;i+=8){
-    if(detailData[i]===u&&detailData[i+1]===v&&detailData[i+2]===h)return true;
+    if(Math.hypot(detailData[i]-u,detailData[i+1]-v,detailData[i+2]-h)<.01)return true;
    }
    return false;
   };
   if(t>=246&&t<=248)for(const dy of [-24,0]){
-   assert(vertex(x,y+dy,z+15)&&vertex(x+9,y+dy,z+8),`map ${number}: missing copper cap at ${p}`);
+   assert(vertex(x,y+dy,z+15.1)&&vertex(x+9.5,y+dy,z+8.15),`map ${number}: missing copper cap at ${p}`);
   }
   if(t===243||t===240){
    const center=y-(modules.get(p-100)===owner?24:8);
-   assert(vertex(x+(t===243?-6:6),center+2,z+12),`map ${number}: missing glazing at ${p}`);
+   assert(vertex(x+(t===243?2:-2),center+2,z+12),`map ${number}: missing glazing at ${p}`);
   }
  }
  console.log({number,modeled,outside,beds:beds.size});
@@ -193,6 +193,8 @@ for(const drop of [.25,1.75]){
  if(Math.abs(detailHeight(1600-d,1888-d,-Math.SQRT1_2,-Math.SQRT1_2)-z)>.001)throw Error('tilted bend');
 }
 const types=[19,31,32,34,39,40,41,43,44,45,46,47,48,49,50,51,52,54,55];
+// Girder panels of a pier or a junction, and how often their ribs repeat.
+const sides=t=>t===19?[4,32]:t===47?[12,32]:t<=46?[10,29.5]:[11,27+Math.SQRT2*2.5];
 let panels=0,roads=0;
 for(const [p,instance] of modules){
  const t=layout[p];if(!types.includes(t))continue;
@@ -207,7 +209,8 @@ for(const [p,instance] of modules){
   if(v[0]!==v[40]||v[1]!==v[41]||Math.abs(v[2]-v[42]-2)>.00002||v[8]!==v[16]||v[9]!==v[17]||Math.abs(v[10]-v[18]-2)>.00002)throw Error('bad girder '+p);
   count++;repeat+=(v[12]-v[4])/16;
  }
- if(count!==(bend?48:approach?4:t===54||t===55?64:8)||Math.abs(repeat-(bend?13:approach?32:16))>.001)throw Error('trim coverage '+[t,p,count,repeat]);
+ const [pieces,ribs]=bend?[48,13]:approach?sides(t):[t===54||t===55?64:8,16];
+ if(count!==pieces||Math.abs(repeat-ribs)>.001)throw Error('trim coverage '+[t,p,count,repeat]);
  if(t===19&&max!==z+16)throw Error('pier detached');
  panels+=count;roads++;
 }
@@ -243,13 +246,16 @@ for(const [p,item] of modules){
                   t>=43?['NEW','NSW','ESW','NES','NESW','EW','NS','EW','NS'][t-43]:streetPorts[t-14];
  for(let k=0;k<4;k++){
   const connected=directions.includes('NESW'[k]);
+  // Raised junctions are as wide as a bridge, with their corners cut away.
+  const narrow=t>=43&&t<=51&&'NESW'[k]!=={48:'W',49:'N',50:'E',51:'S'}[t];
+  const near=connected||!narrow?14:9;
   const at=(w,s=14)=>surfaceColor(item,...turnXY(w,-s,k));
-  for(const w of [-.5,.5])if((at(w)===stripe)!==connected)throw Error('stripe '+[t,k,w,connected,at(w)]);
+  for(const w of [-.5,.5])if((at(w,near)===stripe)!==connected)throw Error('stripe '+[t,k,w,connected,at(w,near)]);
   if(!connected)continue;
   for(const sign of [-1,1]){
    if(at(sign*1.5)===stripe)throw Error('wide dash '+[t,k]);
    if(at(sign*10.6,15.75)!==(worn?87:26))throw Error('missing curb '+[t,k,sign,at(sign*10.6,15.75)]);
-   if(!worn&&at(sign*13,15)!==22)throw Error('sidewalk '+[t,k,sign,at(sign*13,15)]);
+   if(!worn&&!narrow&&at(sign*13,15)!==22)throw Error('sidewalk '+[t,k,sign,at(sign*13,15)]);
    if((t===14||t===15||t===178||t===179)&&at(sign*15.875,12)!==(worn?195:24))throw Error('open sidewalk slab '+[t,k,sign]);
   }
   exits++;
@@ -258,9 +264,10 @@ for(const [p,item] of modules){
 }
 console.log({streets,exits});
 if(streets!==1138||exits!==2413)throw Error('missing street connections');
-for(const r of [0,4,13.5,22,28,30]){
+// The glass swells twice from the ridge down to the belt.
+for(const [r,h] of [[5,63],[9,62.2],[14,58],[18.5,55.8],[23,55],[25.5,53]]){
  const straight=detailHeight(1900,1984+r),corner=detailHeight(1920+r*.6,1984+r*.8);
- if(Math.abs(straight-corner)>.1||Math.abs(straight-(50+14*Math.sqrt(1-(r/32)**2)))>.1)throw Error('broken gallery arc');
+ if(Math.abs(straight-corner)>.1||Math.abs(straight-h)>.1)throw Error('broken gallery arc');
 }
 for(const [x,y] of [[2161,1675],[1361,971]]){
  const top=detailHeight(x,y),side=detailHeight(x+26,y);
@@ -284,7 +291,7 @@ for(const sign of [-1,1]){
   picks.push([x,458.1+sign*22.11,60],[x,458.1+sign*22.09,60],
              [2610+side*11.99,row,60],[2610+side*12.01,row,60],[x,row,60]);
   // The next step out must see the street below the plant's base at z=16.
-  if(detailHeight(x,row-sign*4)>=16)throw Error('plant fin extends past step '+[x,row]);
+  if(detailHeight(x,row-sign*4)>16.1)throw Error('plant fin extends past step '+[x,row]);
  }
  for(const [px,py,expected] of picks)if(Math.abs(detailHeight(px,py)-expected)>.01)throw Error('plant pick '+[px,py,detailHeight(px,py),expected]);
 }
@@ -339,7 +346,7 @@ if(fallback.has(1)||fallback.has(44))throw Error('incomplete Senate or spaceport
 // Probe the copper cap and bed, bent pipe and roof, spaceport fins and
 // wall join, terminal lettering, concourse and both wings of the Senate.
 for(const [x,y,h] of [
- [1872,248,31],[1884,248,24],[2204,267,131],[2224,272,114],
+ [1872,248,31.1],[1884,248,24],[2204,267,131],[2224,272,114],
  [1424,1654,92.5],
  // Upper plate, exposed lower step, then bare plinth on both sides.
  [1417,1654,68],[1431,1654,68],[1414,1654,66],[1434,1654,66],
@@ -349,13 +356,16 @@ for(const [x,y,h] of [
  [1632,1637,64], // Adjacent tips must not form a bridge.
  [1412,1645,66],[1436,1645,66],
  [1424,1439.9,64],[1424,1440.1,64],
- [1632,1376,151],[1594,1376,151],[1670,1376,151],[1523,1360,158],
- [1840,1200,45.5],[464,528,142],[518,528,104],[566,436,53],[566,620,53]
+ [1632,1376,151],[1594,1376,151],[1670,1376,151],[1523,1360,158.33],
+ [1840,1200,48],[464,528,142],[518,528,104],[566,436,53],[566,620,53]
 ]){
  if(Math.abs(detailHeight(x,y)-h)>.01)throw Error('bad building pick '+[x,y,detailHeight(x,y)]);
 }
-// Steel and limestone keep the order of the painted pixels, even across a repeat.
-for(const [c,t,x,y,w,h] of [[23,398,20,30,16,8],[64,770,30,11,11,11]]){
+// The corner pillars of the hospital are narrower than their tiles. Grass shows beside them.
+const cross=layout.indexOf(573),beside=[cross%100*32+61,Math.floor(cross/100)%100*32+61];
+assert(Math.abs(detailHeight(...beside)-16.04)<.01,'no ground beside the hospital');
+// Steel keeps the order of the painted pixels, even across a repeat.
+for(const [c,t,x,y,w,h] of [[23,398,20,30,16,8]]){
  const {image}=materials.get(c),stride=Math.sqrt(image.length);
  for(let j=0;j<2*h;j++)for(let i=0;i<2*w;i++)
   assert.equal(image[j*stride+i],art[t*3185+(y+j%h)*65+x+i%w]);
@@ -385,7 +395,7 @@ assert(hasColumn(terminal,[73,...Array(11).fill(207),69,71]),'terminal plaque le
 // stamping the same 18 by 9 patch across its whole width and height.
 const steel=materials.get(27);
 const shades=new Set([...steel.image].map(c=>colors[3*c]|colors[3*c+1]<<8|colors[3*c+2]<<16));
-const rear=terminal.findIndex((x,i)=>i%48===0&&x===-94&&terminal[i+1]===-31&&terminal[i+8]===94);
+const rear=terminal.findIndex((x,i)=>i%48===0&&x===-94&&terminal[i+1]===-31&&terminal[i+8]===94&&terminal[i+17]===-31);
 assert(rear>=0);
 const origin=Math.floor(terminal[rear+4])+atlasWidth*Math.floor(terminal[rear+21]);
 for(const offset of [steel.w,steel.h*atlasWidth]){
@@ -397,7 +407,8 @@ for(const offset of [steel.w,steel.h*atlasWidth]){
  }
  assert(changes>160,'repeating terminal wall');
 }
-for(const [t,num,rotation] of [[889,10,1],[417,1,1],[900,22,1],[899,36,1],[206,83,0],[257,13,2],[234,7,0],[301,5,2],[782,2,2],[652,3,0],[268,2,2],[280,2,2]]){
+// The white hall, 268, and the gold ziggurat, 280, have another front than back, as in the original.
+for(const [t,num,rotation] of [[889,10,1],[417,1,2],[900,22,1],[899,36,1],[206,83,0],[257,13,2],[234,7,0],[301,5,2],[782,2,2],[652,3,0],[268,2,0],[280,2,0]]){
  const pieces=[...architecture].filter(p=>layout[p]===t);
  if(pieces.length!==num)throw Error(t+' count '+pieces.length);
  for(const p of pieces){

@@ -23,7 +23,18 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `tiers.js` | Which level a view needs |
 | `effects.js` | Moving parts and light of vehicle equipment: fans, fire, shots and working devices |
 | `effects.glb` | The shapes those effects are drawn on: `flame`, `flash`, `ring` and `shield`. The file is the source, no script makes it |
-| `city-port.glb` | The towers, dishes, edge walls and shafts of the Space Port's lot, see [City parts](#city-parts). The file is the source, no script makes it |
+| `city-ground.glb` | Bare land, scrub, the Space Port's apron, paving and lots, see [City parts](#city-parts). `source/city_ground_parts.py` makes it |
+| `city-slums.glb` | The slum houses and fortresses, from `source/city_slums_parts.py`. See [City parts](#city-parts). |
+| `city-offices.glb` | The office and apartment blocks, from `source/city_offices_parts.py`. See [City parts](#city-parts). |
+| `city-landmarks.glb` | The factories, towers, halls and terminals, from `source/city_landmarks_parts.py`. See [City parts](#city-parts). |
+| `city-derelict.glb` | The derelict lift shaft and the scaffold of the slums, from `source/city_derelict_parts.py`. See [City parts](#city-parts). |
+| `city-catwalks.glb` | The two suspension walks of the industrial district, from `source/city_catwalks_parts.py`. See [City parts](#city-parts). |
+| `city-port.glb` | The towers, dishes, edge walls and shafts of the Space Port's lot, from `source/city_port_parts.py`. See [City parts](#city-parts). |
+| `city-terminal.glb` | The terminal of the Space Port, its two towers with their wings, and the outer sides of a shaft, from the same script. See [City parts](#city-parts). |
+| `city-vent.glb` | The vent in the city wall, see [City parts](#city-parts). The file is the source, no script makes it |
+| `city-tubes.glb` | The people tubes, their junctions and the transfer towers, see [City parts](#city-parts). The file is the source, no script makes it |
+| `city-street.glb` | The street lamps and the lift shaft, see [City parts](#city-parts). The file is the source, no script makes it |
+| `city-plants.glb` | The park gardens, the monument and the groves, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-wall.glb` | The sections of the city wall, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-streets.glb`, `city-lanes.glb`, `city-bridges.glb`, `city-hills.glb` | The streets, worn streets, bridges with their ramps, and grass banks, see [City parts](#city-parts). `source/city_*_parts.py` makes them |
 | `curtain.glb` | The city wall's transparent air seal. `straight` and `bend` share the filament texture. Their origins sit on the cap, 14 units above the tile base. Rebuild `models.dat` with `tools/bake_live3d.py` after editing this file. |
@@ -267,11 +278,25 @@ The scene's `extras.openapoc` describes the file:
 
 ## City parts
 
-The `city-*.glb` files hold shapes of the city itself, which the game and the web City
-place by the original map. Edit `city-wall.glb` and `city-port.glb` in Blender, and the
-others in their scripts in `source/`. These files are not library models:
-they have no pictures, levels or `extras`, and `validate.mjs` does not read them.
+The game and the web City read every `city-*.glb` in this folder, and place their nodes by the original map. No list names
+the files. A node's name may occur in one file only. Edit them
+in Blender, except the slums, the offices, the landmarks, the Space Port, the derelict parts and the catwalks. For those, edit
+`source/city_slums_parts.py`, `city_offices_parts.py`, `city_landmarks_parts.py`, `city_port_parts.py`, `city_derelict_parts.py`
+or `city_catwalks_parts.py`, and run it from `tools/city-explorer/models` with Blender 5.3.0, for example:
 
+```sh
+blender -b -t 2 --factory-startup --python-exit-code 1 -P source/city_slums_parts.py
+node --test ../cityparts.test.mjs
+```
+
+These files have no pictures, levels or `extras`. The library's `validate.mjs` skips
+them. Run `ctest --test-dir build -R '^test_city_(explorer|parts)$' --output-on-failure`
+from the repository root after building `test_city_explorer` with Node available.
+The cross-check feeds web vertices to the native reader without any original art.
+
+- A node named `tile-951` stands wherever the map has part 951, in the game and on the web, with no change to the code. It goes before
+  every other rule for that part, and the ground below it is drawn. Its picture `tile` is optional. Parts below 134 that are walls, roads,
+  tubes or plants keep their own rules.
 - One node is one shape, and the code finds it by its name. Nodes stand apart only
   so that Blender shows them all. Apply every rotation and scale. The node's own
   origin is the middle of its tile, at the bottom of its level.
@@ -279,7 +304,38 @@ they have no pictures, levels or `extras`, and `validate.mjs` does not read them
   16 / √1.5, about 13.06, high.
 - The material `ink-26` is colour 26 of the game's palette. The paint is laid on
   from the player's own data, so the colour in the file is only a preview.
-- The numbers in `port-wall-484` and `port-dish-497` are the original map part each one stands for.
+- Any other material names a picture that the code lays on from the player's own data, because the
+  original art stays out of Git. `tile` is the original picture of the part itself, 65 by 49 texels.
+  `plants` holds the park floors and the crowns of the trees, see `vegetation.js`.
+  `TEXCOORD_0` is the place in the picture, with 256 texels to 1. To see it in Blender, put the
+  picture in the top left corner of an image of 256 by 256.
+- The numbers in `port-wall-484`, `port-dish-497` and `grove-98` are the original map part each one stands for.
+- `COLOR_0` is the fixed light of a face, in grey. Its first corner counts. A face that is
+  brighter than white has an alpha below 1: its light is the grey divided by the alpha.
+- `city-tubes.glb` is a kit, and the code puts one shape together for each tile. `tube-ns`, `tube-ew`
+  and the upright `tube-lift` stand alone. `tube-junction` gets a `tube-arm` on each side that has
+  a neighbour, a `tube-sill` on the others, and the `tube-cap` where no tube goes up. The `tower`
+  gets a `tower-dock` for each tube, moved up 16 for each level. Its picture `tower` is the
+  original parts 90, 89 and 88 on top of each other, 65 by 81 texels. `n`, `e`, `s` and `w` differ
+  only in light and paint. A test compares the 28 corners where the parts meet.
+- `wall-vent` is added to `wall-straight-outer-top`, which must stay first: `pages.mjs` finds the
+  vents by the faces of the wall's cap. Its pictures `ventsouth` and `ventnorth` are the original parts
+  132, 126, 122 and 133, 127, 123 on top of each other.
+- `port-terminal` covers all 8 by 2 tiles of the terminal. Its pictures `crown`, `doors` and `letters`
+  are read from the front of the sprites by `starport()` and have 160 by 42, 160 by 50 and 42 by 14 texels. A
+  `port-tower` stands at each end, or a `port-tower-low` without glass where the map has two levels less.
+  `port-shaft-sides` belongs around `port-shaft`.
+- `port-wing-498` and `port-wing-509` reach 3.4 into the next tile, because the tower is narrower than its tile.
+- `shaft-177` also needs the picture `ground`, the original part 171. Its lip is a piece of that waste ground.
+- `scaffold-211` has braces that end 2.4 above its storey, as in the sprite. Its posts go on in the storey above.
+- `catwalk-209` runs along X and `catwalk-210` along Y. Their floor and parapets take their paint only from places
+  where the sprite shows them. Outside its outline the picture is empty, which comes out black.
+- `grove-98` has the trees that fit into one storey. `grove-98-tall` adds those that reach into the
+  storey above, and `grove-98-low` has their low form, for a grove with something above it. Parks
+  are the same. All of it still belongs to the one tile.
+- `lamp-even` and `lamp-odd` are the lamps of streets with an even and an odd part number. The lights
+  find a lamp by its 11 faces, its foot at 2 and its top at 15.6, and shine from its tenth
+  face, the top of the head. Keep the order of the materials.
 - A node named `scenery-14` is the whole of original map part 14, with its turn. The
   roads and hills need theirs. Any other part that no code builds takes its node when
   there is one, and is drawn from its voxels when there is not.
@@ -288,20 +344,52 @@ they have no pictures, levels or `extras`, and `validate.mjs` does not read them
   `tile` is the part's own sprite.
 - `compare_parts.py` shows a part beside its sprite and measures how far it leaves its
   voxels, which still decide what clicks, shots and craft hit.
-- `COLOR_0` is the fixed light of a face, in grey. Its first corner counts.
+- `ground-cover` lies over the ground under buildings on pillars, and under the fins of the Space Port. Its picture `ground` is the top of the part below.
+- `ground-5` is part 5 of the ground: a solid block with four sides and a top, but no
+  underside. The city draws only what the neighbours of a part leave open of each face.
+  Craft, clicks and shots still meet the original voxels, so keep the block their size.
+- The ground's materials name pictures instead of inks. `tile` is the part's own sprite,
+  `waste` the plain colour of the scrub, and `rear` the paint of a side that the sprite
+  never shows. The city takes that from the opposite side of the building or part.
+  `TEXCOORD_0` times 256 is the place in the 65 x 49 sprite.
 - Two triangles that follow each other and share the first and last corner of the
   first one are one quad. Indices and `COLOR_0` have 16 bits, and nothing is
-  interleaved, as Blender exports them.
+  interleaved, as Blender exports them. Choose **Active Vertex Color** in the exporter. A
+  bent quad comes back from Blender as two triangles, which draws the same.
 - An end stops 0.05 inside the outline, because a shared edge shows from outside as
   a dark line. A rim behind the sides closes that gap, and the foot of each end
   reaches 0.1 into the storey below.
+
+### Paint and placement
+
+Use `ink-0` through `ink-255` or a picture name made of lowercase letters.
+Both readers reject images and textures in a City GLB. For a picture, supply
+one float32 pair per vertex in `TEXCOORD_0`. Measure right and down from the
+top left. For example, texel (32, 16) is stored as (0.125, 0.0625).
+
+The caller of `authored()` supplies a function for each picture name. It takes
+local texels and returns atlas coordinates. For `tile`, the caller selects the
+sprite from the matched map cell. The material name carries no tile number.
+
+The slums, offices and landmarks live in `slums.js`, `offices.js` and
+`citylandmarks.js`, paired with `cityslums.cpp`, `cityoffices.cpp` and
+`citylandmarks.cpp`. Leave matching, cell ownership and placement order in the
+shared passes. A GLB node supplies geometry inside the existing placement.
+`fortress-197` through `fortress-200`, `fortress-203`, `fortress-204` and
+`fortress-208` each occupy one tile and sample their own tile number.
+
+`source/city_parts.py` writes quads as `a b c, a c d` in face order, including
+across material changes. Preserve that order. Gallery lighting recognizes six
+profile quads per strip followed by two ends. Regrouping materials or changing
+the diagonal can break the panes even when the outline looks right.
 
 `cmake/CityModels.cmake` writes the files into the game at build time and needs only
 CMake. The build stops when a file is missing or has something it cannot draw.
 `cityparts.js` reads the same files for the page that
 [bakes the public scenes](../README.md#rebuild-geometry-privately), so bake those
 again after a change. A new file goes into `CITY_MODELS` in both
-`game/ui/CMakeLists.txt` and `assemble.py`.
+`game/ui/CMakeLists.txt` and `assemble.py`. Allow its exact filename in
+`tools/city-explorer/.gitignore` too.
 
 ## Reuse before modelling
 

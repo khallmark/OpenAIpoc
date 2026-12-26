@@ -88,6 +88,29 @@ def git(*args):
     return subprocess.check_output(['git', *args]).decode()
 
 
+# Moving a building recipe into its family must remove that exact call from
+# the old file. Keep separate counts for each language and every other file.
+CITY_SPLIT = (
+    {'tools/city-explorer/' + stem + '.js'
+     for stem in ('modules', 'buildings', 'districts', 'slums', 'offices', 'citylandmarks')},
+    {'game/ui/tileview/city' + stem + '.cpp'
+     for stem in ('modules', 'buildings', 'architecture', 'districts', 'slums', 'offices', 'landmarks')},
+)
+
+
+def moved_recipes(changes):
+    removed = Counter()
+    pending = []
+    for name, before, after in changes:
+        removed.update(Counter(r for _, r in recipes(before)) - Counter(r for _, r in recipes(after)))
+        pending.extend((name, line, r) for line, r in additions(before, after, name))
+    for name, line, recipe in pending:
+        if removed[recipe]:
+            removed[recipe] -= 1
+        else:
+            yield name, line, recipe[:90]
+
+
 def check(base, target=None):
     base = git('merge-base', base, target or 'HEAD').strip()
     old = set(git('ls-tree', '-rz', '--name-only', base).split('\0'))
@@ -95,6 +118,20 @@ def check(base, target=None):
     changed = git('diff', '--no-renames', '--name-only', '--diff-filter=AM', '-z', *refs).split('\0')
     if not target:
         changed += git('ls-files', '--others', '--exclude-standard', '-z').split('\0')
+    for group in CITY_SPLIT:
+        # Only credit moves during the split. Later changes use per-file accounting.
+        if not (group.intersection(changed) - old):
+            continue
+        deleted = git('diff', '--no-renames', '--name-only', '--diff-filter=D', '-z', *refs).split('\0')
+        changes = []
+        for name in sorted(group.intersection(changed + deleted)):
+            before = git('show', f'{base}:{name}') if name in old else ''
+            after = ''
+            if name not in deleted:
+                after = git('show', f'{target}:{name}') if target else Path(name).read_text()
+            changes.append((name, before, after))
+        yield from moved_recipes(changes)
+        changed = [name for name in changed if name not in group]
     for name in changed:
         path = Path(name)
         if not name or name.startswith(('dependencies/', 'tests/')) or '/vendor/' in name:

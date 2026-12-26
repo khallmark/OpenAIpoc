@@ -156,6 +156,8 @@ cp scenes/ground-*.bin build/review/
 node pages.mjs build/review build/preview '' build/review
 ```
 
+To bake or compare only some of the five maps, add their numbers to `bake.mjs` or `../check_city_explorer.mjs`.
+
 Never serve or upload `build/city-explorer/index.html`. It contains original data for the offline projection and voxel diagnostics. Serve only `build/preview` to review the new scenes. After review, replace only the five `scenes/city-[1-5].bin` and five `scenes/materials-[1-5].bin` files. The Alien Dimension needs neither the page nor the validator:
 
 ```sh
