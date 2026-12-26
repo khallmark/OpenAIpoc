@@ -1712,11 +1712,13 @@ void BattleUnitMission::update(GameState &state, BattleUnit &u, unsigned int tic
 				if (randBoundsExclusive(state.rng, 0, 100) < BRAINSUCK_CHANCE)
 				{
 					targetUnit->sendAgentEvent(state, GameEventType::AgentBrainsucked, true);
-					// Extra score penalty for being brainsucked
-					if (targetUnit->agent->owner == state.getPlayer())
+					// Costs three times the agent's score (TACP.EXE file 0xC7AEA)
+					if (targetUnit->owner == state.getPlayer())
 					{
-						state.current_battle->score.casualtyPenalty -=
-						    targetUnit->agent->type->score;
+						const int value = targetUnit->agent->type->score;
+						state.current_battle->score.combatRating -= value;
+						state.current_battle->score.friendlyFire -= value;
+						state.current_battle->score.casualtyPenalty -= value;
 					}
 					targetUnit->changeOwner(state, state.getAliens());
 					targetUnit->agent->modified_stats.psi_defence = 100;
