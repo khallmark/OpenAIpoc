@@ -180,6 +180,7 @@ class Victory:
         self.last_crew = 0.0
         self.last_research = 0.0
         self.last_hire = 0.0
+        self.recruited_day = ""
         self.stuck_since = 0.0
         self.last_build = 0.0
         self.last_equip = 0.0
@@ -735,7 +736,8 @@ class Victory:
                 and not self.recovering:
             self.last_infil_raid = time.time()
             self.infiltration_raid("infiltration raid")
-            if self.last_battle_result and not self.last_battle_result.decided:
+            result = self.last_battle_result
+            if result and not (result.decided or result.withdrew):
                 return
 
         # A second base is the cheapest insurance in the game. GameLost is raised on exactly
@@ -838,7 +840,10 @@ class Victory:
         # Replace losses, and arm them if the armoury can.
         fit = int(ag.get("soldiers_fit", "0") or 0)
         min_soldiers = self.strategy["min_soldiers"]
-        if fit < min_soldiers and time.time() - self.last_hire > 180.0:
+        # People come looking for work at midnight, and up to a third of them have gone by the next.
+        today = self.d.h.gs("time").get("day", "")
+        if fit < min_soldiers and today != self.recruited_day:
+            self.recruited_day = today
             # Only recruit people we can actually arm. An unarmed agent is not a neutral
             # addition: in a base defence every person present is dropped into the fight whether
             # they can shoot or not, and the campaign that was lost went down with 21 mostly
@@ -846,11 +851,9 @@ class Victory:
             # precisely because it never diluted its ten armed veterans -- armed 10 of 10.
             stock = int(self.d.h.gs("stores").get("weapons", "0") or 0)
             if stock <= 0:
-                self.last_hire = time.time()
                 self.say(f"{fit} fit soldiers but no weapons in stores - buying before hiring")
                 arm_squad(self.d, agents=self.armoury_size())
             else:
-                self.last_hire = time.time()
                 want = min(min_soldiers - fit + 2, stock)
                 self.say(f"{fit} fit soldiers < min_soldiers {min_soldiers}, {stock} weapons in "
                          f"stock - recruiting {want}")
