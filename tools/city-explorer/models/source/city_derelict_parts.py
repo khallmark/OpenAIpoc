@@ -17,7 +17,7 @@ def shaft():
     # CITY 177 shares its L-shaped collision mask with the clean shaft. Extend the four lips
     # to the pavement.
     part = Part("shaft-177")
-    radius = 14
+    radius = 15.3
 
     def ring(i, r, z):
         a = i * math.pi / 16
@@ -36,11 +36,12 @@ def shaft():
         return 32 + 19.4 * across / 90, 11.4 + (15 - z) * .62
 
     lining = "tile", flutes
-    stone = "tile", lambda x, y, z: (32 + x - y, 32 + abs(x + y) / 2 - z)
+    # The two hidden sides are the two in the sprite, turned half round.
+    stone, rear = (("tile", lambda x, y, z, s=s: (32 + s * (x - y), 32 + s * (x + y) / 2 - z)) for s in (1, -1))
     lip = "ground", lambda x, y, z: (32 + x - y, 16 + (x + y) / 2)
     for i in range(32):
         j = i + 1
-        part.quad(corner(i, 0), corner(j, 0), corner(j, 16), corner(i, 16), stone)
+        part.quad(corner(i, 0), corner(j, 0), corner(j, 16), corner(i, 16), rear if 12 <= i < 28 else stone)
         part.quad(corner(i, 16), corner(j, 16), ring(j, radius, 16), ring(i, radius, 16), lip)
         part.quad(ring(i, radius, 16), ring(j, radius, 16), ring(j, radius - .5, 15),
                   ring(i, radius - .5, 15), 145)

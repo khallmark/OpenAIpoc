@@ -94,9 +94,9 @@ def project(x, y, z):
 front = "tile", project
 
 
-def deck(part, z, *solids):
+def deck(part, z, *solids, bare=None):
     """The slab of a flat roof. A piece of floor that a solid hides in the sprite takes the
-    paint of the nearest piece that shows. A solid is given by the corners of its outline."""
+    paint of the nearest piece that shows, or of the one around `bare`. A solid is given by the corners of its outline."""
     part.course(16, 0, 16, z, [elevation(k) for k in range(4)])
 
     def shows(x, y):
@@ -114,7 +114,7 @@ def deck(part, z, *solids):
     clear = [c for c in cells if shows(*c)]
     inner = [c for c in clear if max(map(abs, c)) < 14]
     for x, y in cells:
-        a, b = (x, y) if (x, y) in clear else min(inner, key=lambda c: ((c[0] - x) ** 2 + (c[1] - y) ** 2, c))
+        a, b = (x, y) if (x, y) in clear else bare or min(inner, key=lambda c: ((c[0] - x) ** 2 + (c[1] - y) ** 2, c))
         paint = "tile", lambda i, j, h, a=a - x, b=b - y: project(i + a, j + b, h)
         part.quad((x - 2, y - 2, z), (x + 2, y - 2, z), (x + 2, y + 2, z), (x - 2, y + 2, z), paint)
 
@@ -208,7 +208,7 @@ def cowls():
     outer = [(10.7, z), (10.7, 16.2), (9.7, 19.7), (7.7, 21), (4.7, 20.7), (2.7, 18.2), (1.9, 15.5)]
     inner = [(6.7, z), (6.5, 11), (6.2, 12.2), (5.5, 13), (4.7, 13.2), (3.4, 13.1), (2, 12.9)]
     rows = 0, 10, 20
-    deck(part, z, *([(x, y - d, h) for x, h in outer + inner[::-1][:1] + inner[:1]] for d in rows))
+    deck(part, z, *([(x, y - d, h) for x, h in outer + inner[::-1][:1] + inner[:1]] for d in rows), bare=(12, -4))
     for d in rows:
         # The front one stands clear in the sprite.
         def clear(x, b, h):
