@@ -14,7 +14,9 @@ the firer's organisation is 0 or 1 (`0x56458`, file `0xB8AFC`). Nothing there as
 was aimed at. See [city-damage-scoring.md](city-damage-scoring.md). The charging code needs no
 change.
 
-## What differs
+## What differed
+
+`tests/test_city_gunnery.cpp` locks each row. It failed on every one before the fix.
 
 | Rule | Original | OpenApoc before the fix | Evidence |
 | --- | --- | --- | --- |

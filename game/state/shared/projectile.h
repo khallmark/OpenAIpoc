@@ -19,6 +19,9 @@
 // Tests with cityscape shown this to work similar to vanilla
 #define PROJECTILE_VELOCITY_MULTIPLIER 4.0f
 
+// UFO2P 0x579B4 and 0x5651C: craft weapons count down, and their shots move, 18 times a second
+#define CITY_RELOAD_TICKS (TICKS_PER_SECOND / 18)
+
 namespace OpenApoc
 {
 
@@ -62,6 +65,11 @@ class Projectile : public std::enable_shared_from_this<Projectile>
 	           StateRef<DamageType> damageType, sp<VoxelMap> voxelMap = nullptr, int stunTicks = 0,
 	           std::list<StateRef<AEquipmentType>> splitIntoTypes = {}, bool manualFire = false);
 	Projectile();
+	// The velocity of a craft's shot in this direction. UFO2P 0x5651C moves it by its speed along
+	// whichever axis it covers most of, so a diagonal shot is faster.
+	static Vec3<float> cityVelocity(Vec3<float> direction, float speed);
+	// How much of its life a craft's shot uses to move this many voxels
+	static float cityFlightCost(Vec3<float> voxels);
 	virtual void update(GameState &state, unsigned int ticks);
 	void die(GameState &state, bool displayDoodad = true, bool playSound = true,
 	         bool expired = false);
