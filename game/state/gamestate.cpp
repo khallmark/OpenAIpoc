@@ -2302,15 +2302,24 @@ void GameState::updateEndOfDay()
 			}
 		}
 	}
+	// Raids compare relations with the last snapshot, which updateRelations replaces below. The
+	// original goes by organisation index, so the Government and Megapol come before the Cult.
+	std::multimap<int, sp<Organisation>> raiders;
+	for (const auto &o : this->organisations)
+	{
+		if (o.second->initiatesDiplomacy)
+		{
+			raiders.emplace(o.second->exeOrgIndex, o.second);
+		}
+	}
+	for (const auto &o : raiders)
+	{
+		o.second->setRaidMissions(*this, current_city);
+	}
 	for (auto &o : this->organisations)
 	{
 		o.second->updateVehicleAgentPark(*this);
 		o.second->updateDailyInfiltrationHistory();
-		if (o.second->initiatesDiplomacy)
-		{
-			// Must run before updateRelations overwrites long_term with current.
-			o.second->setRaidMissions(*this, current_city);
-		}
 		const float relationshipDelta = o.second->updateRelations(player);
 
 		if (o.second->initiatesDiplomacy)
@@ -2586,29 +2595,37 @@ void GameState::updateOrgFinances()
 	government->income = 0;
 
 	// Step 1. Everybody gets paid according to the current rates
+	// UFO2P.EXE file 0xF69B9: what the buildings earn is paid to whoever owns them now, and does
+	// not raise the organisation's fixed income
 	int totalCivilianIncome = 0;
+	std::map<UString, int> earned;
+	for (auto &b : humanCity->buildings)
+	{
+		if (b->owner == player || b->owner == aliens)
+		{
+			continue;
+		}
+		// validate the original data
+		if (b->currentWage < 0)
+			b->currentWage = 0;
+
+		earned[b->owner.id] += b->calculateIncome();
+		humanCity->populationWorking += b->currentWorkforce;
+		totalCivilianIncome += b->currentWage * b->currentWorkforce;
+	}
 	for (auto &[id, org] : organisations)
 	{
-		if (id != player.id && id != aliens.id)
+		if (id != player.id && id != aliens.id && org->balance < 2000000000)
 		{
-			for (auto &b : org->buildings)
-			{
-				// validate the original data
-				if (b->currentWage < 0)
-					b->currentWage = 0;
-
-				org->income += b->calculateIncome();
-				humanCity->populationWorking += b->currentWorkforce;
-				totalCivilianIncome += b->currentWage * b->currentWorkforce;
-			}
-			org->balance += org->income;
+			org->balance += org->income + earned[id];
 		}
 	}
 	humanCity->averageWage =
 	    (humanCity->populationWorking) ? totalCivilianIncome / humanCity->populationWorking : 1;
 
 	// Step 2. Government additionally gets 10% of civilian income as taxes
-	government->balance += totalCivilianIncome / 10;
+	government->income = totalCivilianIncome / 10;
+	government->balance += government->income;
 
 	// Step 3. Calculate civilians leaving work because of the low wage
 	const int minimumWage = std::max(humanCity->averageWage, 30);

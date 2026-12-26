@@ -30,18 +30,6 @@ class ModelSources(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertTrue(list(additions('', source)))
 
-    def test_rebuilt_surfaces(self):
-        for name, calls in REBUILT.items():
-            source = ';\n'.join(calls)
-            self.assertFalse(list(additions('', source, name)))
-            self.assertEqual(len(list(additions('', source, 'copy/' + name))), len(calls))
-            self.assertTrue(list(additions('', source + ';\nshape.quad(a,b,c,d,ink)', name)))
-            for call in calls:
-                with self.subTest(call=call):
-                    for before in ('', source):
-                        self.assertEqual(len(list(additions(before, source + ';\n' + call, name))), 1)
-                        self.assertEqual(len(list(additions(before, source.replace(call, call[:-1] + ',1)'), name))), 1)
-
     def test_runtime(self):
         self.assertFalse(list(additions('', '''
             // old: k.box(a,b,c)

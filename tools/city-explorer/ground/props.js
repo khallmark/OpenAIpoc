@@ -163,6 +163,8 @@ export const objects=[...kinds.values()].flatMap(family=>(family.copies ?? []).m
 }));
 // What hangs on a wall, by the wall sprite it is painted on. The wall itself stays.
 export const fixtures=new Map(objects.filter(o=>o.family.wall).map(o=>[o.tiles[0].tag,o]));
+// What is a wall by itself, such as a railing. The model takes the whole wall's place.
+export const fences=new Map(objects.filter(o=>o.family.fence).map(o=>[o.tiles[0].tag,o]));
 // The library model of a prop that Vanilla draws too. Its kind names one in `model`,
 // and others in `models` by tag or by shape. Colors differ by tag.
 export function fittedModel(tag) {
@@ -322,7 +324,7 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
         if (!object.model || modelOf(object.model)) meshes.set(object,piecesOf(object).map(parts=>add(parts,held)));
         else if (style==='enhanced') meshes.set(object,object.tiles.map(()=>unseen));
     }
-    const hung=new Map(list.flatMap(([index,tag])=>fixtures.has(tag) ? [[index,meshes.get(fixtures.get(tag))]] : []));
+    const [hung,fenced]=[fixtures,fences].map(walls=>new Map(list.flatMap(([index,tag])=>walls.has(tag) ? [[index,meshes.get(walls.get(tag))]] : [])));
     // Piles belong to no map tile until something breaks. See remains.js.
     const remains=new Map(), heaps={}, brittle=brittleOf(set.id.slice(0,2)), piles=new Map();
     // Heaps on open floor are turned by tile, so a wide collapse doesn't repeat itself.
@@ -375,7 +377,7 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
             // Generic masks can share a batch with unrelated features.
             const at=i=>{
                 const slot=batch.offset/8+i, cell=map.instances[4*slot+3];
-                if ((cell&3)!==3) return undefined;
+                if ((cell&3)!==3) return cell&3 ? fenced.get(cell>>3)?.[0] : undefined;
                 const piece=whole.get(slot);
                 return piece ? meshes.get(piece.object)?.[piece.tile] : models.get(cell>>3);
             };

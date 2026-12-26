@@ -220,6 +220,15 @@ void main() {
     float glass=glassOf(c), leaf=smoothstep(.015,.12,c.g-max(c.r,c.b));
     float road=smoothstep(.68,.96,n.z)*(1.-smoothstep(20.,25.,p.z))*(1.-leaf)*(1.-glass);
     float metal=max(smoothstep(.45,.85,min(c.r,c.b)),smoothstep(.24,.52,c.r-c.b)*smoothstep(.35,.6,c.g))*(1.-road)*(1.-leaf)*(1.-glass);
+    float block=exp2(clamp(ceil(log2(max(.001,texel))),0.,3.));
+    uint mark=texelFetch(surfaceNumbers,ivec2((floor(hit.uv/block)+.5)*block),0).r;
+    // Enhanced names them, see names in materials/index.js: glass, foliage, stone, paint, chrome and gold.
+    int known=int(mark&63u);
+    if (known>0) {
+        glass=float(known==10); leaf=float(known==16);
+        road=known==11 || known==2 ? smoothstep(.68,.96,n.z)*(1.-smoothstep(20.,25.,p.z)) : 0.;
+        metal=float(known==3 || known==13);
+    }
     if (alienMap>0.) { glass=.8*float(hit.kind==4.); leaf=road=0.; metal=.15*float(hit.kind==5.); }
     float level=road*step(.96,n.z);
     float pool=level*smoothstep(.38,.72,.65*noise(p.xy*.045)+.35*noise(p.yx*.13));
@@ -245,8 +254,6 @@ void main() {
     place.w=dark()*lit.w*.75*step(.001,on);
     // The guide lights of the landing pads and their glow, as in renderer.js. They
     // blink, so they stay out of the bounced light, which is averaged over time.
-    float block=exp2(clamp(ceil(log2(max(.001,texel))),0.,3.));
-    uint mark=texelFetch(surfaceNumbers,ivec2((floor(hit.uv/block)+.5)*block),0).r;
     if (night>=.5 && (mark&63u)==17u) { paint=vec4(vec3(1.,.12,.12)*mix(.5,1.,lampOn),0.); place.w=mix(.1,1.,lampOn); }
     else if (night>=.5 && (mark&64u)!=0u) {
         float glow=.8*lampOn*lampOn*m.a*m.a;

@@ -189,6 +189,7 @@ class Organisation : public StateObject<Organisation>
 	// att < def → Low; def*2 < att && attacker is not Megapol (exe index 3) → High.
 	static RaidManpowerBucket raidManpowerBucket(int attackerStrength, int defenderStrength,
 	                                             bool attackerIsMegapol);
+	OrganisationRaid::Type pickRaidType(GameState &state, RaidManpowerBucket bucket) const;
 	StateRef<Building> pickRandomBuilding(GameState &state, StateRef<City> city) const;
 
 	void takeOver(GameState &state, bool forced = false);

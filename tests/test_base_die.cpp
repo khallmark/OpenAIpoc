@@ -11,12 +11,18 @@
 
 #include "framework/configfile.h"
 #include "framework/framework.h"
+#include "game/state/battle/battle.h"
+#include "game/state/battle/battledoor.h"
+#include "game/state/battle/battlemappart.h"
 #include "game/state/city/base.h"
 #include "game/state/city/building.h"
 #include "game/state/city/city.h"
+#include "game/state/city/facility.h"
 #include "game/state/city/scenery.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/battle/battlemap.h"
+#include "game/state/rules/city/facilitytype.h"
 #include "game/state/rules/city/scenerytiletype.h"
 #include "game/state/shared/agent.h"
 #include "game/state/shared/organisation.h"
@@ -24,6 +30,7 @@
 #include "game/state/tilemap/tileobject_scenery.h"
 #include "library/sp.h"
 #include "tests/test_helpers.h"
+#include <algorithm>
 
 using namespace OpenApoc;
 using namespace OpenApoc::TestHelpers;
@@ -204,6 +211,245 @@ static bool test_base_die_with_occupants()
 	return true;
 }
 
+// UFO2P.EXE file 0x10EE74: whoever is in the base fights for it, soldiers aboard docked craft too.
+// Security Stations take up to twelve of the 36 places, and soldiers and each kind of staff are
+// cut in the same proportion.
+static bool test_defenders_are_whoever_is_there()
+{
+	auto &state = *g_state;
+	auto player = state.getPlayer();
+	StateRef<Base> base{&state, state.player_bases.begin()->first};
+	auto building = base->building;
+	StateRef<Building> elsewhere;
+	for (auto &b : building->city->buildings)
+	{
+		if (b != building && b->owner == state.getGovernment())
+		{
+			elsewhere = b;
+			break;
+		}
+	}
+	StateRef<Vehicle> craft;
+	for (auto &v : building->currentVehicles)
+	{
+		if (v->owner == player)
+		{
+			craft = v;
+			break;
+		}
+	}
+	TEST_REQUIRE(elsewhere && craft, "no building or craft to use");
+
+	std::map<StateRef<Agent>, StateRef<Building>> sentAway;
+	const auto put = [&](StateRef<Agent> agent, StateRef<Building> to)
+	{
+		if (agent->currentBuilding)
+		{
+			agent->currentBuilding->currentAgents.erase(agent);
+		}
+		agent->currentBuilding = to;
+		if (to)
+		{
+			to->currentAgents.insert(agent);
+		}
+	};
+	for (const auto &agent : std::set<StateRef<Agent>>(building->currentAgents))
+	{
+		sentAway[agent] = building;
+		put(agent, elsewhere);
+	}
+
+	std::set<StateRef<Agent>> hired;
+	const auto hire = [&](AgentType::Role role, StateRef<Building> at)
+	{
+		auto agent = state.agent_generator.createAgent(state, player, role);
+		agent->homeBuilding = building;
+		put(agent, at);
+		hired.insert(agent);
+		return agent;
+	};
+
+	// The only soldier sits in a craft. That is enough to defend the base.
+	auto pilot = hire(AgentType::Role::Soldier, {});
+	pilot->currentVehicle = craft;
+	craft->currentAgents.insert(pilot);
+	StateRef<Organisation> cult{&state, "ORG_CULT_OF_SIRIUS"};
+	Organisation::RaidMission raid(state.gameTime.getTicks(), OrganisationRaid::Type::Raid,
+	                               building);
+	raid.execute(state, building->city, cult);
+	TEST_REQUIRE((bool)building->base, "the base fell although a soldier was aboard its craft");
+
+	for (int i = 0; i < 9; i++)
+	{
+		hire(AgentType::Role::Soldier, building);
+	}
+	for (int i = 0; i < 20; i++)
+	{
+		hire(AgentType::Role::Engineer, building);
+	}
+	for (int i = 0; i < 10; i++)
+	{
+		hire(AgentType::Role::BioChemist, building);
+		hire(AgentType::Role::Physicist, building);
+	}
+	std::set<StateRef<Agent>> away;
+	for (int i = 0; i < 5; i++)
+	{
+		away.insert(hire(AgentType::Role::Engineer, elsewhere));
+	}
+
+	const auto facilities = base->facilities;
+	base->facilities.erase(
+	    std::remove_if(base->facilities.begin(), base->facilities.end(), [](const sp<Facility> &f)
+	                   { return f->type->sector == 38 || f->type->sector == 39; }),
+	    base->facilities.end());
+	// Soldiers, engineers, biochemists and physicists who fight
+	const auto fielded = [&]()
+	{
+		std::list<StateRef<Agent>> agents;
+		const int guards = 1;
+		Battle::beginBattle(state, false, cult, agents, nullptr, &guards, nullptr, {}, building);
+		state.current_battle = nullptr;
+		state.battleMapTiles.clear();
+		std::map<AgentType::Role, int> count;
+		for (const auto &a : agents)
+		{
+			if (hired.count(a))
+			{
+				count[a->type->role]++;
+			}
+			if (away.count(a))
+			{
+				count[AgentType::Role::Engineer] += 100;
+			}
+		}
+		return std::vector<int>{count[AgentType::Role::Soldier], count[AgentType::Role::Engineer],
+		                        count[AgentType::Role::BioChemist],
+		                        count[AgentType::Role::Physicist]};
+	};
+	const auto check = [&](int stations, const std::vector<int> &expected)
+	{
+		const auto got = fielded();
+		TEST_CHECK(got == expected,
+		           "{0} stations: {1} soldiers, {2} engineers, {3} biochemists, {4} physicists",
+		           stations, got[0], got[1], got[2], got[3]);
+		return true;
+	};
+	const auto addStation = [&](int buildTime)
+	{
+		StateRef<FacilityType> station{&state, "FACILITYTYPE_SECURITY_STATION"};
+		for (int x = 0; x < Base::SIZE; x++)
+		{
+			for (int y = 0; y < Base::SIZE; y++)
+			{
+				if (base->canBuildFacility(station, {x, y}, true) == Base::BuildError::NoError)
+				{
+					base->buildFacility(state, station, {x, y}, true);
+					base->getFacility({x, y})->buildTime = buildTime;
+					return true;
+				}
+			}
+		}
+		return false;
+	};
+	// 50 people for 36 places, then for 28 and, from three stations on, 24
+	TEST_REQUIRE(check(0, {7, 14, 7, 7}), "no stations");
+	TEST_REQUIRE(addStation(1), "no room for a station");
+	TEST_REQUIRE(check(0, {7, 14, 7, 7}), "unfinished station");
+	base->facilities.back()->buildTime = 0;
+	TEST_REQUIRE(addStation(0), "no room for a second station");
+	TEST_REQUIRE(check(2, {5, 11, 5, 5}), "two stations");
+	TEST_REQUIRE(addStation(0) && addStation(0), "no room for four stations");
+	TEST_REQUIRE(check(4, {4, 9, 4, 4}), "four stations");
+
+	base->facilities = facilities;
+	craft->currentAgents.erase(pilot);
+	for (auto agent : hired)
+	{
+		if (agent->currentBuilding)
+		{
+			agent->currentBuilding->currentAgents.erase(agent);
+		}
+		state.agents.erase(agent.id);
+	}
+	for (const auto &[agent, home] : sentAway)
+	{
+		put(agent, home);
+	}
+	return true;
+}
+
+// UFO2P.EXE file 0x115950: $50 for each broken part, from the building's owner or, for a base
+// that was held, from X-COM. The owner also blames X-COM once more than 50 parts are broken.
+static bool test_broken_parts_are_billed()
+{
+	auto &state = *g_state;
+	auto player = state.getPlayer();
+	StateRef<Base> base{&state, state.player_bases.begin()->first};
+	StateRef<Building> site;
+	for (auto &b : base->building->city->buildings)
+	{
+		if (b->owner.id == "ORG_MEGAPOL" && b->battle_map)
+		{
+			site = b;
+			break;
+		}
+	}
+	TEST_REQUIRE((bool)site, "no Megapol building");
+	auto owner = site->owner;
+
+	const auto fight = [&](StateRef<Building> place, bool won, int parts)
+	{
+		std::list<StateRef<Agent>> agents;
+		if (place == site)
+		{
+			agents.push_back(
+			    state.agent_generator.createAgent(state, player, AgentType::Role::Soldier));
+			agents.back()->homeBuilding = base->building;
+			agents.back()->city = place->city;
+			agents.back()->enterBuilding(state, place);
+		}
+		const std::map<StateRef<AgentType>, int> aliens = {{{&state, "AGENTTYPE_ANTHROPOD"}, 1}};
+		const int none = 0;
+		Battle::beginBattle(state, false, state.getAliens(), agents, &aliens, &none, &none, {},
+		                    place);
+		Battle::enterBattle(state);
+		int broken = 0;
+		for (const auto &part : std::list<sp<BattleMapPart>>(state.current_battle->map_parts))
+		{
+			if (broken < parts && part->isAlive() && !part->door)
+			{
+				part->die(state);
+				broken++;
+			}
+		}
+		state.current_battle->playerWon = won;
+		Battle::finishBattle(state);
+		Battle::exitBattle(state);
+		return broken;
+	};
+	struct Case
+	{
+		int parts;
+		float blame;
+	};
+	for (const auto &c : {Case{50, 0}, Case{69, 0}, Case{150, 5}, Case{250, 10}, Case{350, 12}})
+	{
+		owner->current_relations[player] = 50.0f;
+		const int balance = owner->balance;
+		TEST_REQUIRE(fight(site, false, c.parts) == c.parts, "too few parts to break");
+		TEST_CHECK(owner->balance == balance - 50 * c.parts, "{0} parts cost {1} {2}", c.parts,
+		           owner.id, balance - owner->balance);
+		TEST_CHECK(owner->getRelationTo(player) == 50.0f - c.blame, "{0} parts: relation {1}",
+		           c.parts, owner->getRelationTo(player));
+	}
+	const int funds = player->balance;
+	TEST_REQUIRE(fight(base->building, true, 30) == 30 && base->building->base, "the base fell");
+	TEST_CHECK(player->balance == funds - 1500, "repairs after holding the base cost {0}",
+	           funds - player->balance);
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -231,6 +477,8 @@ int main(int argc, char **argv)
 	}
 
 	const int rc = runTestSuite({
+	    {"defenders_are_whoever_is_there", test_defenders_are_whoever_is_there},
+	    {"broken_parts_are_billed", test_broken_parts_are_billed},
 	    {"second_base_takes_everyone_in", test_second_base_takes_everyone_in},
 	    {"base_die_with_occupants", test_base_die_with_occupants},
 	});

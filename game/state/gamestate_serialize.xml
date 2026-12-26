@@ -672,6 +672,7 @@
     <member>buildingCanBeDisabled</member>
     <member>buildingDisabled</member>
     <member>playerWon</member>
+    <member>brokenParts</member>
     <member>locationOwner</member>
     <member>loserHasRetreated</member>
     <member>winnerHasRetreated</member>
@@ -1407,17 +1408,12 @@
     <value>Storm</value>
     <value>UnauthorizedVehicle</value>
     <value>Treaty</value>
+    <value>Incite</value>
   </enum>
   <object>
     <name>OrganisationRaid</name>
     <member>nextRaidTimer</member>
     <member>attack_vehicle_types</member>
-    <member>neutral_low_manpower</member>
-    <member>neutral_normal</member>
-    <member>neutral_high_manpower</member>
-    <member>military_low_manpower</member>
-    <member>military_normal</member>
-    <member>military_high_manpower</member>
   </object>
   <enum>
     <name>Organisation::MissionPattern::Target</name>

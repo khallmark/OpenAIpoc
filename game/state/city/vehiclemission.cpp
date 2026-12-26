@@ -2660,7 +2660,7 @@ void VehicleMission::start(GameState &state, Vehicle &v)
 					{
 						// UFO2P FUN_0003a910 at 0x3ae40 and 0x3b043: the crew attacks the base
 						// at once and none of it settles in the building.
-						if (targetBuilding->currentAgents.empty())
+						if (base->getDefenders(state).empty())
 						{
 							base->die(state, false);
 						}

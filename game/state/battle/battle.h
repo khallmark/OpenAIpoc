@@ -149,6 +149,9 @@ class Battle : public std::enable_shared_from_this<Battle>
 	bool buildingCanBeDisabled = false;
 	bool buildingDisabled = false;
 	bool playerWon = false;
+	// Map parts broken so far, whoever broke them. A part that breaks into its damaged version
+	// and then falls counts twice.
+	int brokenParts = 0;
 	StateRef<Organisation> locationOwner;
 	bool loserHasRetreated = false;
 	bool winnerHasRetreated = false;

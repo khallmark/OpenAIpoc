@@ -118,8 +118,8 @@ struct ManufacturingData
 	uint32_t skillHours;
 	uint16_t unused1;
 	uint32_t unused2;
-	uint16_t techRequired; // research_names index
-	uint8_t padding[26];
+	uint16_t techRequired[3]; // research_names indices, all needed; 0xffff is none
+	uint8_t padding[22];
 	uint32_t manufacturingCost;
 	uint16_t itemType; // 0 vequip, 1 aequip, 2 vequip ammo, 3 craft
 	uint16_t itemIndex;

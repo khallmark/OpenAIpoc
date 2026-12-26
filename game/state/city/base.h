@@ -5,6 +5,7 @@
 #include "library/sp.h"
 #include "library/strings.h"
 #include "library/vec.h"
+#include <list>
 #include <map>
 #include <vector>
 
@@ -63,6 +64,8 @@ class Base : public StateObject<Base>, public std::enable_shared_from_this<Base>
 	void startingBase(GameState &state);
 
 	void die(GameState &state, bool collapse);
+	// Everyone who fights when the base is attacked. A base without defenders falls at once.
+	std::list<StateRef<Agent>> getDefenders(GameState &state) const;
 
 	sp<Facility> getFacility(Vec2<int> pos) const;
 	BuildError canBuildFacility(StateRef<FacilityType> type, Vec2<int> pos,

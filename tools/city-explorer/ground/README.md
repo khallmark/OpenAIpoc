@@ -310,6 +310,12 @@ goes when the wall breaks or is hidden. Only parts that stand still are drawn, s
 `screen` and `blink` don't work there, and a fixture lights its room only if
 `lamps.js` lists its wall sprite.
 
+A railing is a wall by itself. A kind with `fence:true` replaces the whole wall with its
+model, in the wall's own slot. So it breaks, falls and hides like the wall it stands for, and
+you can see through its gaps. Each copy names one wall sprite, and `fences` in `props.js`
+lists them. For the game, `live.mjs` makes the model the shape of the wall itself, at full
+detail.
+
 On alien maps and in craft, bright saturated paint glows and pulses like living tissue. Set
 `dull:true` on a kind whose library model is only painted that way. Its lamps still shine.
 

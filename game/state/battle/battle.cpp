@@ -3737,6 +3737,33 @@ void Battle::exitBattle(GameState &state)
 		}
 	}
 
+	// UFO2P.EXE file 0x115950: broken parts are paid for by whoever owns the building, and the
+	// owner blames X-COM for them, whether the mission succeeded or not
+	const int brokenParts = state.current_battle->brokenParts;
+	constexpr int REPAIR_COST = 50;
+	if (state.current_battle->mission_type == Battle::MissionType::AlienExtermination ||
+	    state.current_battle->mission_type == Battle::MissionType::RaidHumans)
+	{
+		auto owner = state.current_battle->mission_location_building->owner;
+		if (owner != state.getPlayer())
+		{
+			owner->balance -= REPAIR_COST * brokenParts;
+			int blame = 0;
+			if (brokenParts > 250)
+			{
+				blame = std::min(50, 10 + (brokenParts - 250) / 50);
+			}
+			else if (brokenParts > 50)
+			{
+				blame = (brokenParts - 50) / 20;
+			}
+			if (blame > 0)
+			{
+				owner->adjustRelationTo(state, state.getPlayer(), -blame, true);
+			}
+		}
+	}
+
 	// Event and result
 	// FIXME: IS there a better way to pass events? They get cleared if we just pushEvent() them!
 	bool victory = false;
@@ -3793,6 +3820,7 @@ void Battle::exitBattle(GameState &state)
 			if (state.current_battle->playerWon)
 			{
 				state.eventFromBattle = GameEventType::MissionCompletedBase;
+				state.getPlayer()->balance -= REPAIR_COST * brokenParts;
 				state.missionLocationBattleBuilding =
 				    state.current_battle->mission_location_building;
 			}
@@ -4215,9 +4243,11 @@ const std::list<StateRef<Vehicle>> Battle::getPlayerVehicles(GameState &state)
 		playerVehicles.push_back(playerCraft);
 	}
 
-	if (config().getBool("OpenApoc.NewFeature.AllowNearbyVehicleLootPickup"))
+	// UFO2P.EXE file 0x11484C: any craft in the building takes loot home, but only the craft sent
+	// to a crashed UFO does
+	if (state.current_battle->mission_type == Battle::MissionType::UfoRecovery)
 	{
-		if (state.current_battle->mission_type == Battle::MissionType::UfoRecovery)
+		if (config().getBool("OpenApoc.NewFeature.AllowNearbyVehicleLootPickup"))
 		{
 			StateRef<City> city;
 			StateRef<Vehicle> location = state.current_battle->mission_location_vehicle;
@@ -4244,16 +4274,16 @@ const std::list<StateRef<Vehicle>> Battle::getPlayerVehicles(GameState &state)
 				}
 			}
 		}
-		else
+	}
+	else
+	{
+		StateRef<Building> location = state.current_battle->mission_location_building;
+		for (const auto &v : location->currentVehicles)
 		{
-			StateRef<Building> location = state.current_battle->mission_location_building;
-			for (const auto &v : location->currentVehicles)
+			// Player's vehicle was already added and has priority
+			if (v->owner == state.player && v != playerCraft)
 			{
-				// Player's vehicle was already added and has priority
-				if (v->owner == state.player && v != playerCraft)
-				{
-					playerVehicles.push_back(v);
-				}
+				playerVehicles.push_back(v);
 			}
 		}
 	}

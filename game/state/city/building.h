@@ -116,7 +116,7 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	static StateRef<Building> pickNearbyIntact(GameState &state, City &city, Vec2<int> origin);
 	void initBuilding(GameState &state);
 	unsigned countActiveTiles() const;
-	void updateWorkforce();
+	void updateWorkforce(const GameState &state);
 	int calculateIncome() const;
 
 	void underAttack(GameState &state, StateRef<Organisation> attacker);

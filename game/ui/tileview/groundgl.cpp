@@ -1222,6 +1222,7 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 			placement(span.slot * 8);
 			glDrawArraysInstanced(GL_TRIANGLES, map.rotorStart, map.rotorCount, 1);
 		}
+		glUniform1f(glGetUniformLocation(program, "spin"), 0);
 		if (!map.loose.empty())
 		{
 			glDisableVertexAttribArray(2);
@@ -1235,7 +1236,6 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 			glEnableVertexAttribArray(2);
 			glEnableVertexAttribArray(4);
 		}
-		glUniform1f(glGetUniformLocation(program, "spin"), 0);
 		if (camera.lit && !camera.mesh && haloCount)
 		{
 			glUseProgram(halo);

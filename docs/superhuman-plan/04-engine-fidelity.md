@@ -30,6 +30,8 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 | `F02+F05` (`F01`, `F06`, `T13`), `F15b`, `BD09`, `F17` | Relations are whole numbers with the original's ripple. An aimed hit on a building costs 5, or 25 if it destroys the part; a stray one 0 or 5. A craft destroyed costs 10, a UFO forced down 20. A rift treaty adds 25. A relation of -50 is hostile, except for the funding cut. Bribes follow the original's price. | `organisation.cpp` `adjustRelationTo`, `isRelatedTo`, `costOfBribeBy`, `signTreatyWith`; `scenery.cpp` `handleCollision`; `vehicle.cpp` `adjustRelationshipOnDowned` | `test_org_relations`; `test_diplomacy`; `test_organisation`; `test_city_rules` `building_hits_offend_by_intent` | AI-1699 | A building that holds only Eggs or Chrysalises still starts a battle (`F08`). |
 | `F11` (`F11b`, `F12`) | A battle kill costs three times the victim's value with its organisation, or half if that is hostile, half with its allies, and brings a quarter with its enemies. A kill by the victim's own side changes nothing. | `battleunit.cpp` `blameAttacker` | `test_battle_score` `battle_events` | AI-1700 | Stunning costs nothing unless `StunHostileAction` is on. The original's rule for stunning is not decoded (`F22`). |
 | `RR-09+RR-10+F-M12` | Once a day up to a third of the applicants and one more leave, and up to three arrive in each class, whatever anyone thinks of X-COM. Staff and applicants stop at 100 agents and 50 per technical class, 180 in all. A base holds six small and four large labs or workshops. | `gamestate.cpp` `GameState::updateApplicants`; `base.cpp` `Base::canBuildFacility` | `test_city_rules` `applicants_come_and_go`; `test_starting_base` `checkConstructionLimits` | AI-1705 | None. |
+| `BD08` (`BD10`, `BD11`) | A hostile organisation plans incidents against any building its victim owns at that moment, X-COM's bases included. Two tables from the binary give the odds, weighted by difficulty: at Superhuman the Cult raids 25.0% of the time, Megapol raids 36.8% and storms 25.0%. At most ten incidents wait at once. On an X-COM building without a base nothing happens. An organisation can also turn its victim against its own worst enemy. | `organisation.cpp` `setRaidMissions`, `pickRaidType`, `pickRandomBuilding`, `RaidMission::execute`; `gamestate.cpp` `updateEndOfDay` | `test_city_rules` `raids_reach_bought_bases`; `test_organisation` `raid_relation_pressure` | AI-1726 | The raider's own strength comes from a random building of its own; the original takes one marked building. Whether X-COM's Recyclotorium counts as a target in the original is [UNBOUND]; here it does, so with one base half the Raids and Storms do nothing. |
+| `G7` | An organisation's fixed income stays fixed. What its buildings earn is paid out each week and not added to it. The owner at that moment is paid, nobody works in X-COM's buildings, and workers who lose their place count as unemployed. | `gamestate.cpp` `updateOrgFinances`; `building.cpp` `Building::updateWorkforce` | `test_organisation_finance` `weekly_building_income` | AI-1727 | Saves made earlier keep the inflated incomes. |
 | `T1` | Takeover only if `rand(0..100) < raw - 100`; raw is twice the displayed percentage. Nothing flips at raw 100 or less: "displayed 49 or less" is safe. | `game/state/shared/organisation.cpp` `Organisation::takeOver` | `test_organisation` `takeover_roll_ufo2p_rules` | `dc0a0409` | No rate check at raw 200; nothing at 0, 1, 50. |
 | `T2` | Each organisation is tested once every 5 hours. | `organisation.h` `TICKS_PER_TAKEOVER_ATTEMPT` | same | `dc0a0409` | Random phase per organisation instead of the original's slot order; not limited to the human city. Fidelity only; no fix planned. |
 | `UFO_GROWTH_STOP+VC-10` (`RR-15`, `VC-9`, `F4`, `F5`), `T4/F14` | Winning the Control Chamber raid stops UFO growth and arms one mass assault: up to 20 craft in turn from the nine types other than the Probe, none if fewer than 10 are there. The stock is counted but not reduced. Each attacks a standing building whose owner is neither allied to the Aliens nor taken over; about half of the Motherships bring an Overspawn. Winning the Food Chamber raid frees the Mutant Alliance. | `gamestate.cpp` `updateUfoGrowth`, `launchMassAssault`; `battle.cpp` `Battle::exitBattle`; `organisation.cpp` `breakWithAliens` | `test_alien_campaign` `ufo_growth`, `mass_assault`, `food_chamber_frees_the_mutants` | AI-1697 | Stock above the weekly limit is not trimmed while the player looks at the alien dimension. |
@@ -60,7 +62,7 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 
 | Engine is | Keys, in fix order | Blocks |
 | --- | --- | --- |
-| softer | `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `T10`; `F6` reset; `BD14b` (`F-M13`, `F10`) | 3.2 |
+| softer | `TD8+TD9` (`BD18`); `T10`; `F6` reset | 3.2 |
 | neutral or mixed | `RAID-UNITS` (new key); `V-AG-14` (do not port) | 3.4 |
 
 Findings that match, or are low-impact with no action, are in `evidence/findings-summary.md` (193 rows).
@@ -123,24 +125,15 @@ All of this group has landed.
 
 ### 3.2 Softer group: the engine is easier than the original
 
-Land these after the re-baseline; each makes the game harder. Order: `BD08`, the roster bundle, then the rest in any order.
+Land these after the re-baseline; each makes the game harder. Order: the roster bundle, then the rest in any order.
 
-#### `BD08` - organisation raids on X-COM bases (with `BD10`, `BD11`)
-
-- **Original.** Once a game day each hostile pair (relation -50 or lower) may trigger an incident against a random live building of the target. Only Raid and Storm attack a base, and on any other X-COM building they do nothing. Per trigger on a base: Cult and most corporations Raid 25.0%; Megapol Raid 36.8% and Storm 25.0%. [EXE `FUN_00092060`, file `0xF4704`; resolved-facts 6.3]
-- **Engine.** The target comes from `Organisation::buildings`, filled only by `City::initCity`. Buying a base, or receiving the start base, changes the owner but not that list, so X-COM's bases are not raid targets until a reload rebuilds it. Also: the timer resets before the missing-target check; no cap of 10 pending incidents; flat odds (Cult Raid 10%); one line overwrites the shared low-manpower table. [ENGINE `organisation.cpp` `pickRandomBuilding`, `setRaidMissions`, `RaidMission::execute`; `tools/extractors/extract_organisations.cpp`]
-- **Change.** Pick targets by scanning the city's buildings by current owner; make Raid and Storm on a non-base X-COM building a no-op; check the target before resetting the timer; add the 10-slot cap; extract the two tables of odds; stop writing through the table reference.
-- **Test first.** `raid_reaches_defend_the_base_without_save_load` on the `test_city_rules` fixture: buy a base, make the Cult hostile, advance to a Raid or Storm, see `DefendTheBase` with no reload. Plus `raid_on_non_base_is_noop`, `incident_histogram`.
-- **Play.** Base raids by a hostile Cult, Government or Megapol are original-only today. Runs restarted from saves face them and continuous runs do not, which confounds any garrison measure (06).
-- **Risk.** The share of Raid and Storm triggers that fall on a base (half or all) is [UNBOUND]. Land it with the roster bundle, so more defences do not meet a lenient roster.
-
-#### `BD04+TD10+TD8+TD9` - base-defence roster, station slots, turrets
+#### `TD8+TD9` (with `BD04`, `TD10`) - base-defence roster, station slots, turrets
 
 - **Original.** Defenders are the people at the base plus agents in craft docked there. The budget is 36 minus 4 per finished Security Station, at most 12 off; over budget, each of the four staff classes is cut by the same factor. Each station adds 4 turrets, with no cap of three stations. The turret is unit record 5: health 500, armour 35, scaled to 580 and 57; the plain station carries a Megapol Plasma Gun, the advanced one a Disruptor Gun. [EXE `FUN_000ac7d0`, TACP `FUN_00024110`; resolved-facts 6.4]
-- **Engine.** Soldiers are already drafted by presence. Staff are drafted by home base even when away. There is no station budget and no class cut: soldiers go first, up to 36. Turrets are two patch types with armour 0 and invented guns; scaling gives them health 580. They belong to X-COM, so that scaling helps the player. [ENGINE `battlemap.cpp` `BattleMap::createBattle`; `data/common_patch/gamestate/agent_types.xml`, `agent_equipment.xml`]
-- **Change.** Draft staff by presence; apply the budget and the class cut; give the turret types armour 35 and the two original weapons. Read trap 4.1 first. A station has three numbers: facility type `0x17`/`0x18` in the binary, map sector file "23"/"24", and `FacilityType::sector` 38/39 in the engine; the code tests the last.
-- **Test first.** In `test_base_defence_force.cpp`: `roster_by_presence`, `budget_with_stations` (three stations leave 24 slots; a fourth changes nothing), `class_dilution` (10 soldiers and 40 staff with three stations field 4 soldiers), `turret_record` (a turret created through `createBattle` at difficulty 4 has health 580 and armour 57).
-- **Play.** 01 and 03 size the garrison by soldiers fielded after this cut. Today all soldiers present are fielded, which flatters a staff-heavy base; the net direction is [MEASURE].
+- **Engine.** The roster matches (AI-1731): `Base::getDefenders` finds the people, `BattleMap::createBattle` applies the station places and the cut, and the same list decides whether an attacked base is empty. Test: `defenders_are_whoever_is_there` in `tests/test_base_die.cpp`. Turrets are still two patch types with armour 0 and invented guns; scaling gives them health 580. They belong to X-COM, so that scaling helps the player. [ENGINE `battlemap.cpp`; `data/common_patch/gamestate/agent_types.xml`, `agent_equipment.xml`]
+- **Change.** Give the turret types armour 35 and the two original weapons. Read trap 4.1 first. A station has three numbers: facility type `0x17`/`0x18` in the binary, map sector file "23"/"24", and `FacilityType::sector` 38/39 in the engine; the code tests the last.
+- **Test first.** `turret_record` (a turret created through `createBattle` at difficulty 4 has health 580 and armour 57).
+- **Play.** 01 and 03 size the garrison by soldiers fielded after this cut.
 - **Risk.** Turret shot counts, and turrets when the 60 unit slots run out, are [UNBOUND] (section 6).
 
 #### `RR-12+RR-13` - which UFO recoveries unlock research
@@ -157,10 +150,11 @@ Land these after the re-baseline; each makes the game harder. Order: `BD08`, the
 #### The rest of the softer group
 
 - **`F-M7`. Original:** a craft sells for (hull price minus default equipment) x health / maximum health, plus installed equipment; ammunition adds nothing. [EXE `FUN_0008da9c`] **Engine:** matches (`Vehicle::getResaleValue`, tests/test_starting_base.cpp).
+- **`F-M8`. Original:** a purchase pays nobody; only X-COM's balance is written. [EXE `FUN_0008f7f4`, file `0xF33E4`] **Engine:** matches (`Organisation::purchase`; test `vehicle_ammo_settlement`, AI-1741).
 - **`T10`. Original:** guard equipment tier +3 when the organisation is taken over. [EXE `FUN_000b46c4`] **Engine:** no takeover term in the guards' `EquipmentSet::getForType` call. [ENGINE `agent.cpp`] **Test first:** `taken_over_guard_tier`. **Play:** raiding a taken-over organisation meets better guns.
 - **`F6` reset.** The reset timer (24 to 72 h) matches the binary, but the binary drains the counter in two places, per frame and per 5 game minutes. At normal speed that would halve every interval: first UFO about 17:00 to 18:00 on Day 1, then one every 12 to 36 h. [EXE `FUN_0006d384`, `FUN_0004ab04`; read statically only] The engine drains once. **Do not change** until the original is watched running (section 6). **Play:** plan air cover for the engine's rate; twice the rate is the risk case.
 - **`BD13`. Original:** a building is dead when its remaining tiles are worth less than a tenth of the original sum, and a base falls with it. [EXE `FUN_00070acc`] **Engine:** matches for bases (`Building::buildingPartChange`, `isRuined`; test `second_base_takes_everyone_in`).
-- **`BD14b` with `F-M13` and `F10`. Original:** the mission record carries `worth`, the number of map parts destroyed in the battle, counted each time a part is replaced by its damaged form, so one tile can count more than once. After a won base defence X-COM pays 50 x worth. After a building mission in the human city the building's owner pays 50 x worth whatever the result, and a relation step follows: nothing up to 69 events, then -1 per 20 events to -10 at 250, then -1 per 50 to a floor of -50. [EXE TACP `FUN_000630a0`, `FUN_00087f68`; UFO2P `FUN_000b32ac`; record offset +0xA4] **Engine:** no counter, no charge. **Change:** count part replacements in the battle and debit afterwards. Hold the relation step until its call's arguments are decoded. **Test first:** `destroyed_parts_are_billed`. **Play:** a won defence costs 50 per part destroyed; on a Cult raid the money falls on the Cult; explosives in a friendly owner's building will cost relation once the step lands. **Risk:** no test of who fired was found, so alien explosives probably count.
+- **`BD14b` with `F-M13` and `F10`. Original:** the mission record carries `worth`, the number of map parts destroyed in the battle, counted each time a part is replaced by its damaged form, so one tile can count more than once. After a won base defence X-COM pays 50 x worth. After a building mission in the human city the building's owner pays 50 x worth whatever the result, and the owner's opinion of X-COM falls: nothing up to 69 events, then 1 per 20 events above 50 to 10 at 250, then 1 more per 50 to 50, rippling like any other change. An X-COM building is not billed. [EXE TACP `FUN_000630a0`, `FUN_00087f68`; UFO2P `FUN_000b32ac` at 0xB33C8 to 0xB34A3; record offset +0xA4] **Engine:** matches (AI-1732; `Battle::brokenParts`, `Battle::exitBattle`; test `broken_parts_are_billed`). **Play:** a won defence costs 50 per part broken; on a Cult raid the money falls on the Cult; explosives in a friendly owner's building cost relation. No test of who fired was found, so alien explosives count too.
 
 ### 3.3 Endgame group: before any victory claim
 
@@ -180,7 +174,7 @@ All of this group has landed.
 2. **Bankruptcy at new game.** The test for bad debts is the last line of `weeklyPlayerUpdate`, which does not run at new game. Keep it inside that function: `updateEndOfWeek(true)` still runs at new game for the market.
 3. **Thin tests behind "landed".** No test takes a raid win through to "the next topic is startable"; the scaling and post-battle tests are narrow (1.1). Add the missing cases with the neighbouring fix.
 4. **A raid as a sweep is engine-only** (`RAID-UNITS`, 3.4). Do not build doctrine on raids clearing infestations.
-5. **Reloads change base-raid exposure** until `BD08` lands. **Stale data** restores old rules silently (section 2, rule 4).
+5. **Stale data** restores old rules silently (section 2, rule 4).
 
 ---
 
@@ -214,7 +208,6 @@ Ordered by what the answer would change. "Blocks" is the fix that waits for it.
 | # | Question | Decides | Blocks | Next lead |
 | --- | --- | --- | --- | --- |
 | 2 | Incursion double drain | 3.5 or 7 incursions a week; first UFO at 22:00 or 17:00 | `F6` reset | Time the first incursion in the original under DOSBox at normal speed |
-| 3 | Arguments of the relation call in the `worth` branches; whether the counter tests who fired | Whose relation moves after a destructive mission | relation step of `BD14b` | The two `FUN_0005faf0` calls in `FUN_000b32ac`; TACP `FUN_0007d67c`, `FUN_000856bc`, `FUN_00063014` |
 | 4 | Which damage types wear armour | Whether fire and stun gas wear it | none | The per-type branches before `0x5F9E1` |
 | 6 | Share of Raid and Storm triggers that fall on a base | How often bases are raided | none | Owner remap at VA `0x1017C` |
 | 7 | Turret shot counts; turrets when the 60 unit slots run out | Value of a station beyond the third | turret weapons | `FUN_00059f54` slot argument |
@@ -232,9 +225,8 @@ Closed: what `worth` counts and how it travels between the two programs; the Foo
 | --- | --- | --- |
 | Unit caps | softer | The original caps a battle at 60 units in all; the engine caps each side at 36. Goes with `BD03`. |
 | `F08` | softer | Start no battle in a building that holds only Eggs or Chrysalises. |
-| `RR-02`, `RR-08`, `V-AG-11` | softer | Gate lab staff on full health; cap repair at 12 per bay per hour per vehicle; halve the post-battle speed gain. |
 | `SCORE-C4`, `SCORE-EQLEVEL` | softer, harsher | Charge a craft lost with no attacker; emit all 10 alien equipment tiers (inert below a tactical score of 1,000). |
-| `TD19`, `VC-8` | settings | `AllowNearbyVehicleLootPickup=0` and `CrashingDimensionGate=false` match the original. The first baseline keeps the defaults (both on); switching is a harness change between batches (06 section 2.3). |
+| `VC-8` | settings | `CrashingDimensionGate=false` matches the original. The first baseline keeps the default (on); switching is a harness change between batches (06 section 2.3). `AllowNearbyVehicleLootPickup` is off by default since AI-1729 (`TD19`). |
 
 ---
 

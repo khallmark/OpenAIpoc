@@ -420,7 +420,7 @@ void City::dailyLoop(GameState &state)
 		// check if employment situation changes in the building
 		for (auto &b : buildings)
 		{
-			b->updateWorkforce();
+			b->updateWorkforce(state);
 		}
 	}
 }
@@ -1028,7 +1028,7 @@ void City::repairVehicles(GameState &state [[maybe_unused]])
 		// Players get repaired according to facilities
 		if (b->base)
 		{
-			int repairPoints = b->base->getCapacityTotal(FacilityType::Capacity::Repair);
+			const int repairPoints = b->base->getCapacityTotal(FacilityType::Capacity::Repair);
 			std::list<StateRef<Vehicle>> vehiclesToRepair;
 			for (auto &v : b->currentVehicles)
 			{
@@ -1037,26 +1037,13 @@ void City::repairVehicles(GameState &state [[maybe_unused]])
 					vehiclesToRepair.push_back(v);
 				}
 			}
-			if (!vehiclesToRepair.empty())
+			if (repairPoints > 0 && !vehiclesToRepair.empty())
 			{
-				int repairPerVehicle = std::max(1, repairPoints / (int)vehiclesToRepair.size());
-				// Twice since we can have a situation like 1 repair bay and 7 vehicles,
-				// in this case we repair them for 1 and we have 5 points remaining
-				// which we assign again
-				for (int i = 0; i < 2; i++)
+				// UFO2P.EXE file 0xCF104: every damaged craft gets the same share, 1 to 12 points
+				const int share = std::clamp(repairPoints / (int)vehiclesToRepair.size(), 1, 12);
+				for (auto v : vehiclesToRepair)
 				{
-					for (auto &v : vehiclesToRepair)
-					{
-						if (repairPoints == 0)
-						{
-							break;
-						}
-						int repair = std::min(std::min(repairPoints, repairPerVehicle),
-						                      v->getMaxHealth() - v->getHealth());
-						auto veh = v;
-						veh->health += repair;
-						repairPoints -= repair;
-					}
+					v->health += std::min(share, v->getMaxHealth() - v->getHealth());
 				}
 			}
 		}
