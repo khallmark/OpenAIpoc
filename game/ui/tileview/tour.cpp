@@ -15,6 +15,7 @@
 #include "game/state/city/city.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vehiclemission.h"
+#include "game/state/city/vequipment.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/aequipmenttype.h"
 #include "game/state/rules/battle/battlemap.h"
@@ -32,6 +33,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <glm/glm.hpp>
 #include <optional>
 #include <vector>
 
@@ -117,8 +119,9 @@ std::vector<Shot> plan(GameState &state)
 	                                                   "Superhuman"};
 	std::vector<Shot> shots;
 	for (int i = 0; i < 5; i++)
-		shots.push_back({Kind::City, format("city-{0}", i + 1), format("Mega-Primus, {0}", levels[i]),
-		                 WHOLE_TICKS + 15 * TICKS_PER_SECOND, i});
+		shots.push_back({Kind::City, format("city-{0}", i + 1),
+		                 format("Mega-Primus, {0}", levels[i]), WHOLE_TICKS + 15 * TICKS_PER_SECOND,
+		                 i});
 	const auto number = [](const UString &map) { return std::atoi(map.c_str()); };
 	std::vector<Shot> dimension;
 	for (auto &[id, map] : state.battle_maps)
@@ -128,8 +131,8 @@ std::vector<Shot> plan(GameState &state)
 		auto &list = number(name) >= 39 && number(name) <= 48 ? dimension : shots;
 		list.push_back({Kind::Map, name, name, 3 * MAP_PART_TICKS, 0, id});
 	}
-	shots.push_back({Kind::Dimension, "dimension", "The Alien Dimension",
-	                 WHOLE_TICKS + 25 * TICKS_PER_SECOND});
+	shots.push_back(
+	    {Kind::Dimension, "dimension", "The Alien Dimension", WHOLE_TICKS + 25 * TICKS_PER_SECOND});
 	shots.insert(shots.end(), dimension.begin(), dimension.end());
 
 	std::vector<Loadout> items;
@@ -151,8 +154,11 @@ std::vector<Shot> plan(GameState &state)
 	{
 		const size_t n = i / SQUAD, end = std::min(items.size(), i + SQUAD);
 		const auto name = format("Weapons {0}", n + 1);
-		shots.push_back({Kind::Arsenal, format("weapons-{0}", n + 1), name,
-		                 unsigned(end - i) * BEAT_TICKS + TAIL_TICKS, 0,
+		shots.push_back({Kind::Arsenal,
+		                 format("weapons-{0}", n + 1),
+		                 name,
+		                 unsigned(end - i) * BEAT_TICKS + TAIL_TICKS,
+		                 0,
 		                 BattleMap::getPrefix() + grounds[n % grounds.size()],
 		                 {items.begin() + i, items.begin() + end}});
 	}
@@ -164,8 +170,12 @@ std::vector<Shot> plan(GameState &state)
 	for (size_t i = 0; i < guns.size(); i += WING)
 	{
 		const size_t end = std::min(guns.size(), i + WING);
-		shots.push_back({Kind::Air, format("air-{0}", i / WING + 1),
-		                 format("City battle {0}", i / WING + 1), 14 * TICKS_PER_SECOND, 0, "",
+		shots.push_back({Kind::Air,
+		                 format("air-{0}", i / WING + 1),
+		                 format("City battle {0}", i / WING + 1),
+		                 14 * TICKS_PER_SECOND,
+		                 0,
+		                 "",
 		                 {guns.begin() + i, guns.begin() + end}});
 	}
 	return shots;
@@ -190,8 +200,9 @@ std::vector<Vec3<float>> route(City &city, size_t count)
 		const auto at = next->second;
 		stops.push_back(at);
 		kinds.erase(next);
-		next = std::min_element(kinds.begin(), kinds.end(), [&](auto &a, auto &b)
-		                        { return glm::distance(a.second, at) < glm::distance(b.second, at); });
+		next =
+		    std::min_element(kinds.begin(), kinds.end(), [&](auto &a, auto &b)
+		                     { return glm::distance(a.second, at) < glm::distance(b.second, at); });
 	}
 	return stops;
 }
@@ -251,8 +262,8 @@ std::optional<Arena> findArena(TileMap &map)
 
 void wear(GameState &state, Agent &agent)
 {
-	for (auto id : {"HEAD_SHIELD", "BODY_SHIELD", "LEFT_ARM_SHIELD", "RIGHT_ARM_SHIELD",
-	                "LEG_SHIELDS"})
+	for (auto id :
+	     {"HEAD_SHIELD", "BODY_SHIELD", "LEFT_ARM_SHIELD", "RIGHT_ARM_SHIELD", "LEG_SHIELDS"})
 	{
 		const auto name = format("AEQUIPMENTTYPE_X-COM_{0}", id);
 		if (state.agent_equipment.count(name))
@@ -321,15 +332,18 @@ void loadBattle(GameState &state, const Shot &shot)
 		return;
 	}
 	const auto middle = [&](Vec3<int> at)
-	{ return Vec3<float>(at) + Vec3<float>(arena->way) * (ARENA_LENGTH / 2.0f) + Vec3<float>{.5f, .5f, .3f}; };
+	{
+		return Vec3<float>(at) + Vec3<float>(arena->way) * (ARENA_LENGTH / 2.0f) +
+		       Vec3<float>{.5f, .5f, .3f};
+	};
 	tour->stops = {middle(arena->ours[1])};
 	if (shot.items.empty())
 		return;
 	// Two rows deep, so that six people share three lanes.
 	std::vector<sp<BattleUnit>> inOrder;
 	for (auto &agent : agents)
-		if (auto unit = std::find_if(ours.begin(), ours.end(),
-		                             [&](auto &u) { return u->agent == agent; });
+		if (auto unit =
+		        std::find_if(ours.begin(), ours.end(), [&](auto &u) { return u->agent == agent; });
 		    unit != ours.end())
 			inOrder.push_back(*unit);
 	for (size_t i = 0; i < inOrder.size(); i++)
@@ -398,8 +412,8 @@ void loadAir(GameState &state, const Shot &shot)
 			                 VehicleMission::attackVehicle(state, *ours, foes[i % foes.size()]));
 		if (ours && !foes.empty())
 			foes[i % foes.size()]->setMission(
-			    state, VehicleMission::attackVehicle(state, *foes[i % foes.size()],
-			                                         {&state, ours}));
+			    state,
+			    VehicleMission::attackVehicle(state, *foes[i % foes.size()], {&state, ours}));
 	}
 	tour->stops = {middle};
 }
@@ -442,8 +456,7 @@ sp<Stage> load(size_t index)
 				    game.current_city = {&game, "CITYMAP_ALIEN"};
 				    [[fallthrough]];
 			    case Shot::Kind::City:
-				    tour->stops = route(*game.current_city,
-				                        shot.kind == Shot::Kind::City ? 6 : 10);
+				    tour->stops = route(*game.current_city, shot.kind == Shot::Kind::City ? 6 : 10);
 				    break;
 			    case Shot::Kind::Map:
 			    case Shot::Kind::Arsenal:
@@ -511,17 +524,16 @@ void Tour::start(const UString &shot)
 		    auto rules = newGame(0);
 		    tour->shots = plan(*rules);
 	    });
-	fw().stageQueueCommand(
-	    {StageCmd::Command::PUSH,
-	     mksp<LoadingScreen>(nullptr, std::move(task),
-	                         [shot]() -> sp<Stage>
-	                         {
-		                         size_t index = 0;
-		                         for (size_t i = 0; i < tour->shots.size(); i++)
-			                         if (tour->shots[i].id == shot)
-				                         index = i;
-		                         return load(index);
-	                         })});
+	fw().stageQueueCommand({StageCmd::Command::PUSH,
+	                        mksp<LoadingScreen>(nullptr, std::move(task),
+	                                            [shot]() -> sp<Stage>
+	                                            {
+		                                            size_t index = 0;
+		                                            for (size_t i = 0; i < tour->shots.size(); i++)
+			                                            if (tour->shots[i].id == shot)
+				                                            index = i;
+		                                            return load(index);
+	                                            })});
 }
 
 Tour::Pose Tour::pose(Vec2<int> window, Vec3<int> map, Vec3<double> tile)
@@ -542,9 +554,10 @@ Tour::Pose Tour::pose(Vec2<int> window, Vec3<int> map, Vec3<double> tile)
 		for (int i = 0; i < 8; i++)
 		{
 			const auto far = Vec3<double>(map) - edge;
-			const auto at = camera.project(Vec3<double>{i & 1 ? far.x : edge.x, i & 2 ? far.y : edge.y,
-			                                            i & 4 ? far.z : edge.z} *
-			                               tile);
+			const auto at =
+			    camera.project(Vec3<double>{i & 1 ? far.x : edge.x, i & 2 ? far.y : edge.y,
+			                                i & 4 ? far.z : edge.z} *
+			                   tile);
 			low = glm::min(low, at);
 			high = glm::max(high, at);
 		}
@@ -563,8 +576,8 @@ Tour::Pose Tour::pose(Vec2<int> window, Vec3<int> map, Vec3<double> tile)
 			                     double(stops.size() - 1);
 			const auto i = std::min(size_t(along), stops.size() - 1);
 			const auto next = std::min(i + 1, stops.size() - 1);
-			return {glm::mix(stops[i], stops[next], float(smooth(along - i))), 45 + 40 * (t - .5), 30,
-			        GAME_SCALE};
+			return {glm::mix(stops[i], stops[next], float(smooth(along - i))), 45 + 40 * (t - .5),
+			        30, GAME_SCALE};
 		}
 		case Shot::Kind::Map:
 			if (tour->tick < MAP_PART_TICKS)
@@ -650,9 +663,9 @@ void Tour::render()
 	else if (shot.kind == Shot::Kind::Air)
 		for (auto &item : shot.items)
 			name += format("{0} {1}", &item == &shot.items.front() ? ":" : ",", item.name);
-	const auto text = format(tr("{0} of {1}   {2}   Space: {3}   Arrows: other shots   Esc: leave"),
-	                         tour->index + 1, tour->shots.size(), name,
-	                         tour->paused ? tr("play") : tr("pause"));
+	const auto text =
+	    format(tr("{0} of {1}   {2}   Space: {3}   Arrows: other shots   Esc: leave"),
+	           tour->index + 1, tour->shots.size(), name, tour->paused ? tr("play") : tr("pause"));
 	auto image = ui().getFont("smalfont")->getString(text);
 	const Vec2<float> size = Vec2<float>(image->size), window = Vec2<float>(fw().displayGetSize());
 	const Vec2<float> at{std::round((window.x - size.x) / 2), window.y - size.y - 14};

@@ -3,8 +3,8 @@
 #include "forms/form.h"
 #include "forms/label.h"
 #include "forms/ui.h"
-#include "framework/event.h"
 #include "framework/configfile.h"
+#include "framework/event.h"
 #include "framework/framework.h"
 #include "framework/jukebox.h"
 #include "framework/keycodes.h"
@@ -24,8 +24,8 @@ namespace OpenApoc
 namespace
 {
 
-ConfigOptionString demoShot("Game", "Demo",
-                            tr("Start the Demo tour at this shot, such as city-1"), "");
+ConfigOptionString demoShot("Game", "Demo", tr("Start the Demo tour at this shot, such as city-1"),
+                            "");
 
 std::shared_future<void> loadSkirmishState(sp<GameState> state)
 {

@@ -1,5 +1,4 @@
 #include "game/ui/tileview/tileview.h"
-#include "game/ui/tileview/tour.h"
 #include "framework/configfile.h"
 #include "framework/event.h"
 #include "framework/framework.h"
@@ -13,6 +12,7 @@
 #include "game/state/tilemap/collision.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "game/ui/tileview/tileplugin.h"
+#include "game/ui/tileview/tour.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/glm.hpp>

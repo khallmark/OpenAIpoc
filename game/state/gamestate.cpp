@@ -787,7 +787,8 @@ void GameState::startGame(uint64_t fixedSeed)
 	// still freely variable, which comparing two AIs over the same campaign requires. Zero keeps
 	// the previous behaviour exactly, so nothing that did not ask for a seed changes.
 	const auto explicitSeed =
-	    fixedSeed ? fixedSeed : static_cast<uint64_t>(config().getInt("OpenApoc.NewFeature.RngSeed"));
+	    fixedSeed ? fixedSeed
+	              : static_cast<uint64_t>(config().getInt("OpenApoc.NewFeature.RngSeed"));
 	if (explicitSeed != 0)
 	{
 		LogInfo("Seeding game RNG with explicit seed {0}", explicitSeed);
