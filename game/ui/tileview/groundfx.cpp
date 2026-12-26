@@ -244,9 +244,10 @@ struct Actor
 	}
 };
 
-// A tall corner or side post need not intersect the centre of the actor's tile.
+// As in ground/battle.js, sweep the boots down the mesh. Actors here stand at tile centres.
 double featureTop(const GroundMesh &map, int slot)
 {
+	constexpr double radius = 1.9 + 1.3; // boot offset and half-width
 	auto batch = std::find_if(map.batches.begin(), map.batches.end(), [&](const auto &b)
 	                          { return b.offset / 8 + b.copies > size_t(slot); });
 	double top = -std::numeric_limits<double>::infinity();
@@ -259,10 +260,29 @@ double featureTop(const GroundMesh &map, int slot)
 		double det = bx * cy - by * cx;
 		if (!det)
 			continue;
-		double u = ((12 - x) * cy - (12 - y) * cx) / det;
-		double v = ((12 - y) * bx - (12 - x) * by) / det;
+		// The highest point is uphill on the circle or on a clipped triangle edge.
+		double bz = double(p[10]) - p[2], cz = double(p[18]) - p[2];
+		double gx = (bz * cy - cz * by) / det, gy = (cz * bx - bz * cx) / det;
+		double slope = std::hypot(gx, gy), reach = slope ? radius / slope : 0;
+		double dx = 12 - x + reach * gx, dy = 12 - y + reach * gy;
+		double u = (dx * cy - dy * cx) / det, v = (dy * bx - dx * by) / det;
 		if (u >= -1e-6 && v >= -1e-6 && u + v <= 1.000001)
-			top = std::max(top, p[2] * (1 - u - v) + p[10] * u + p[18] * v);
+			top = std::max(top, p[2] + bz * u + cz * v);
+		for (int a = 0; a < 24; a += 8)
+		{
+			int b = (a + 8) % 24;
+			V2 edge{double(p[b]) - p[a], double(p[b + 1]) - p[a + 1]};
+			V2 offset{12.0 - p[a], 12.0 - p[a + 1]};
+			double len2 = glm::dot(edge, edge), cross = offset.x * edge.y - offset.y * edge.x;
+			double disc = radius * radius * len2 - cross * cross;
+			if (disc < 0)
+				continue;
+			double mid = glm::dot(offset, edge), half = std::sqrt(disc);
+			double lo = std::max(0., (mid - half) / len2), hi = std::min(1., (mid + half) / len2);
+			double dz = double(p[b + 2]) - p[a + 2];
+			if (lo <= hi)
+				top = std::max(top, p[a + 2] + dz * (dz > 0 ? hi : lo));
+		}
 	}
 	return top;
 }

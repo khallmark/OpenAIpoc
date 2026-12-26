@@ -1030,8 +1030,9 @@ for (const {id, count} of sets) {
         if (id==='51UFO1' && i===0) {
             const battle=stage(map,{level:4,seed:18,atlas,vertices});
             assert.equal(battleFrame(battle,17.62).units[1].at[2],71);
-            // The landing tile is a slope, 17 units up at its middle.
-            assert(Math.abs(battleFrame(battle,22).units[1].at[2]-66)<.01,'land on the feature under the boots');
+            // This ramp rises 10 over 24. The uphill boot touches before the centre.
+            const eye=40+17+3.2*10/24+9;
+            assert(Math.abs(battleFrame(battle,22).units[1].at[2]-eye)<.01,'land on the feature under the boots');
         }
         const [w,h,d] = map.size, covered = new Uint8Array(w*h*d);
         let expected = 0;
