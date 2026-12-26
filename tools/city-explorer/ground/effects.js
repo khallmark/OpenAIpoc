@@ -265,8 +265,11 @@ void main() {
     float r=length(q), s=kind.y, a=0.;
     if (kind.x==13.) {
         vec4 gas=burningGas(q,floor(s),fract(s)*256.);
-        a=gas.a*col.a*clear();
-        result=vec4(gas.rgb*a,a*.94);
+        float visibility=col.a*clear();
+        vec2 base=q+vec2(0.,.55);
+        float glow=max(0.,1.-dot(base,base))*smoothstep(-1.,-.69,q.y);
+        a=gas.a*visibility;
+        result=vec4(gas.rgb*a+vec3(.37,.065,.006)*glow*visibility,a*(.21+.65*gas.g));
         return;
     }
     vec3 rgb=col.rgb;
@@ -277,7 +280,11 @@ void main() {
     else if (kind.x==3.) a=exp(-r*r*14.)+.9*(max(0.,1.-abs(q.y)*12.)+max(0.,1.-abs(q.x)*12.))*(1.-r);
     else if (kind.x==4.) { a=exp(-r*r*9.)+.45*exp(-r*r*2.); rgb=mix(rgb,vec3(1.),exp(-r*r*30.)); }
     else if (kind.x==5.) a=exp(-pow((r-.82)*8.,2.))*(.7+.3*n);
-    else if (kind.x==6.) a=max(0.,exp(-r*r*3.)-.05);
+    else if (kind.x==6.) {
+        a=max(0.,exp(-r*r*3.)-.05);
+        // Coals: a dark crust with the heat showing through its cracks.
+        if (s!=0.) { float crack=pow(1.-min(1.,abs(n-.5)*5.),2.); a*=.35+1.1*crack; rgb+=vec3(.3,.42,.12)*crack*a; }
+    }
     else if (kind.x==7. || kind.x==8.) {
         // Scanners draw on the floor: rings, then a turning hand or a fan.
         float turn=atan(q.y,q.x)/6.2831853, line=0.;

@@ -1,8 +1,8 @@
 // One draft moves the whole bed and its light. Individual tongues follow at
 // their own speed. Evaluate from time, never the number of frames drawn.
 export function draft(t, seed) {
-    return .92 + .16*Math.sin(t*(2.7+seed)+seed*39) + .12*Math.sin(t*(6.3+seed*3)+seed*71)
-        + .07*Math.sin(t*13.7+seed*113);
+    return 1 + .16*Math.sin(t*(3.7+seed)+seed*39) + .1*Math.sin(t*(8.3+seed*3)+seed*71)
+        + .045*Math.sin(t*18.7+seed*113);
 }
 
 // The fractional part of a ground sprite's seed carries the distance risen.
@@ -21,14 +21,21 @@ float billow(vec2 p) {
 }
 vec4 burningGas(vec2 q,float seed,float rise) {
     float y=q.y*.5+.5;
-    vec2 flow=vec2(seed*5.7,y*3.6-rise);
-    float curl=billow(flow+vec2(q.x,0.));
-    float x=q.x+curl*(.23+y*.93);
-    vec2 p=flow+vec2(x*3.2,curl*.7);
-    float eddy=billow(p), fringe=billow(p*2.+eddy*1.8);
-    float field=.78-y-abs(x)*.96+(.55*eddy+.28*fringe+.12*billow(p*4.+fringe))*(.55+y);
-    float edge=smoothstep(0.,.16,y)*(1.-smoothstep(.78,1.,max(abs(q.x),y)));
-    float a=(smoothstep(-.16,.14,field)*.32+smoothstep(-.03,.065,field)*.68)*edge;
-    vec3 rgb=mix(vec3(.88,.105,.015),vec3(1.,.52,.055),smoothstep(-.08,.22,field));
-    return vec4(mix(rgb,vec3(1.,.97,.68),smoothstep(.19,.62,field)),a);
+    // Bend the column, then split it into narrow ribbons. Faster eddies
+    // overtake the tips, pinching off little islands of incandescent gas.
+    vec2 flow=vec2(seed*5.7,y*4.6-rise);
+    float curl=billow(flow+vec2(q.x*1.4,0.));
+    float x=q.x+curl*(.18+y*.73);
+    // Outside even a fully stretched ribbon, spare the two finer samples.
+    float cone=.73-y-abs(x)*1.18+.64*curl*y;
+    if (cone+.5*(.52+y)<-.35) return vec4(0.);
+    float eddy=billow(vec2(flow.x+x*6.4,y*3.3-rise+curl*1.3));
+    float fringe=billow(flow*2.+vec2(x*17.+eddy*1.6,curl+eddy));
+    float field=cone+(.66*eddy+.31*fringe)*(.52+y);
+    // Round off the foot so a flame dissolves into the bed, not a flat line.
+    float foot=y-.25*x*x+.035*eddy;
+    float edge=smoothstep(.0,.23,foot)*(1.-smoothstep(.78,1.,max(abs(q.x),y)));
+    float a=.32*smoothstep(-.35,.12,field)+.68*smoothstep(-.05,.10,field);
+    vec3 rgb=mix(vec3(1.,.075,.012),vec3(1.,.55,.03),smoothstep(-.07,.23,field));
+    return vec4(mix(rgb,vec3(1.,1.,.92),smoothstep(.22,.49,field)),a*edge);
 }`;
