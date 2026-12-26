@@ -4,13 +4,23 @@
 
     blender -b --python-exit-code 1 -P alien/source/tubes.py
 
-**Works:** the skin lies on the old 16-sided tubes, with creases 0.4 deep. In
-about 277,000 sampled points none lies outside the old skin. All 20 open ends
-have the same corners. The bake uses 1,073 paint rows, 144 more than before the
-remodel. Of 58,614 flight legs round the tubes, none is newly blocked and 213
-newly pass. The largest gap to the old skin is 0.61, at the end of `tube/52`
-that used to stand out 0.52 beyond its neighbor.
+**Works:** an irregular net of pale lines covers dark green skin and runs on
+across every joint. The skin lies 0.03 inside the old 16-sided tubes, with no
+creases. In about 103,000 sampled points none lies outside the old skin. All 20
+open ends have the same corners. The bake uses 1,057 paint rows, 128 more than
+before the remodel. Of 58,614 flight legs round the tubes, none is newly blocked
+and 131 newly pass. The largest gap to the old skin is 0.54, at the end of
+`tube/52` that used to stand out 0.52 beyond its neighbor.
 
-**Left:** nothing in the models. Nobody has looked at them in the native game.
+**Inferred, because no sprite shows it:**
 
-**Next step:** an independent check, then the merge.
+- The far side and underside of every hoop. Each hoop carries on round the tube
+  along the curve fitted to the side that shows.
+- The net on the far side and underside, and its exact lines everywhere. The
+  sprites are too coarse to trace, so the pattern is random at a similar size.
+- The dark mouth on `tube/end`, which stands against an organism.
+
+No ridges are modeled or painted. The slight swellings of tubes 50, 52, 53, 58
+and 61 come from the old models, to keep the outline that craft fly around.
+
+**Left:** nothing known. The native game was checked before the repaint only.

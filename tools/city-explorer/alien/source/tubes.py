@@ -1,30 +1,28 @@
-"""The walkway tubes of the Alien Dimension: ribbed green hide with yellow hoops.
+"""The walkway tubes of the Alien Dimension: dark green hide under a net of pale
+lines, with yellow hoops.
 
     blender -b --python-exit-code 1 -P alien/source/tubes.py
 
 writes alien/models/tubes.glb. A tube fills one 32-unit map tile, with its axis
-11 above the floor. Every open end is the same ring, on the painted crease between two
-ribs, and wears the same hide, so any two ends that face each other meet.
-The ribs lie on the plain 16-sided tubes that craft were first cleared to fly
-around, and nothing may reach further out. The creases are too narrow for a hull
-to sink far into, so craft stop almost exactly where they did.
+11 above the floor. Every open end is the same ring and wears the same hide, so
+any two ends that face each other meet. The skin lies on the plain 16-sided
+tubes that craft were first cleared to fly around. Nothing may reach further out.
 """
 
 from pathlib import Path
 
 import bpy
 import numpy as np
-from mathutils import Vector
-from mathutils.bvhtree import BVHTree
 
 SIDES, AXIS, RISE = 16, 11.0, 1.5**0.5  # bake.mjs stretches heights by RISE
 # Those plain tubes were 7.4 wide from axis to corner, and swelled at some of their rings.
 PLAIN, SWOLLEN = 7.4, 7.918
-CREASE, SLIT = 0.4, 0.2  # depth, and half the width as a share of a ring's
+PATCH, SHARED = 2.5, 5.0  # size of the net's patches; how far a joint's own hide reaches
+DARK = 0.11  # sets the average green
 SPARE = 0.03  # the bake rounds corners to 1/128
 # Texels of one tube's hide. A quad is 12 high, which fills a row of the baked
 # sheet with the 4 that the bake adds. One more would cost twice the room.
-WIDE, HIGH, GAP = 136, 12 * SIDES, 8
+WIDE, HIGH, GAP = 180, 12 * SIDES, 8
 SHEET = 1024, 512  # powers of two, so that corners stay on whole texels
 OUT = Path(__file__).resolve().parents[1] / "models/tubes.glb"
 
@@ -60,18 +58,6 @@ SAME = {"tube/58": ("tube/50", False, 56), "tube/61": ("tube/53", False, 400), "
 END = 328
 
 
-# Places to test in a triangle, as shares of its corners.
-SPOTS = np.array([(a, b, 12 - a - b) for a in range(13) for b in range(13 - a)]) / 12
-
-
-def quads(rows):
-    """The faces between rows of corners, each row going once round the tube."""
-    for i in range(rows - 1):
-        for j in range(SIDES):
-            k = (j + 1) % SIDES
-            yield i * SIDES + j, i * SIDES + k, (i + 1) * SIDES + k, (i + 1) * SIDES + j
-
-
 def noise(p, seed):
     """Smooth noise at points in space, 0 to 1."""
     cell = np.floor(p).astype(np.int64)
@@ -92,20 +78,41 @@ def scatter(cell, seed):
     return (h ^ (h >> 15)) / 0xFFFFFFFF
 
 
-def scales(p, seed):
-    """Pebbled hide: distance to the nearest gap between scales, and a tone per scale."""
-    cell = np.floor(p).astype(np.int64)
-    first = np.full(p.shape[:-1], 9.0)
-    second, tone = first.copy(), first * 0
-    for step in np.ndindex(3, 3, 3):
-        c = cell + step - 1
-        spot = c + np.stack([scatter(c, seed + k) for k in range(3)], -1)
-        d = np.linalg.norm(p - spot, axis=-1)
-        near = d < first
-        second = np.where(near, first, np.minimum(second, d))
-        tone = np.where(near, scatter(c, seed + 3), tone)
-        first = np.where(near, d, first)
-    return second - first, tone
+def knots(tube, seed):
+    """Random points round the skin. Each patch of hide surrounds one of them.
+    Those near an open end belong to the joint, so both tubes there share them."""
+    grid = np.stack(np.meshgrid(*[np.arange(-4, 20)] * 3, indexing="ij"), -1).reshape(-1, 3)
+
+    def cloud(seed):
+        return (grid + np.stack([scatter(grid, seed + k) for k in range(3)], -1)) * PATCH
+
+    def ring(across, up):
+        return abs(np.hypot(across - 16, up - AXIS) - 7) < 4
+
+    own, shared = cloud(seed), []
+    for side in (tube.start, tube.stop):
+        k, far = "xy".index(side[1]), 32 * (side[0] == "+")
+        own = own[abs(own[:, k] - 16) < 16]
+        own = own[abs(own[:, k] - far) >= SHARED]
+        joint = cloud(1)
+        joint = joint[(abs(joint[:, 0]) < SHARED) & ring(joint[:, 1], joint[:, 2])]
+        place = joint.copy()
+        place[:, k], place[:, 1 - k] = joint[:, 0] + far, joint[:, 1]
+        shared.append(place)
+    return np.concatenate([own, *shared])
+
+
+def net(p, spots):
+    """Distance from points on the skin to the nearest border between patches."""
+    out = np.empty(len(p))
+    for i in range(0, len(p), 1000):
+        q = p[i : i + 1000]
+        d = np.linalg.norm(q[:, None] - spots, axis=2)
+        first, second = np.argsort(d, axis=1)[:, :2].T
+        row = np.arange(len(q))
+        apart = np.linalg.norm(spots[first] - spots[second], axis=1)
+        out[i : i + 1000] = (d[row, second] ** 2 - d[row, first] ** 2) / (2 * apart)
+    return out
 
 
 class Tube:
@@ -117,18 +124,8 @@ class Tube:
         # The corner a bend turns round, and which way angle 0 faces there.
         self.corner = [32 * (s[0] == "+") for s in (self.stop, self.start)]
 
-    def along(self, ring, angle):
-        """How far along the tube (0 to 32) a ring lies. Rings lean with the hoops."""
-        ring, angle = np.broadcast_arrays(ring, angle)
-        marks = [(0, lambda a: 0 * a), *self.hoops, (self.rings, lambda a: 0 * a + 32)]
-        out = np.zeros(ring.shape)
-        for (a, low), (b, high) in zip(marks, marks[1:]):
-            t = (ring - a) / (b - a)
-            out = np.where((t >= 0) & (t <= 1), low(angle) * (1 - t) + high(angle) * t, out)
-        return out
-
     def ring(self, along, angle):
-        """The reverse of along()."""
+        """Counts evenly from one hoop to the next, 0 to `rings`."""
         marks = [(0, 0 * angle), *((r, f(angle)) for r, f in self.hoops), (self.rings, 0 * angle + 32)]
         out = np.zeros(along.shape)
         for (a, low), (b, high) in zip(marks, marks[1:]):
@@ -136,46 +133,10 @@ class Tube:
             out = np.where(inside, a + (b - a) * (along - low) / (high - low), out)
         return out
 
-    def rows(self, angle):
-        """Where the rows of corners cross one edge of the tube, 0 to 32 along it."""
-        slits = (c + k * SLIT for c in range(2, self.rings, 2) for k in (-1, 0, 1))
-        return self.along(np.array([0, *slits, self.rings]), angle)
-
     def skin(self, angles):
-        """The corners, by row and edge: on the plain tube, but in the creases and
-        where a face would otherwise cut across an inward bend of that tube."""
+        """The corners, by row and edge."""
         steps = np.linspace(0, 32, len(self.plain))
-        plain, on, axis = [], [], []
-        for angle in angles:
-            along = self.rows(angle)
-            for r, out in ((self.plain, on), (0 * self.plain, axis)):
-                line = self.point(steps, angle, r)
-                out.append(np.stack([np.interp(along, steps, line[:, k]) for k in range(3)], -1))
-            plain.append(self.point(steps, angle, self.plain))
-        plain, on, axis = (np.stack(a, 1) for a in (plain, on, axis))
-        inward = (axis - on) / np.linalg.norm(axis - on, axis=2)[..., None]
-        sink = np.full(on.shape[:2], SPARE)
-        sink[2:-1:3] = CREASE
-        tree = BVHTree.FromPolygons(plain.reshape(-1, 3).tolist(), list(quads(len(plain))))
-        heart = plain.mean(1)
-        for _ in range(40):
-            corners, worst = on + inward * sink[..., None], 0
-            pull = np.zeros(sink.shape)
-            for face in quads(len(on)):
-                for three in (face[:3], (face[0], *face[2:])):
-                    where = [divmod(i, SIDES) for i in three]
-                    for p in SPOTS @ np.array([corners[w] for w in where]):
-                        spot, normal, _, _ = tree.find_nearest(p)
-                        core = heart[np.argmin(np.linalg.norm(heart - p, axis=1))]
-                        away = np.sign(normal.dot(spot - Vector(core)))
-                        over = away * normal.dot(Vector(p) - spot) + SPARE * 2 / 3
-                        worst = max(worst, over)
-                        for w in where:
-                            pull[w] = max(pull[w], over)
-            if worst <= 1e-6:
-                return corners
-            sink[1:-1] += pull[1:-1]
-        raise RuntimeError("The skin still crosses the plain tube")
+        return np.stack([self.point(steps, angle, self.plain - SPARE) for angle in angles], 1)
 
     def point(self, along, angle, r):
         """A place in the tile, 0 to 32 across."""
@@ -192,22 +153,23 @@ def hide(tube, seed):
     """Paint a tube, one row per angle and one column per step along it."""
     along, angle = np.meshgrid((np.arange(WIDE) + 0.5) * 32 / WIDE, (np.arange(HIGH) + 0.5) * 2 * np.pi / HIGH)
     ring, p = tube.ring(along, angle), tube.point(along, angle, 7.0)
-    # The last rib at each end takes its hide from the joint, not from the tile.
-    # Two tubes then share it, whatever they are. The change hides in a crease.
-    seeds = np.full(ring.shape, seed * 10)
-    for side, near in ((tube.start, ring < 2), (tube.stop, ring > tube.rings - 2)):
+    lines = net(p.reshape(-1, 3), knots(tube, seed * 10)).reshape(ring.shape)
+    # Toward an open end, the shading comes from the joint too.
+    joint, shades = p.copy(), {}
+    for side, near in ((tube.start, along < 16), (tube.stop, along >= 16)):
         k = "xy".index(side[1])
-        joint = np.stack([p[..., k] - 32 * (side[0] == "+"), p[..., 1 - k], p[..., 2]], -1)
-        p, seeds = np.where(near[..., None], joint, p), np.where(near, 0, seeds)
-    gap, tone, broad, fine, fringe = (np.zeros(ring.shape) for _ in range(5))
-    for s in (0, seed * 10):
-        m = seeds == s
-        gap[m], tone[m] = scales(p[m] * 0.75, s + 1)
-        broad[m], fine[m] = noise(p[m] * 0.28, s + 5), noise(p[m] * 1.9, s + 6)
-        fringe[m] = noise(p[m] * 1.1, s + 7)
-    rib = 1 - abs(ring % 2 - 1)  # 0 in a crease, 1 on a rib
-    light = 0.22 + 0.24 * np.clip(gap / 0.35, 0, 1) + 0.2 * (tone - 0.5) + 0.7 * (broad - 0.5) + 0.14 * (fine - 0.5)
-    light += 0.38 * np.sin(np.clip(rib, 0, 1) * np.pi / 2) - 0.24 + 0.18 * np.sin(angle)
+        there = np.stack([p[..., k] - 32 * (side[0] == "+"), p[..., 1 - k], p[..., 2]], -1)
+        joint = np.where(near[..., None], there, joint)
+    own = np.clip(np.minimum(along, 32 - along) / SHARED, 0, 1)
+    own = own * own * (3 - 2 * own)
+    for key, size in (("broad", 0.28), ("fade", 0.45), ("grain", 1.9)):
+        shades[key] = noise(joint * size, 5) * (1 - own) + noise(p * size, seed * 10 + 5) * own - 0.5
+    # The hoops keep their own grain. It changes with the rings that they stand on.
+    edge = (ring < 2) | (ring > tube.rings - 2)
+    fine, fringe = (np.where(edge, noise(joint * size, k), noise(p * size, seed * 10 + k)) for size, k in ((1.9, 6), (1.1, 7)))
+    # Pale lines of uneven width and strength over dark skin.
+    line = np.clip((0.42 + 0.5 * shades["fade"] - lines) / 0.22, 0, 1)
+    light = DARK + (0.44 + 0.5 * shades["fade"]) * line + 0.5 * shades["broad"] + 0.16 * shades["grain"] + 0.16 * np.sin(angle)
     stops = [0, 0.2, 0.36, 0.52, 0.7, 0.86, 1]
     greens = np.array([(4, 56, 44), (12, 81, 65), (28, 105, 89), (40, 121, 101), (56, 142, 113), (77, 158, 130), (110, 188, 153)])
     color = np.stack([np.interp(light, stops, greens[:, k]) for k in range(3)], -1)
@@ -261,16 +223,17 @@ def main():
         skin = np.pad(hide(tube, n + 1), ((2, 2), (0, 0), (0, 0)), "wrap")
         sheet[top - 2 : top + HIGH + 2, left - 2 : left + WIDE + 2] = np.pad(skin, ((0, 0), (2, 2), (0, 0)), "edge")
         corners = list(tube.skin(angles[:SIDES]).reshape(-1, 3) - [16, 16, 0])
-        rows = np.stack([tube.rows(angle) for angle in angles], 1)
-        places = [[(left + round(a * WIDE / 32), top + j * HIGH // SIDES) for j, a in enumerate(row)] for row in rows]
+        steps = len(tube.plain) - 1
+        places = [[(left + i * WIDE // steps, top + j * HIGH // SIDES) for j in range(SIDES + 1)] for i in range(steps + 1)]
         faces, uvs = [], []
         # Going round the ring and then along turns the other way on half the tubes.
         a, b, c = (np.array(corners[i]) for i in (0, 1, SIDES))
         outward = np.dot(np.cross(b - a, c - a), a - np.mean(corners[:SIDES], 0)) < 0
-        for i in range(len(rows) - 1):
+        for i in range(steps):
             for j in range(SIDES):
                 k = (j + 1) % SIDES
                 face = [(i, j, j), (i, k, j + 1), (i + 1, k, j + 1), (i + 1, j, j)]
+                face = face[1:] + face[:1]  # splits it into the plain tube's own triangles
                 if not outward:
                     face = [face[0], *face[:0:-1]]
                 faces.append([r * SIDES + q for r, q, _ in face])
