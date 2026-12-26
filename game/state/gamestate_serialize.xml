@@ -157,9 +157,6 @@
     <member>detectionWeight</member>
     <member>movementPercent</member>
     <member>spreadHazardDamageType</member>
-    <member>spreadHazardMinPower</member>
-    <member>spreadHazardMaxPower</member>
-    <member>spreadHazardTTLDivizor</member>
     <member>inventoryBackground</member>
     <member>displayRank</member>
     <member>missionObjective</member>
@@ -883,9 +880,8 @@
     <member>regenTicksAccumulated</member>
     <member>stunDamage</member>
     <member>enzymeDebuffTicksAccumulated</member>
-    <member>fireDebuffTicksAccumulated</member>
     <member>enzymeDebuffIntensity</member>
-    <member>fireDebuffTicksRemaining</member>
+    <member>fireIntensity</member>
     <member>moraleState</member>
     <member>moraleStateTicksRemaining</member>
     <member>moraleTicksAccumulated</member>
@@ -957,16 +953,10 @@
     <member>position</member>
     <member>damageType</member>
     <member>hazardType</member>
-    <member>power</member>
-    <member>lifetime</member>
-    <member>age</member>
-    <member>fireOverlay</member>
+    <member>value</member>
     <member>frame</member>
     <member>ticksUntilVisible</member>
     <member>frameChangeTicksAccumulated</member>
-    <member>nextUpdateTicksAccumulated</member>
-    <member>ownerOrganisation</member>
-    <member>ownerUnit</member>
   </object>
   <object>
     <name>BattleExplosion</name>
@@ -989,7 +979,6 @@
     <member>alternative_type</member>
     <member>position</member>
     <member>ticksUntilCollapse</member>
-    <member>burnTicksAccumulated</member>
     <member>damaged</member>
     <member>falling</member>
     <member>fallingSpeed</member>
@@ -1256,8 +1245,6 @@
     <name>HazardType</name>
     <member>doodadType</member>
     <member>sound</member>
-    <member>minLifetime</member>
-    <member>maxLifetime</member>
     <member>fire</member>
   </object>
   <enum>

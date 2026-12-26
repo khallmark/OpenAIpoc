@@ -324,10 +324,22 @@ class Battle : public std::enable_shared_from_this<Battle>
 	sp<BattleUnit> placeUnit(GameState &state, StateRef<Agent> agent);
 	sp<BattleUnit> placeUnit(GameState &state, StateRef<Agent> agent, Vec3<float> position);
 	sp<BattleItem> placeItem(GameState &state, sp<AEquipment> item, Vec3<float> position);
-	sp<BattleHazard> placeHazard(GameState &state, StateRef<Organisation> owner,
-	                             StateRef<BattleUnit> unit, StateRef<DamageType> type,
-	                             Vec3<int> position, int ttl, int power,
-	                             int initialAgeTTLDivizor = 1, bool delayVisibility = true);
+	sp<BattleHazard> getHazard(Vec3<int> position) const;
+	// Density of the smoke on a tile, 0 if it holds anything else
+	int getSmoke(Vec3<int> position) const;
+	// Sets what a tile holds, whatever was there before. A value of 0 clears it.
+	sp<BattleHazard> placeHazard(GameState &state, StateRef<DamageType> type, Vec3<int> position,
+	                             int value, bool delayVisibility = true);
+	void removeHazard(GameState &state, sp<BattleHazard> hazard);
+	// Smoke given off by a unit or by falling scenery
+	void addSmoke(GameState &state, Vec3<int> position, int amount);
+	// Moves half of a cloud to a random neighbour. Returns what is left of it.
+	int spreadGas(GameState &state, StateRef<DamageType> type, Vec3<int> position, int density);
+	// Lets a fire or a burning unit set light to a random neighbour
+	void spreadFire(GameState &state, Vec3<int> position, int power);
+	// Fires and burning units at the edges of the map or on its top level never spread
+	bool canFireSpreadFrom(Vec3<int> position) const;
+	void updateHazard(GameState &state, Vec3<int> position);
 	sp<BattleScanner> addScanner(GameState &state, AEquipment &item);
 	void removeScanner(GameState &state, AEquipment &item);
 

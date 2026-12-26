@@ -4583,14 +4583,13 @@ bool BattleView::handleMouseDown(Event *e)
 							auto mp =
 							    std::static_pointer_cast<TileObjectBattleMapPart>(o)->getOwner();
 							debug += format(
-							    "\n[{0}] SBT {1} STATUS {2}\nFIRE Res={3} Tim={4} Burned={5}",
-							    mp->type.id, mp->type->getVanillaSupportedById(),
+							    "\n[{0}] SBT {1} STATUS {2}\nFIRE Res={3} Tim={4}", mp->type.id,
+							    mp->type->getVanillaSupportedById(),
 							    !mp->isAlive()
 							        ? "DEAD "
 							        : (mp->damaged ? "DAMAGED"
 							                       : (mp->providesHardSupport ? "HARD " : "SOFT ")),
-							    mp->type->fire_resist, mp->type->fire_burn_time,
-							    mp->burnTicksAccumulated);
+							    mp->type->fire_resist, mp->type->fire_burn_time);
 							for (int x = t.x - 1; x <= t.x + 1; x++)
 							{
 								for (int y = t.y - 1; y <= t.y + 1; y++)
@@ -4633,9 +4632,8 @@ bool BattleView::handleMouseDown(Event *e)
 						{
 							auto h =
 							    std::static_pointer_cast<TileObjectBattleHazard>(o)->getHazard();
-							debug += format("\nHazard {0} {1} Pow={2} Age={3} LT={4}  ",
-							                h->damageType.id, h->damageType->hazardType.id,
-							                h->power, h->age, h->lifetime);
+							debug += format("\nHazard {0} {1} Value={2}  ", h->damageType.id,
+							                h->damageType->hazardType.id, h->value);
 						}
 					}
 

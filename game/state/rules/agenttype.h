@@ -219,9 +219,6 @@ class AgentType : public StateObject<AgentType>
 	int movementPercent = 0;
 
 	StateRef<DamageType> spreadHazardDamageType;
-	int spreadHazardMinPower = 0;
-	int spreadHazardMaxPower = 0;
-	int spreadHazardTTLDivizor = 0;
 
 	// Background used for agent equipment screen
 	sp<Image> inventoryBackground;

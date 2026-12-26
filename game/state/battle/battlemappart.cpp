@@ -174,40 +174,9 @@ int BattleMapPart::getAnimationFrame()
 	}
 }
 
-bool BattleMapPart::applyBurning(GameState &state, int age)
-{
-	if (this->falling)
-	{
-		// Already falling, just continue
-		return false;
-	}
-	if (!canBurn(age))
-	{
-		// Cannot burn, ignore
-		return false;
-	}
-
-	burnTicksAccumulated += TICKS_PER_HAZARD_UPDATE * 2;
-	if (!canBurn(age))
-	{
-		die(state);
-	}
-	return true;
-}
-
 bool BattleMapPart::fireStageBurns(int fireStage, int fireBurnTime)
 {
 	return fireStage >= 0 && fireBurnTime >= 0 && fireBurnTime < 255 && fireStage >= fireBurnTime;
-}
-
-bool BattleMapPart::canBurn(int age)
-{
-	// Still used only by the approximate neighbour-spread path. FUN_0007b0d0's
-	// resistance/RNG behavior remains unbound.
-	int penetrativePower = std::min(255.0f, 3.0f * std::pow(2.0f, 9.0f - age / 10.0f));
-
-	return penetrativePower > type->fire_resist && type->fire_burn_time < 255 &&
-	       burnTicksAccumulated < type->fire_burn_time * (int)TICKS_PER_SECOND;
 }
 
 bool BattleMapPart::applyDamage(GameState &state, int power, StateRef<DamageType> damageType)
@@ -249,7 +218,7 @@ bool BattleMapPart::applyDamage(GameState &state, int power, StateRef<DamageType
 
 	// If we came this far, map part has been damaged and must cease to be
 	die(state, damageType->explosive);
-	return false;
+	return true;
 }
 
 void BattleMapPart::applyOriginalDamage(GameState &state, int damage)
@@ -269,7 +238,8 @@ void BattleMapPart::applyOriginalDamage(GameState &state, int damage)
 
 bool BattleMapPart::handleCollision(GameState &state, Collision &c)
 {
-	return applyDamage(state, c.projectile->damage, c.projectile->damageType);
+	applyDamage(state, c.projectile->damage, c.projectile->damageType);
+	return false;
 }
 
 void BattleMapPart::ceaseDoorFunction()
@@ -1317,17 +1287,8 @@ void BattleMapPart::updateFalling(GameState &state, unsigned int ticks)
 			destroyed = true;
 		}
 
-		// Spawn smoke, more intense if we land here
-		{
-			StateRef<DamageType> dtSmoke = {&state, "DAMAGETYPE_SMOKE"};
-			auto hazard = state.current_battle->placeHazard(
-			    state, owner, nullptr, dtSmoke, position, dtSmoke->hazardType->getLifetime(state),
-			    2, destroyed ? 6 : 12);
-			if (hazard)
-			{
-				hazard->ticksUntilVisible = 0;
-			}
-		}
+		// TACP.EXE v1.0 0x85A59: big parts raise more dust
+		state.current_battle->addSmoke(state, position, 5 * type->size);
 		// Cease to exist if destroyed
 		if (destroyed)
 		{
@@ -1451,13 +1412,7 @@ void BattleMapPart::land(GameState &state, sp<BattleUnit> unit)
 	}
 	if (type->explosion_power == 0)
 	{
-		StateRef<DamageType> smoke = {&state, "DAMAGETYPE_SMOKE"};
-		auto hazard = battle.placeHazard(state, owner, nullptr, smoke, position,
-		                                 smoke->hazardType->getLifetime(state), 2, 6);
-		if (hazard)
-		{
-			hazard->ticksUntilVisible = 0;
-		}
+		battle.addSmoke(state, cell, 5 * type->size);
 	}
 	const StateRef<DamageType> impact = {&state, "DAMAGETYPE_EXPLOSIVE"};
 	for (const auto kind : {BattleMapPartType::Type::Ground, BattleMapPartType::Type::Feature})

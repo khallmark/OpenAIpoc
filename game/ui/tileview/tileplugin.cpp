@@ -265,7 +265,7 @@ bool TilePlugin::drawObject(Renderer &r, const TileObject &object, Vec2<float> p
 		case Type::Unit:
 		{
 			auto unit = static_cast<const TileObjectBattleUnit &>(object).getUnit();
-			if (!unit || unit->isLarge() || unit->isCloaked() || unit->fireDebuffTicksRemaining ||
+			if (!unit || unit->isLarge() || unit->isCloaked() || unit->fireIntensity ||
 			    unit->displayedItem || unit->current_body_state != unit->target_body_state ||
 			    unit->current_hand_state != HandState::AtEase ||
 			    unit->target_hand_state != HandState::AtEase)
