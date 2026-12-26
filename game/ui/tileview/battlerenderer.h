@@ -121,6 +121,15 @@ extern "C"
 		float tracer; // maximum length of a solid round's tracer; zero for energy trails
 	} OAShot;
 
+	// A map part that broke lately, for its pieces.
+	typedef struct OABreak
+	{
+		uint32_t id; // counts up through the battle
+		int32_t kind, number;
+		float position[3], blast[3]; // its low corner, and the middle of the blast
+		int32_t blasted;             // whether a blast broke it
+	} OABreak;
+
 	typedef struct OABattleFrame
 	{
 		const char *tileset; // such as 01senate
@@ -146,8 +155,10 @@ extern "C"
 		int32_t level;       // draw the floors below this one
 		int32_t solo, walls; // only the top one of them; draw walls
 		int32_t width, height;
-		double seconds;   // of the game's clock
-		int32_t outdated; // written by the renderer: its packs were baked from other models
+		double seconds;        // of the game's clock
+		int32_t outdated;      // written by the renderer: its packs were baked from other models
+		const OABreak *breaks; // oldest first; the same one may come again
+		int32_t breakCount;
 	} OABattleFrame;
 
 	typedef struct OABattleRendererV1

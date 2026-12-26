@@ -54,7 +54,7 @@ export function peopleStamp() {
     for (const name of readdirSync(library).filter(name => name.endsWith('.glb')).sort()) {
         const file = readFileSync(new URL(name, library));
         const {kind} = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12))).scenes[0].extras?.openapoc ?? {};
-        if (name === 'humanoid-clips.glb' || ['agent', 'alien', 'turret', 'weapon', 'item'].includes(kind)) hash.update(name).update(file);
+        if (name === 'humanoid-clips.glb' || name === 'debris.glb' || ['agent', 'alien', 'turret', 'weapon', 'item'].includes(kind)) hash.update(name).update(file);
     }
     return short(hash);
 }
