@@ -710,7 +710,7 @@ struct Preview
 				jump(city->data.views[landmark++ % city->data.views.size()]);
 				break;
 			case SDLK_v:
-				flight.emplace(city->data.mesh.scene.height, downtown[number - 1]);
+				flight.emplace(city->data.mesh, downtown[number - 1]);
 				flight->rider = carrier;
 				frames = frameTime = 0;
 				last = SDL_GetTicks();

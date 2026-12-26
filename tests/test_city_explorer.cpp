@@ -363,17 +363,20 @@ static bool plantFinJoints()
 #ifdef CITY_FLIGHT
 static bool manualFlight()
 {
-	std::vector<uint8_t> heights(3200 * 3200);
-	// A single high sample in the next roof cell should stop the bike's nose.
-	heights[1760 * 3200 + 1616] = 100;
-	CityFlight flight(heights, {50, 50}, 17);
+	CityMesh mesh;
+	mesh.scene.height.resize(3200 * 3200);
+	// A vertical wall leaves no height sample. Rotate it to face the bike.
+	auto wall = mksp<City3D::Model>();
+	wall->quad({0, -8, 0}, {0, 8, 0}, {0, 8, 100}, {0, -8, 100}, 1);
+	mesh.scene.instances.push_back({wall, {1616, 1764, 0}, 1, 12});
+	CityFlight flight(mesh, {50, 50}, 17);
 	flight.paused = true;
 	flight.following = false;
 	auto &bike = flight.actors[0];
 	auto wing = flight.actors[1].position;
 	flight.advance(.5, 1, 0, 0);
 	TEST_REQUIRE(bike.position.y >= 1769 && bike.position.y < 1769.4,
-	             "The five-unit clearance must stop the bike before the roof");
+	             "The five-unit clearance must stop the bike before the wall");
 	flight.advance(.5, 0, 0, 1);
 	flight.advance(.5, 1, 0, 0);
 	TEST_REQUIRE(std::abs(bike.position.z - 116) < 1e-8 && bike.position.y < 1742,
@@ -386,6 +389,31 @@ static bool manualFlight()
 		flight.advance(1. / 60, 0, 0, 0);
 	TEST_REQUIRE(flight.ticks == 72 && flight.view({640, 360}).camera.center == bike.position,
 	             "Follow must resume on the rider and preserve fractional simulation steps");
+	flight.paused = true;
+	flight.following = false;
+	flight.angle = bike.angle = City3D::pi / 2;
+	bike.speed = 36 * 32;
+	auto crosses = [&](double x, double z)
+	{
+		bike.position = {x, 1780, z};
+		flight.advance(1. / 144, 1, 0, 0);
+		return bike.position.y < 1764;
+	};
+	TEST_REQUIRE(!crosses(1616, 88), "One fast step must not tunnel through the wall");
+	TEST_REQUIRE(!crosses(1627, 103) && crosses(1628, 104), "Round the corner with hull clearance");
+	mesh.scene.instances.clear();
+	mesh.faces.push_back({{50, 55, 6}, 1, 4, 4, 0, 0, 32, 32});
+	mesh.scene.height[1764 * 3200 + 1616] = 100;
+	CityFlight bridge(mesh, {50, 50}, 17);
+	bridge.paused = true;
+	bridge.following = false;
+	auto &pilot = bridge.actors[0];
+	pilot.position = {1616, 1800, 88};
+	bridge.advance(1, 1, 0, 0);
+	TEST_REQUIRE(pilot.position.y < 1750, "Pass under the deck after the wall is removed");
+	pilot.position = {1616, 1776, 88};
+	bridge.advance(.5, 0, 0, 1);
+	TEST_REQUIRE(pilot.position.z <= 95 && pilot.position.z > 94.6, "Stop at the underside");
 	return true;
 }
 #endif

@@ -169,7 +169,7 @@ int compareCityExplorer(bool frames)
 #ifdef CITY_FLIGHT
 			if (mode < 0)
 			{
-				CityFlight battle(mesh.scene.height, {60, 57}, 1234);
+				CityFlight battle(mesh, {60, 57}, 1234);
 				if (mode >= -2)
 				{
 					battle.rider = int(x);
