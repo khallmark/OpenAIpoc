@@ -2485,11 +2485,13 @@ export function renderer(canvas) {
     function drawFalling(pass, level, solo, falling) {
         const all = solid.concat(framedGlass), groups = new Map();
         for (const {part, down} of falling) {
-            const batch = all.find(({offset, copies}) => part >= offset/8 && part < offset/8+copies);
             const [x, y, z, w] = map.instances.subarray(4*part, 4*part+4), at = z-down/20;
-            if (!batch?.count || at > level-1 || solo && at < level-1) continue;
-            if (!groups.has(batch)) groups.set(batch, []);
-            groups.get(batch).push(x, y, at, w, rearSprites[part]);
+            if (at > level-1 || solo && at < level-1) continue;
+            // What hangs on a wall shares its slot, and falls with it.
+            for (const batch of all) if (batch.count && part >= batch.offset/8 && part < batch.offset/8+batch.copies) {
+                if (!groups.has(batch)) groups.set(batch, []);
+                groups.get(batch).push(x, y, at, w, rearSprites[part]);
+            }
         }
         for (const [{start, count, effect, shell}, cells] of groups) {
             upload(drops, new Float32Array(cells));
