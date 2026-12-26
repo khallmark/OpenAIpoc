@@ -688,10 +688,13 @@ void main(){
  for(const [name,unit] of [['models',4],['scarCells',14],['sharedShapes',modelTexture?1:0]])gl.uniform1i(gl.getUniformLocation(shader,name),unit);
  return shader;
 })();
+// Battle, Weapons and the tour need these before their first frame.
+function readyParticles(){
+ if(!particles){particles=particleProgram();holedDepth();gl.useProgram(activeProgram)}
+}
 // Called before the city draws: damage, shadows and scars for this moment.
 function stageCity(){
- // Battle, Weapons and the tour all start here. Build the shaders before the first frame.
- if(!particles){particles=particleProgram();holedDepth();gl.useProgram(activeProgram)}
+ readyParticles();
  const t=intact?0:battleT,scars=[],lights=[];
  let signature=0;
  const texel=new Float32Array(4);
@@ -780,8 +783,8 @@ function battleShells(){
   });
  });
 }
-function shotParticles(t,lights){
- for(const shot of scene.shots){
+function shotTrails(shots,t,lights){
+ for(const shot of shots){
   const {w,t0,path,end,source,barrel=0}=shot;
   // Compress the cannon's hot nose and cooling colours into one short round.
   const ballistic=w.explosion===1||w.explosion===2,step=ballistic ? .7 : w.step,tail=w.steps.length*step;
@@ -839,6 +842,9 @@ function shotParticles(t,lights){
    }
   }
  }
+}
+function shotParticles(t,lights){
+ shotTrails(scene.shots,t,lights);
  // A trail of fire and smoke behind the falling Scout.
  const {scout,doom,crash}=scene;
  for(let k=0;k<=Math.floor((Math.min(t,crash)-doom)*25);k++){
@@ -876,13 +882,19 @@ function drawBattle(a,b,tilt,c,w,h,width,height){
    fleet.place(fleet[craft.model],[q.x,q.y,q.z,q.angle+Math.PI/2],q.bank,q.pitch,1,craft);
   }
  }
+ drawParticles(a,b,tilt,c,w,h,width,height,s);
+ gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);
+ activeProgram=program;gl.useProgram(program);
+}
+// What put() has gathered for this frame, over the finished scene.
+function drawParticles(a,b,tilt,c,w,h,width,height,zoom){
  const count=alphaCount+addCount;
  if(count){
   activeProgram=particles.shader;gl.useProgram(activeProgram);gl.bindVertexArray(particles.vao);
   gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,particles.patches);gl.activeTexture(gl.TEXTURE0);
   gl.uniform1i(uniform('patches'),15);gl.uniform1i(uniform('patched'),particles.patches?1:0);
-  gl.uniform1i(uniform('flight'),0);gl.uniform3f(uniform('center'),X,Y,Z);
-  gl.uniform4f(uniform('angle'),a,b,tilt,c);gl.uniform2f(uniform('scale'),s*2/w,s*2/h);
+  gl.uniform1i(uniform('flight'),flying);gl.uniform3f(uniform('center'),X,Y,Z);
+  gl.uniform4f(uniform('angle'),a,b,tilt,c);gl.uniform2f(uniform('scale'),zoom*2/w,zoom*2/h);
   gl.uniform2f(uniform('viewport'),width/2,height/2);
   const l=Math.hypot(a*c,b*c,tilt);gl.uniform3f(uniform('toward'),a*c/l,b*c/l,tilt/l);
   particles.data.set(alphaBuffer.subarray(0,alphaCount*16));
@@ -893,8 +905,6 @@ function drawBattle(a,b,tilt,c,w,h,width,height){
   gl.drawArraysInstanced(gl.TRIANGLES,0,6,count);
   gl.depthMask(true);gl.disable(gl.BLEND);
  }
- gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);
- activeProgram=program;gl.useProgram(program);
 }
 
 const battlePanel=$('battlePanel'),scrub=$('scrub');
