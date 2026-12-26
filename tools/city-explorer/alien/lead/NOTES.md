@@ -7,18 +7,15 @@ Lead thread: https://ampcode.com/threads/T-01a2b1e4-eb42-744d-af38-6ac5a9c97f2d.
 Each group saves its work on `alien-city/GROUP`, with its state in `alien/source/GROUP.md`.
 The checker is on `alien-city/checker`. Nothing has been merged yet.
 
-State on 26 December, 13:10 UTC.
+State on 26 December, 13:16 UTC.
 
 - **PR #561** (branch `alien-city/tubes-and-four-groups`, head d4e97f2f): tubes, megapod, ground, pillars-craters, flora. It
   replaces #538, whose commits were unsigned. It needs no other PR first. The merge thread
   T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff merges it when its checks pass. Unpacked scene, sha256: fbb4f801...ec37.
-- **Third PR, not opened:** branch `alien-city/third-models` (ff3ca29b, signed) sits on #561's head and holds crystals,
-  moss-stones, organic, control and incubator-spawning. It has no baked scene yet, and the viewer tests have not run on it. To finish it:
-  1. After #561 merges, make a new branch from develop and cherry-pick the five commits d4e97f2f..ff3ca29b.
-  2. Add the last groups once they pass, with `take.sh`.
-  3. Bake, commit `scenes/city-alien.bin` last, and run `viewertests.sh`. With only these five groups, on the baker at
-     d4e97f2f, the bake has 1,953 paint rows and 11,429,575 bytes; unpacked sha256 88187aa0...a254.
-  4. Push with `signpush.py NEW_BRANCH`: every commit must be signed. Never force-push. Then open the PR.
+- **Third PR: draft #565**, branch `alien-city/third-models` (5e596c99) on #561's head: crystals, moss-stones, organic,
+  control, incubator-spawning and the baked scene. Its text has the steps, commands and expected results. After #561
+  merges it conflicts, so cherry-pick it onto a new branch; never force-push. Signed commits are not required.
+- **Later PR:** gate-mushrooms, food-sleeping and farm-maintenance. Add them with `take.sh`, bake last, run `viewertests.sh`.
 - The release thread T-01a2b1d6-17bc-733d-8f93-b5b3b0a7bd95 fixes the flaky `ground/library.test.mjs` and has the native crash
   report.
 - **Pictures:** `pair.py` takes before and after pictures. Publish with `amp.thread_file_url({public:true})`. Push no pictures to
@@ -28,14 +25,28 @@ State on 26 December, 13:10 UTC.
 | Group | Commit | What is left |
 | --- | --- | --- |
 | tubes, megapod, ground, pillars-craters, flora | in #561 | merge |
-| crystals | 0bc6f632 passed; in third-models | nothing |
-| moss-stones | 164c109d passed; in third-models | nothing |
-| organic | 38626d66 passed; in third-models | nothing |
-| control | bce143f3 passed; in third-models | nothing |
-| incubator-spawning | 304c7739 passed; in third-models | optional: turn the faces outward, invisible in both games |
-| gate-mushrooms | c3623121; mushrooms passed | Kevin decides on the narrower portals, then the flora orb rechecks the gate |
-| food-sleeping | d2d02cfd, unfinished | tune the Sleeping bulbs' grooves, fly them again, check the pores and colors; stones orb rechecks |
-| farm-maintenance | d090030e, being tested; c21b9414 is the last checked one | flight test of the vein and wall fix; food orb rechecks |
+| crystals | 0bc6f632 passed; in #565 | nothing |
+| moss-stones | 164c109d passed; in #565 | nothing |
+| organic | 38626d66 passed; in #565 | nothing |
+| control | bce143f3 passed; in #565 | nothing |
+| incubator-spawning | 304c7739 passed; in #565 | optional: turn the faces outward, invisible in both games |
+| gate-mushrooms | c3623121; mushrooms passed | flora orb rechecks the gate's fingers and tube |
+| food-sleeping | 52c96b56 | stones orb rechecks pores, bulbs, colors and flight; look at it in native 3D and fog |
+| farm-maintenance | d090030e passed | later PR; that commit is unseen in native live 3D and fog |
+
+## Gate: decided by the Space, open to Kevin's veto
+
+Build the later PR with the gate at c3623121, which matches the sprite. Put this table in its text, so Kevin can veto it:
+
+3,000 straight flights through the three portals, from every side. Every hull still fits in the middle of every portal and can reach it.
+
+| Hull (radius) | Clear right through, old model | New | Clear on the way in, old model | New |
+| --- | --- | --- | --- | --- |
+| 5 | 1,932 | 1,781 | 2,421 | 2,344 |
+| 17 | 1,163 | 633 | 1,936 | 1,594 |
+| 21 | 843 | 276 | 1,741 | 1,254 |
+
+The sprite places the spire and tube nearer the portals. To undo it, move them back out. The spacing in depth is inferred, and the native game's own flight mode is unchecked.
 
 - Rock and lava: done, `alien-city/ground-glb` ba61ded3. The lead rebuilt it: the scene is byte-identical and the GLB holds no
   picture. It goes into the second PR, which also removes the `REBUILT` exception from `tools/check_model_sources.py`,
