@@ -860,6 +860,127 @@ static bool test_gate_gone_on_arrival()
 	return true;
 }
 
+static Vec3<int> groundUnder(const Vehicle &overspawn)
+{
+	return overspawn.position - Vec3<float>{0, 0, overspawn.type->size.begin()->second.z / 2.0f};
+}
+
+// A role 10 Mothership (FUN_0006da88, FUN_00070e6c, FUN_00070cc0) sets one Overspawn down on bare
+// ground, and leaves.
+static bool test_mothership_drops_an_overspawn()
+{
+	auto state = gameWithFleet({{"VEHICLETYPE_ALIEN_MOTHERSHIP", 1},
+	                            {"VEHICLETYPE_ALIEN_ESCORT", 3},
+	                            {"VEHICLETYPE_ALIEN_BOMBER", 2}},
+	                           UFOIncursion::PrimaryMission::Overspawn);
+	TEST_REQUIRE(state, "no game");
+	state->invasion();
+	auto motherships = launched(*state, "VEHICLETYPE_ALIEN_MOTHERSHIP");
+	TEST_REQUIRE(motherships.size() == 1, "{0} motherships", motherships.size());
+	auto &ship = *motherships.front();
+	TEST_REQUIRE(arrive(*state, ship), "never came through the gate");
+	for (int i = 0; i < 600 && launched(*state, "VEHICLETYPE_OVERSPAWN").empty(); i++)
+	{
+		ship.update(*state, TICKS_PER_SECOND);
+	}
+	auto dropped = launched(*state, "VEHICLETYPE_OVERSPAWN");
+	TEST_REQUIRE(dropped.size() == 1, "{0} Overspawn", dropped.size());
+	auto &overspawn = *dropped.front();
+	const auto at = groundUnder(overspawn);
+	auto &map = *overspawn.city->map;
+	auto here = map.getTile(at)->presentScenery;
+	auto below = map.getTile(at - Vec3<int>{0, 0, 1})->presentScenery;
+	auto &ground = here ? here : below;
+	TEST_REQUIRE(ground, "dropped in the air at {0}", at);
+	TEST_CHECK(ground->type->value == 0, "dropped on something of value at {0}", at);
+	for (int i = 0; i < 600 && !isLeaving(ship); i++)
+	{
+		ship.update(*state, TICKS_PER_SECOND);
+		ship.updateEachSecond(*state);
+	}
+	TEST_CHECK(isLeaving(ship), "the Mothership stays");
+	TEST_CHECK(launched(*state, "VEHICLETYPE_OVERSPAWN").size() == 1, "dropped more than one");
+	return true;
+}
+
+// FUN_0003b4b8 and FUN_00041644: it walks at the building and destroys what it cannot walk through.
+static bool test_overspawn_tears_buildings_down()
+{
+	auto state = gameToWreck({}, UFOIncursion::PrimaryMission::Overspawn);
+	TEST_REQUIRE(state, "no game");
+	StateRef<City> city = {state.get(), "CITYMAP_HUMAN"};
+	const auto drop = VehicleMission::findOverspawnDropPoint(*state, *city);
+	TEST_REQUIRE(drop.z >= 0, "no open ground");
+	auto overspawn =
+	    city->placeVehicle(*state, {state.get(), "VEHICLETYPE_OVERSPAWN"}, state->getAliens(),
+	                       (Vec3<float>)drop + Vec3<float>{0.5f, 0.5f, 1.5f}, 0.0f);
+	overspawn->setMission(*state, VehicleMission::rampage(*state, *overspawn));
+	const auto partsLeft = [&]
+	{
+		size_t parts = 0;
+		for (auto &b : city->buildings)
+		{
+			parts += b->buildingParts.size();
+		}
+		return parts;
+	};
+	const auto parts = partsLeft();
+	const auto damage = state->totalScore.cityDamage;
+	auto &map = *city->map;
+	Vec3<int> last = groundUnder(*overspawn);
+	int steps = 0;
+	int seconds = 0;
+	for (; seconds < 1800 && partsLeft() == parts; seconds++)
+	{
+		for (int i = 0; i < 12; i++)
+		{
+			overspawn->update(*state, TICKS_PER_SECOND / 12);
+			TEST_REQUIRE(overspawn->tileObject, "gone after {0} s", seconds);
+			const auto at = groundUnder(*overspawn);
+			if (at == last)
+			{
+				continue;
+			}
+			steps++;
+			TEST_CHECK(std::abs(at.x - last.x) + std::abs(at.y - last.y) <= 1,
+			           "jumped from {0} to {1}", last, at);
+			TEST_CHECK(map.getTile(at)->presentScenery ||
+			               map.getTile(at - Vec3<int>{0, 0, 1})->presentScenery,
+			           "walks on air at {0}", at);
+			last = at;
+		}
+	}
+	LogWarning("{0} steps in {1} s, {2} of {3} parts left", steps, seconds, partsLeft(), parts);
+	TEST_CHECK(steps > 0, "never walked");
+	TEST_CHECK(partsLeft() < parts, "destroyed nothing");
+	TEST_CHECK(state->totalScore.cityDamage < damage, "city damage {0}, was {1}",
+	           state->totalScore.cityDamage, damage);
+	return true;
+}
+
+// 0x3b629: with nothing left to destroy it is taken away, and nobody scores for it.
+static bool test_overspawn_leaves_a_ruined_city()
+{
+	auto state = gameToWreck({}, UFOIncursion::PrimaryMission::Overspawn);
+	TEST_REQUIRE(state, "no game");
+	StateRef<City> city = {state.get(), "CITYMAP_HUMAN"};
+	for (auto &b : city->buildings)
+	{
+		wreck(*state, *b, 0);
+	}
+	const auto drop = VehicleMission::findOverspawnDropPoint(*state, *city);
+	auto overspawn =
+	    city->placeVehicle(*state, {state.get(), "VEHICLETYPE_OVERSPAWN"}, state->getAliens(),
+	                       (Vec3<float>)drop + Vec3<float>{0.5f, 0.5f, 1.5f}, 0.0f);
+	overspawn->setMission(*state, VehicleMission::rampage(*state, *overspawn));
+	const auto score = state->totalScore.craftShotDownUFO;
+	overspawn->update(*state, TICKS_PER_SECOND);
+	TEST_CHECK(!overspawn->tileObject, "still there");
+	TEST_CHECK(state->totalScore.craftShotDownUFO == score, "scored {0}",
+	           state->totalScore.craftShotDownUFO - score);
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -897,6 +1018,9 @@ int main(int argc, char **argv)
 	    {"gates_move_at_each_incursion", test_gates_move_at_each_incursion},
 	    {"attack_targets_are_near_the_old_gate", test_attack_targets_are_near_the_old_gate},
 	    {"gate_gone_on_arrival", test_gate_gone_on_arrival},
+	    {"mothership_drops_an_overspawn", test_mothership_drops_an_overspawn},
+	    {"overspawn_tears_buildings_down", test_overspawn_tears_buildings_down},
+	    {"overspawn_leaves_a_ruined_city", test_overspawn_leaves_a_ruined_city},
 	});
 	// Before the framework goes
 	g_game = nullptr;

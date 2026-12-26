@@ -588,24 +588,16 @@ static bool test_overspawn_invasion()
 	             mothership->city.id);
 	TEST_REQUIRE(mothershipsInHuman >= 1, "expected a human-city mothership");
 	TEST_REQUIRE(!invader->missions.empty(), "invading mothership has no missions");
-	bool sawInfiltrate = false;
-	bool sawAttackBuilding = false;
+	// UFO2P.EXE role 10: it brings an Overspawn. It does not infiltrate.
+	int drops = 0;
 	for (auto &m : invader->missions)
 	{
-		if (m.type == VehicleMission::MissionType::InfiltrateSubvert && m.subvert == false)
-		{
-			sawInfiltrate = true;
-		}
-		if (m.type == VehicleMission::MissionType::AttackBuilding)
-		{
-			sawAttackBuilding = true;
-		}
+		drops += m.type == VehicleMission::MissionType::DropOverspawn;
+		TEST_REQUIRE(m.type != VehicleMission::MissionType::InfiltrateSubvert &&
+		                 m.type != VehicleMission::MissionType::AttackBuilding,
+		             "Overspawn mothership has mission {0}", (int)m.type);
 	}
-	TEST_REQUIRE(sawInfiltrate,
-	             "Overspawn mothership has no InfiltrateSubvert (subvert=false); "
-	             "front={0} back={1}",
-	             (int)invader->missions.front().type, (int)invader->missions.back().type);
-	TEST_REQUIRE(!sawAttackBuilding, "Overspawn mothership was given AttackBuilding");
+	TEST_REQUIRE(drops == 1, "Overspawn mothership has {0} DropOverspawn missions", drops);
 	return true;
 }
 
