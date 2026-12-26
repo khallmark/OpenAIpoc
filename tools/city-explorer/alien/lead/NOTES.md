@@ -1,20 +1,19 @@
 # Alien Dimension models: how to pick this up
 
-## Now (26 December, 14:42 UTC). This section wins over anything below.
+## Now (26 December, 15:40 UTC). This section wins over anything below.
 
-- **#584** is on develop (8677c2e4e).
-- **#593**, branch `alien-city/last-fixes` (46a5c1782), is the last PR for the intact city: Food pod, farm eyes, gate foot. The merge
-  thread T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff has it queued. `alien-city/follow-up` and `-no-gate` are not needed any more.
-- **Damaged buildings in native live 3D:** branch `alien-city/damage`, by T-01a2b1f3-8e3f-70c7-9d7c-e9d3c8f7c91a. It replaces the
-  original sprites on cut surfaces with GLB paint. Its state, plan and native test steps are in `alien/source/cuts.md` there.
-  - **State:** 48364a8e holds only that plan. No paint is replaced yet.
-  - **Left:** `cuts.glb` and its Blender script; painting faces from `CityMesh::expose()` with it instead of `unroll()`'s sprites;
-    a check by T-01a2b1f3-0b93-708f-a4a6-bb093ff3f1f3; bake last; PR.
+- **The intact city is finished.** #584 and #593 are on develop (b4d0f75a2).
+- **Damaged buildings in native live 3D:** branch `alien-city/damage` (9f5a1eb33), by T-01a2b1f3-8e3f-70c7-9d7c-e9d3c8f7c91a. State and
+  native test steps are in `alien/source/cuts.md` there.
+  - **State:** the paint, the bake and the game code are written, and the sprites are gone from the cut faces. The lead read the
+    code and found the design right.
+  - **Left:** explain why the intact city differed in two of four views; show falling parts; undo a brace-only change in
+    `citymesh.cpp` and run `tools/lint.sh`; ctests, `alien.test.mjs` and Classic; a check by T-01a2b1f3-0b93-708f-a4a6-bb093ff3f1f3;
+    then a new branch from develop with plain commits (no merge commits), bake last, PR. The game module and
+    `city-alien.bin` must ship together: without the new scene the module falls back to Classic.
   - **Test:** in the native game with live 3D, break parts of a building, a tube, rock and a plant. No original sprite may show,
     whole, damaged or falling. Hit shapes, falls, the intact city, the human city and Classic must not change.
-  - **Order:** the fix by T-01a2b1d9-e0ea-73d2-bc3d-0303b6ba47fb for city buildings that vanish instead of falling, where
-    `tileplugin.cpp` collects falling pieces, lands first. Then update this branch and check that damaged alien buildings
-    still fall in 3D. #590 (draft) only adds a copy of the renderer under `mods/live3d`.
+  - **Order:** #592, the fix for falling buildings, is merged and is in this branch. #590 (draft) copies the renderer to `mods/live3d`.
 - **Leftover to report:** `ground.glb` holds shapes only. The intact ground's paint comes from the original sprites on the player's
   disc, like the human city's. The lead chose this to keep original art out of Git and told Kevin.
 - **No orb may run `sudo`.** Kevin's permission guard stops the thread until he answers in person.
