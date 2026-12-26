@@ -49,10 +49,9 @@ static const int MEDIKIT_HEAL_HEALTH = 5;
 // TACP 0x66212 and 0xB8E0E
 static const unsigned TICKS_PER_ENZYME_EFFECT = vanillaTicks(6);
 static const int MAX_ENZYME_INTENSITY = 255;
-// FIXME: Ensure correct
-static const unsigned TICKS_PER_LOWMORALE_STATE = TICKS_PER_TURN;
-// FIXME: Ensure correct
-static const unsigned LOWMORALE_CHECK_INTERVAL = TICKS_PER_TURN;
+// TACP 0x6606F
+static const unsigned LOWMORALE_CHECK_INTERVAL = vanillaTicks(100);
+static const int LOW_MORALE = 30;
 // How frequently unit tracks its target
 static const unsigned LOS_CHECK_INTERVAL_TRACKING = TICKS_PER_SECOND / 4;
 // How many ticks to skip after weapon that was ready to fire could not fire
@@ -284,8 +283,6 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	int fireIntensity = 0;
 	// State of unit's morale
 	MoraleState moraleState = MoraleState::Normal;
-	// How much time unit has to spend in low morale state
-	unsigned int moraleStateTicksRemaining = 0;
 	// Ticks accumulated towards next morale check
 	unsigned int moraleTicksAccumulated = 0;
 	// TU at turn start (used to calculate percentage of TU)
@@ -832,6 +829,11 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	void updateStateAndStats(GameState &state, unsigned int ticks);
 	// Updates unit's morale
 	void updateMorale(GameState &state, unsigned int ticks);
+	// Starts, prolongs or ends panic. Real time and turn based mode use different numbers
+	void checkMorale(GameState &state, int highestRoll, int panicRecovery);
+	void endPanic(GameState &state);
+	// Fellow units lose heart when this one is lost, and its enemies gain some
+	void spreadMoraleForLoss(GameState &state);
 	// Updates unit's wounds and healing
 	void updateWoundsAndHealing(GameState &state, unsigned int ticks);
 	// Updates unit's regeneration

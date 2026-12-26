@@ -1720,6 +1720,7 @@ void BattleUnitMission::update(GameState &state, BattleUnit &u, unsigned int tic
 						state.current_battle->score.friendlyFire -= value;
 						state.current_battle->score.casualtyPenalty -= value;
 					}
+					targetUnit->spreadMoraleForLoss(state);
 					targetUnit->changeOwner(state, state.getAliens());
 					targetUnit->agent->modified_stats.psi_defence = 100;
 				}
