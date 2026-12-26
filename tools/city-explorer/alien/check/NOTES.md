@@ -63,7 +63,14 @@ Not checked: the native game's own flight mode, flicker in motion, the Enhanced 
 
 ### tubes, repainted commit 707a4ee6 (PASS sent; the same GLB and script are in PR #538 at 7912d88a)
 
-### control, commit 217ef24c on alien-city/control (26 December: not a pass, only because of the open slits)
+### control, final commit bce143f3 on alien-city/control (26 December: PASS)
+
+- Both slits are closed. `seethrough.mjs` (17 views, 12 samples per unit) finds 7 single stray samples in about 60 million, like the shipped model's 11; 217ef24c had 70 to 308 per view, in clusters along the slits.
+- 929 to 1,081 rows, +562,860 bytes, GLB 1,880,068 bytes, 36,304 triangles. Only the `control` placement changed. The script reproduces the GLB byte for byte. Only the shell near the repaired holes differs from 217ef24c.
+- Flight: `reach.mjs` closes no reachable leg for hulls 5, 17 and 21. The larger `rim.mjs` run finds 2 closed legs outside the model in about 65,500 open ones, both for hull 17 and short by under 0.1 unit. No route closes.
+- Web (also Enhanced) and native pictures (active=1), front, behind and at both repaired places: no slit.
+
+### control, earlier commit 217ef24c (not a pass, only because of the open slits)
 
 - 929 to 1,081 rows (+152 of 260), +557,944 bytes, GLB 1,874,356 bytes, one 1024 x 1024 texture, 36,192 triangles.
 - Only the one `control` placement changed. The script reproduces the GLB byte for byte.
@@ -76,6 +83,5 @@ Not checked: the native game's own flight mode, flicker in motion, a view from d
 
 ## Next
 
-1. When the author sends a fixed control commit, repeat every check above on that commit.
-2. Send sheets as private attachments. Never push pictures to GitHub.
-3. Check the next group that the lead sends.
+1. Send sheets as private attachments. Never push pictures to GitHub.
+2. Check the next group that the lead sends.
