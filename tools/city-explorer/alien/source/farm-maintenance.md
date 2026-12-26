@@ -21,4 +21,4 @@ The outline test used 6,000 random flight legs for each building and hull:
 
 ## Before it is used
 
-`organisms.glb` must lose its nodes `farm` and `maintenance`, because the loader rejects duplicate names. A pilot's flight past the farm in the viewer has not been recorded yet.
+`organisms.glb` must lose its nodes `farm` and `maintenance`, because the loader rejects duplicate names.
