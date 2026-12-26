@@ -131,7 +131,7 @@ def louvers():
     part.course(16, 0, 16, 3, [back, front, front, back], cap=front)
     # All three cowls belong to the same roof.
     profile = [(-10, 3), (-10, 10), (-9, 14), (-7, 16), (-4, 16), (0, 14), (3, 10), (4, 7), (4, 3)]
-    inks = [87, 85, 84, 193, 194, 195, 146, 147]
+    inks = [27, 25, 25, 26, 26, 27, 146, 147]
     for y in (-10, 0, 10):
         for (x, z), (X, Z), ink in zip(profile[:-1], profile[1:], inks, strict=True):
             part.quad((x, y - 2, z), (x, y + 2, z), (X, y + 2, Z), (X, y - 2, Z), ink)

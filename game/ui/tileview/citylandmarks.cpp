@@ -138,28 +138,33 @@ void sunBeds(Model &m, const Rows &rows)
 	int n = std::find(base.begin(), base.end(), 248) - std::find(base.begin(), base.end(), 246) + 1;
 	int w = 16 * n, d = 16 * (int(base.size()) / n);
 	bool posts = base.front() == 364;
-	m = *authored(posts ? "bed-long" : "bed-short");
-	// Anchor the copper lip at the front edge. Only the back wall moves.
+	// Move the two ends apart. The slopes and lobes keep their size.
+	auto wide = [&](const char *name)
+	{
+		auto part = authored(name);
+		for (auto &q : part->quads)
+			for (auto &p : q.points)
+				p.x += p.x < 0 ? 32 - w : w - 32;
+		return part;
+	};
+	m = *wide(posts ? "bed-long" : "bed-short");
+	// The front edge stays with the domes. The back wall moves.
 	for (auto &q : m.quads)
 		for (auto &p : q.points)
-		{
-			p.x *= w / 32.;
-			p.y = p.y == -96 ? -d : p.y + d;
-		}
+			p.y += p.y < -79 ? 96 - d : d;
 	auto divider = authored("bed-divider");
 	for (int x = 32 - w; x < w; x += 32)
 		append(m, divider, {x, d, 0});
-	append(m, authored("bed-rails"), {0, d, 0}, (w - 1) / 31.);
-	auto dome =
-	    authored("bed-dome", {{"tile", [](double u, double v) { return tileUV(247, u, v); }}});
+	append(m, wide("bed-rails"), {0, d, 0});
+	auto dome = authored("bed-dome");
 	for (int x = 16 - w; x < w; x += 32)
 		for (int y : {d - 40, d - 16})
 			append(m, dome, {x, y, 0});
-	auto roof = authored("bed-roof"), rib = authored("bed-rib");
+	auto roof = wide("bed-roof"), rib = authored("bed-rib");
 	for (int y = -d + (posts ? 24 : 8); y <= d - 56; y += 32)
 	{
-		append(m, roof, {0, y, 0}, (w - 10) / 22.);
-		for (double x = 10 - w; x <= w - 11; x += 7.5)
+		append(m, roof, {0, y, 0});
+		for (double x = 18 - w; x <= w - 19; x += 5.4)
 			append(m, rib, {x, y, 0});
 	}
 	if (posts)

@@ -449,42 +449,78 @@ def works():
 
 
 def beds():
-    # The back can recede and the rails span the full width, but each
-    # copper bubble and each cowl rib retains its own size and pitch.
+    # The readers move the ends outwards for a longer row, so no corner may lie at x = 0. The
+    # back wall, at y < -79, stays with the lot. Domes and ribs keep their size and pitch.
     for posts in (False, True):
         m = Landmark("bed-long" if posts else "bed-short")
-        lip = [(-70, 16), (-68, 15), (-56, 15), (-53, 8)] if posts else [(-55, 16), (-54, 15), (-53, 15), (-51, 8)]
-        m.span(-32, 32, [(-96, 0), (-96, 16), *lip, (0, 8), (0, 0)], [75, 140, 140, 140, 73, 140, 141], 140)
+        steps = [(32, 0, 0, None), (31, -1, 2.5, 139), (30, -2.5, 3, 74), (29.4, -3.4, 5.5, 140), (28, -5, 8, 139)]
+        for (x, y, z, _), (X, Y, Z, ink) in pairwise(steps):
+            m.quad((-x, y, z), (x, y, z), (X, Y, Z), (-X, Y, Z), ink)
+            for s in (-1, 1):
+                m.quad((s*x, -96, z), (s*x, y, z), (s*X, Y, Z), (s*X, -96, Z), 74 if ink == 74 else 141, .92)
+            m.quad((-x, -96, z), (x, -96, z), (X, -96, Z), (-X, -96, Z), 141, .9)
+        m.quad((-28, -96, 8), (28, -96, 8), (28, -5, 8), (-28, -5, 8), 140)
+        if posts:
+            # A higher terrace runs along the back, behind the glass.
+            m.quad((-30, -80, 8), (30, -80, 8), (29, -80, 16), (-29, -80, 16), 140)
+            m.quad((-30, -96, 7), (30, -96, 7), (29, -96, 16), (-29, -96, 16), 141, .9)
+            m.quad((-29, -96, 16), (29, -96, 16), (29, -80, 16), (-29, -80, 16), 140)
+            for s in (-1, 1):
+                m.quad((s*30, -96, 7), (s*30, -80, 7), (s*29, -80, 16), (s*29, -96, 16), 142, .95)
         yield m
     m = Landmark("bed-divider")
     m.quad((-1, -53, 8.1), (1, -53, 8.1), (1, -7, 8.1), (-1, -7, 8.1), 74)
+    m.quad((-.4, -53, 8.2), (.4, -53, 8.2), (.4, -7, 8.2), (-.4, -7, 8.2), 70)
     yield m
     m = Landmark("bed-rails")
     for y in (-52, -28, -7):
-        m.quad((-31, y, 8.1), (31, y, 8.1), (31, y+1, 8.1), (-31, y+1, 8.1), 73)
+        m.quad((-27.5, y, 8.1), (27.5, y, 8.1), (27.5, y+1, 8.1), (-27.5, y+1, 8.1), 73)
     yield m
     m = Landmark("bed-dome")
 
     def point(i, j):
-        a, b = i*pi/8, j*pi/10
-        return 9*cos(b)*cos(a), 9*cos(b)*sin(a), 8+7*sin(b)
+        r, z = [(9.5, 8.15), (8, 8.6), (7.4, 10.4), (6, 12.7), (3.8, 14.3), (1.6, 15), (0, 15.1)][j]
+        return r*cos(i*pi/12), r*sin(i*pi/12), z
 
-    def copper(x, y, z):
-        return facade(32, 32)[1](x*.61-1, y*.61+2, 6+(z-8)*.82)
-
-    for i in range(16):
-        for j in range(5):
-            m.quad(point(i, j), point(i+1, j), point(i+1, j+1), point(i, j+1), ("tile", copper))
+    for i in range(24):
+        glow = .5 + .5*cos((i+.5)*pi/12 - .7*pi)
+        for j in range(6):
+            ink = (75, 74, round(74-2*glow), round(73-2*glow), round(72-2*glow), 70 if glow > .5 else 71)[j]
+            m.quad(point(i, j), point(i+1, j), point(i+1, j+1), point(i, j+1), ink)
     yield m
-    roof = [(-8, 15), (-8, 21), (-6, 25), (-2, 28), (2, 28), (6, 25), (8, 21), (8, 15)]
+    # One greenhouse on its own terrace. The ends of the terrace swell into round lobes.
     m = Landmark("bed-roof")
-    m.span(-22, 22, roof, [228, 226, 225, 224, 225, 226, 68], 68)
+    right = [(14, 9.5), (15, 13), (18, 15.3), (23, 15.3), (27, 13), (28, 9.5), (28, -8)]
+    edge = [(-x, y) for x, y in right[::-1]] + right
+    for (r, z), (R, Z), ink in [((.5, 8), (.5, 10), 140), ((.5, 10), (0, 10.5), 67), ((0, 10.5), (0, 13), 226),
+                                ((0, 13), (.5, 13.5), 67), ((.5, 13.5), (0, 16), 140)]:
+        for (x, y), (X, Y) in pairwise(edge):
+            m.quad((x, y+r, z), (X, Y+r, z), (X, Y+R, Z), (x, y+R, Z), ink)
+        m.quad((-28, -8+r, z), (28, -8+r, z), (28, -8+R, Z), (-28, -8+R, Z), 141, .9)
+    for (x, y), (X, Y) in pairwise(right):
+        m.quad((-x, y, 16), (x, y, 16), (X, Y, 16), (-X, Y, 16), 140)
+    m.quad((-14, 9.5, 16), (14, 9.5, 16), (28, -8, 16), (-28, -8, 16), 140)
+    roof = [(-7, 16), (-7, 21), (-5.5, 25), (-2, 28), (2, 28), (5.5, 25), (7, 21), (7, 16)]
+    m.span(-14, 14, roof, [228, 226, 225, 224, 225, 226, 227], 228)
     yield m
     m = Landmark("bed-rib")
-    m.span(0, 1, [(y, z+.35) for y, z in roof], 68, 69)
+    m.span(0, 1, [(y*1.04, z+.35) for y, z in roof], 68, 69)
     yield m
+    # A yellow lamp house with a bent pipe.
     m = Landmark("bed-post")
-    m.course(0, 0, 5, 16, 0, 0, 3, 26, [74, 73, 68, 69], 67)
+    m.course(-1, 0, 5.5, 16, 0, -1, 2, 28, [140, 141, 67, 67], 67)
+    m.quad((-2.2, 3.7, 20.5), (.6, 3.7, 20.5), (.6, 2.9, 23.3), (-2.2, 2.9, 23.3), 74)
+    m.quad((-1.4, 3.9, 21.2), (-.2, 3.9, 21.2), (-.2, 3.4, 22.6), (-1.4, 3.4, 22.6), 17)
+    path = [(0, 27), (1.5, 29), (4.5, 29), (6, 27.5), (6, 16)]
+    for (x, z), (X, Z) in pairwise(path):
+        def rim(x, z, t):
+            return (x+t, z) if z < 29 else (x, z+t)
+
+        a, b, c, d = rim(x, z, -.9), rim(X, Z, -.9), rim(X, Z, .9), rim(x, z, .9)
+        for y in (-2, 0):
+            m.quad(*[(u, y, v) for u, v in (a, b, c, d)], 73)
+        for (u, v), (U, V) in ((a, b), (d, c)):
+            m.quad((u, -2, v), (U, -2, V), (U, 0, V), (u, 0, v), 72)
     yield m
 
 

@@ -101,20 +101,23 @@ function landmarkTile(t){
  return (u,v)=>[8+80*(t%32)+u,8+64*(t>>5)+v];
 }
 function sunBeds(n,m,posts){
- const w=n*16,d=m*16,shape=authored(posts?'bed-long':'bed-short');
- // Anchor the copper lip at the front edge. Only the back wall moves.
- const v=shape.vertices;
- for(let i=0;i<v.length;i+=8){
-  v[i]*=w/32;
-  v[i+1]=v[i+1]===-96?-d:v[i+1]+d;
+ const w=n*16,d=m*16;
+ // Move the two ends apart. The slopes and lobes keep their size.
+ function wide(name){
+  const part=authored(name),v=part.vertices;
+  for(let i=0;i<v.length;i+=8)v[i]+=Math.sign(v[i])*(w-32);
+  return part;
  }
+ // The front edge stays with the domes. The back wall moves.
+ const shape=wide(posts?'bed-long':'bed-short'),v=shape.vertices;
+ for(let i=1;i<v.length;i+=8)v[i]+=v[i]<-79?96-d:d;
  for(let x=32-w;x<w;x+=32)addLandmark(shape,authored('bed-divider'),x,d);
- addLandmark(shape,authored('bed-rails'),0,d,0,(w-1)/31);
- const dome=authored('bed-dome',{tile:landmarkTile(247)}),rib=authored('bed-rib');
+ addLandmark(shape,wide('bed-rails'),0,d);
+ const dome=authored('bed-dome'),rib=authored('bed-rib');
  for(let x=16-w;x<w;x+=32)for(const y of [d-40,d-16])addLandmark(shape,dome,x,y);
  for(let y=-d+(posts?24:8);y<=d-56;y+=32){
-  addLandmark(shape,authored('bed-roof'),0,y,0,(w-10)/22);
-  for(let x=10-w;x<=w-11;x+=7.5)addLandmark(shape,rib,x,y);
+  addLandmark(shape,wide('bed-roof'),0,y);
+  for(let x=18-w;x<=w-19;x+=5.4)addLandmark(shape,rib,x,y);
  }
  if(posts)for(const x of [7-w,w-7])addLandmark(shape,authored('bed-post'),x,18-d);
  return shape;
