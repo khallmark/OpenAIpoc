@@ -15,12 +15,11 @@ Works:
   blocked. Legs that end low inside the old, wider bowl of that crater are.
 - Checked in the web viewer with fog, with the Enhanced look and on the lava
   branch (#465).
+- The pillars and lava craters also draw correctly in the native live 3D city.
+  Fog hid the pit there.
 
-Left:
-
-- Decide whether the cone may fill the old bowl of `crater/25/rock`.
-- Check the models in the native 3D city.
-- Remove the old copies from `stone.glb` when this group merges.
+The lead accepted both outline changes. Left: remove the old copies from
+`stone.glb` when this group merges.
 
 To test, remove the nodes `pillar/*`, `crater/*` and `pit` from `stone.glb` in
 your own checkout first, because the loader rejects duplicate names. Then run the
