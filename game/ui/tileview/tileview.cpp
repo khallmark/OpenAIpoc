@@ -80,7 +80,8 @@ void TileView::hideMap()
 		mapRenderer->hide();
 }
 
-bool TileView::drawMap(Renderer &r, uint64_t ticks, int floorFrom, int floorTo)
+bool TileView::drawMap(Renderer &r, uint64_t ticks, int floorFrom, int floorTo,
+                       const std::function<void(OAMapFrame &)> &fill)
 {
 	if (!mapRenderer)
 		return false;
@@ -105,6 +106,7 @@ bool TileView::drawMap(Renderer &r, uint64_t ticks, int floorFrom, int floorTo)
 		frame.ticksPerSecond = TICKS_PER_SECOND;
 		frame.stepFraction = map.stepFraction;
 		frame.timeMs = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+		fill(frame);
 		image = mapRenderer->render(frame);
 	}
 	if (image)

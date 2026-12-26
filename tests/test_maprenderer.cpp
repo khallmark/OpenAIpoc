@@ -57,7 +57,7 @@ int ray(void *, uint64_t, const float *, float *from, float *to)
 int scroll(void *, uint64_t, const float *, float *) { return 1; }
 
 const OAMapRendererV1 good{sizeof(OAMapRendererV1),
-                           sizeof(OAMapFrame),
+                           OA_MAP_SCENE_SIZE,
                            create,
                            destroy,
                            render,
@@ -107,8 +107,8 @@ int main(int argc, char **argv)
 	table.size--;
 	refused(table, "wrong table size");
 	table = good;
-	table.frameSize++;
-	refused(table, "wrong frame size");
+	table.sceneSize++;
+	refused(table, "wrong scene size");
 	table = good;
 	table.ray = nullptr;
 	refused(table, "missing callback");

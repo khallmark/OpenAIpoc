@@ -2,8 +2,8 @@
 
 An optional native library can draw the City or Battlescape map in place of the
 Classic tiles. The game still draws markers, forms and the cursor over it, and still
-decides what every click does. The [floor plan example](plan.c) draws a skewed grid,
-so a wrong coordinate shows at once.
+decides what every click does. The [floor plan example](plan.c) draws a skewed grid
+with a color for each kind of tile and a dot for each vehicle, unit, item and effect.
 
 ```sh
 cmake --build build --target OpenApoc plan
@@ -25,6 +25,11 @@ own instance, and all calls come from the rendering thread.
 The camera is yours. The game asks `project`, `ray` and `scroll` about the image on
 screen, so keep the camera of that image until the next `render`. Input that arrives in
 between must not change their answers.
+
+Each frame carries the scene: tiles with their pictures and solid shapes, vehicles,
+units, items, shots and hazards. The game leaves out undiscovered tiles, unseen enemies
+and the equipment of other owners' vehicles. Build meshes when `partsRevision` changes
+instead of on every frame. Everything in the frame is borrowed until `render` returns.
 
 `render` may return `OA_MAP_PREPARING` or `OA_MAP_UNSUPPORTED` to leave a frame to
 Classic. `OA_MAP_FAILED`, a wrong size or a stale frame ID ends the module's use for

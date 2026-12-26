@@ -752,7 +752,8 @@ void BattleTileView::render()
 
 	const auto floors = floorsShown();
 	const int zFrom = floors.x, zTo = floors.y;
-	const bool modMap = drawMap(r, state.gameTime.getTicks(), zFrom, zTo);
+	const bool modMap = drawMap(r, state.gameTime.getTicks(), zFrom, zTo, [&](OAMapFrame &frame)
+	                            { mapScene.battle(frame, state, *pal, revealWholeMap); });
 
 	if (viewMode == TileViewMode::Isometric)
 	{

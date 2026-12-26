@@ -466,7 +466,12 @@ void CityTileView::render()
 	                      !DEBUG_SHOW_HILLS && !DEBUG_SHOW_ROADS && !DEBUG_SHOW_TUBES;
 	if (!wholeMap)
 		hideMap();
-	const bool modMap = wholeMap && drawMap(r, state.gameTime.getTicks(), 0, maxZDraw);
+	const bool modMap = wholeMap && drawMap(r, state.gameTime.getTicks(), 0, maxZDraw,
+	                                        [&](OAMapFrame &frame)
+	                                        {
+		                                        mapScene.city(frame, state, *pal, *day_palette,
+		                                                      *twilight_palette, *night_palette);
+	                                        });
 
 	switch (this->viewMode)
 	{
