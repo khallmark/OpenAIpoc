@@ -2879,8 +2879,11 @@ void CityView::update()
 			break;
 	}
 	baseForm->findControl("BUTTON_SPEED5")->Enabled = this->state->canTurbo();
-	if (Tour::paused())
-		ticks = 0;
+	if (Tour::running())
+	{
+		turbo = false;
+		ticks = Tour::paused() ? 0 : 1;
+	}
 
 	if (turbo)
 	{

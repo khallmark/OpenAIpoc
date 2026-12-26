@@ -45,11 +45,13 @@ namespace
 constexpr uint64_t SEED = 7;
 // The scale at which the 3D view matches the original's pictures.
 constexpr double GAME_SCALE = 1.4142135623730951;
-constexpr unsigned WHOLE_TICKS = 5 * TICKS_PER_SECOND;
-constexpr unsigned MAP_PART_TICKS = 3 * TICKS_PER_SECOND;
+// Both the city and the battle move one tick a frame at normal speed, at 60 frames a second.
+constexpr unsigned SECOND = 60;
+constexpr unsigned WHOLE_TICKS = 5 * SECOND;
+constexpr unsigned MAP_PART_TICKS = 4 * SECOND;
 // One person starts to use their item every beat. The last has a few seconds to finish.
-constexpr unsigned BEAT_TICKS = 2 * TICKS_PER_SECOND;
-constexpr unsigned TAIL_TICKS = 4 * TICKS_PER_SECOND;
+constexpr unsigned BEAT_TICKS = 3 * SECOND;
+constexpr unsigned TAIL_TICKS = 5 * SECOND;
 constexpr int SQUAD = 6;
 constexpr int WING = 4;
 constexpr int ARENA_LENGTH = 7;
@@ -120,8 +122,7 @@ std::vector<Shot> plan(GameState &state)
 	std::vector<Shot> shots;
 	for (int i = 0; i < 5; i++)
 		shots.push_back({Kind::City, format("city-{0}", i + 1),
-		                 format("Mega-Primus, {0}", levels[i]), WHOLE_TICKS + 15 * TICKS_PER_SECOND,
-		                 i});
+		                 format("Mega-Primus, {0}", levels[i]), WHOLE_TICKS + 15 * SECOND, i});
 	const auto number = [](const UString &map) { return std::atoi(map.c_str()); };
 	std::vector<Shot> dimension;
 	for (auto &[id, map] : state.battle_maps)
@@ -132,7 +133,7 @@ std::vector<Shot> plan(GameState &state)
 		list.push_back({Kind::Map, name, name, 3 * MAP_PART_TICKS, 0, id});
 	}
 	shots.push_back(
-	    {Kind::Dimension, "dimension", "The Alien Dimension", WHOLE_TICKS + 25 * TICKS_PER_SECOND});
+	    {Kind::Dimension, "dimension", "The Alien Dimension", WHOLE_TICKS + 25 * SECOND});
 	shots.insert(shots.end(), dimension.begin(), dimension.end());
 
 	std::vector<Loadout> items;
@@ -173,7 +174,7 @@ std::vector<Shot> plan(GameState &state)
 		shots.push_back({Kind::Air,
 		                 format("air-{0}", i / WING + 1),
 		                 format("City battle {0}", i / WING + 1),
-		                 14 * TICKS_PER_SECOND,
+		                 14 * SECOND,
 		                 0,
 		                 "",
 		                 {guns.begin() + i, guns.begin() + end}});
