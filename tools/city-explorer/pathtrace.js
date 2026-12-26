@@ -293,9 +293,15 @@ void main() {
     place.w=glow;
 }`;
 
+// On odd viewports the last half-size pixel can land just past the full texture.
+const fullPixel=`ivec2 fullPixel(vec2 pixel) {
+    return min(ivec2(pixel/shrink),textureSize(placeMap,0)-1);
+}`;
+
 const light=world=>`${head(world)}${balls}${world.rays}
 uniform sampler2D normals, paintMap, placeMap;
 uniform float seed, shrink;
+${fullPixel}
 uniform int lightCount, puffCount, peopleCount, bounces;
 uniform vec4 lightAt[${LIGHTS}], lightTint[${LIGHTS}], puffAt[${PUFFS}], puffTint[${PUFFS}], people[${PEOPLE}];
 uniform vec4 peopleSolid; // How much light each person stops.
@@ -425,7 +431,7 @@ vec3 shells(vec3 o, vec3 d, float reach) {
 }
 vec3 clampTo(vec3 c, float top) { return c*min(1.,top/max(1e-4,max(c.r,max(c.g,c.b)))); }
 void main() {
-    ivec2 px=ivec2(gl_FragCoord.xy), full=ivec2(gl_FragCoord.xy/shrink);
+    ivec2 px=ivec2(gl_FragCoord.xy), full=fullPixel(gl_FragCoord.xy);
     vec4 paint=texelFetch(paintMap,full,0), place=texelFetch(placeMap,full,0);
     diffuse=mirror=vec4(0.);
     if (place.w<0.) return;
@@ -494,7 +500,7 @@ ${world.ambient}
                 // direction, and would flash as the camera turns.
                 if (${world.strips} && sees && curved && d.z>.12) {
                     vec2 roof=d.xy/d.z*2.2;
-                    sum+=through*fill*5.*smoothstep(.1,.04,abs(fract(roof.x)-.5))*smoothstep(.46,.4,abs(fract(roof.y*.4)-.5))*smoothstep(.12,.4,d.z);
+                    sum+=through*fill*5.*(1.-smoothstep(.04,.1,abs(fract(roof.x)-.5)))*(1.-smoothstep(.4,.46,abs(fract(roof.y*.4)-.5)))*smoothstep(.12,.4,d.z);
                 }
                 break;
             }
@@ -526,11 +532,12 @@ uniform vec4 oldAngle;
 uniform vec3 oldCenter;
 uniform vec2 oldScale, oldPan, keep;
 uniform float shrink, texel;
+${fullPixel}
 uniform bool fresh;
 layout(location=0) out vec4 diffuse;
 layout(location=1) out vec4 mirror;
 void main() {
-    ivec2 px=ivec2(gl_FragCoord.xy), full=ivec2(gl_FragCoord.xy/shrink);
+    ivec2 px=ivec2(gl_FragCoord.xy), full=fullPixel(gl_FragCoord.xy);
     diffuse=vec4(texelFetch(diffuseMap,px,0).rgb,1.);
     mirror=vec4(texelFetch(mirrorMap,px,0).rgb,1.);
     vec4 place=texelFetch(placeMap,full,0);
@@ -553,6 +560,7 @@ void main() {
 const smooth_=world=>`${head(world)}
 uniform sampler2D diffuseMap, mirrorMap, placeMap, paintMap, normals;
 uniform float shrink, texel;
+${fullPixel}
 uniform int stride;
 layout(location=0) out vec4 diffuse;
 layout(location=1) out vec4 mirror;
@@ -560,7 +568,7 @@ float grey(vec3 c) { return dot(c,vec3(.3,.59,.11)); }
 void main() {
     ivec2 px=ivec2(gl_FragCoord.xy), size=textureSize(diffuseMap,0);
     diffuse=texelFetch(diffuseMap,px,0); mirror=texelFetch(mirrorMap,px,0);
-    ivec2 full=ivec2(gl_FragCoord.xy/shrink);
+    ivec2 full=fullPixel(gl_FragCoord.xy);
     vec4 place=texelFetch(placeMap,full,0), paint=texelFetch(paintMap,full,0);
     if (place.w<0. || paint.a>.99) return;
     vec3 n=octDecode(texelFetch(normals,full,0).rg), at=place.xyz*AXES;
@@ -569,13 +577,17 @@ void main() {
         ivec2 p=clamp(px+ivec2(i%3-1,i/3-1),ivec2(0),size-1);
         near+=grey(texelFetch(diffuseMap,p,0).rgb)/9.; nearM+=grey(texelFetch(mirrorMap,p,0).rgb)/9.;
     }
-    float loose=(5.*near+.02)/sqrt(diffuse.a), looseM=(2.*nearM+.02)/sqrt(mirror.a);
+    // How far a neighbour may differ and still count as the same light. One sample
+    // of a lit street lies .4 to .8 of the mean away from it, so this is about two
+    // such steps of the running mean. A wider one also evens out light that has
+    // settled, such as the pool under a street lamp.
+    float loose=(1.5*near+.02)/sqrt(diffuse.a), looseM=(2.*nearM+.02)/sqrt(mirror.a);
     vec3 sum=vec3(0.), sumM=vec3(0.);
     float w=0., wM=0.;
     for (int y=-2;y<=2;y++) for (int x=-2;x<=2;x++) {
         ivec2 p=px+ivec2(x,y)*stride;
         if (any(lessThan(p,ivec2(0))) || any(greaterThanEqual(p,size))) continue;
-        ivec2 q=ivec2((vec2(p)+.5)/shrink);
+        ivec2 q=fullPixel(vec2(p)+.5);
         vec4 there=texelFetch(placeMap,q,0);
         if (there.w<0. || texelFetch(paintMap,q,0).a>.99) continue;
         float k=exp(-.5*float(x*x+y*y))*pow(max(0.,dot(n,octDecode(texelFetch(normals,q,0).rg))),24.);
@@ -603,6 +615,7 @@ vec3 develop(vec3 c) {
 const show=world=>`${head(world)}
 uniform sampler2D diffuseMap, mirrorMap, placeMap, paintMap, sceneDepth;
 uniform float shrink, texel, exposure;
+${fullPixel}
 uniform vec2 haze; // Density, and where it starts. City leaves it at zero.
 uniform vec3 fogColor;
 uniform int view;
@@ -623,7 +636,7 @@ void main() {
         float w=0.;
         for (int i=0;i<4;i++) {
             ivec2 o=ivec2(i&1,i>>1), q=clamp(ivec2(floor(p))+o,ivec2(0),size-1);
-            vec4 there=texelFetch(placeMap,ivec2((vec2(q)+.5)/shrink),0);
+            vec4 there=texelFetch(placeMap,fullPixel(vec2(q)+.5),0);
             float k=(o.x==1 ? f.x : 1.-f.x)*(o.y==1 ? f.y : 1.-f.y)+.02;
             k*=there.w<0. ? 1e-4 : 1e-4+exp(-distance(there.xyz*AXES,place.xyz*AXES)/(1.5*texel/shrink));
             a+=k*texelFetch(diffuseMap,q,0).rgb; b+=k*texelFetch(mirrorMap,q,0).rgb; w+=k;
@@ -859,8 +872,11 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
         }
         const samples=state.samples ?? 1;
         // Rebuild from nothing for a stepped capture; otherwise blend frames.
-        const key=JSON.stringify([view,state.show,state.stage,state.at,state.room,state.polish,state.undither,stamp]);
-        const turned=key!==still;
+        const lighting=JSON.stringify([state.show,state.stage,state.at,state.room,state.polish,state.undither,stamp]);
+        // Reproject camera motion only while the same scene is lit.
+        if (past?.lighting!==lighting) past=null;
+        const key=JSON.stringify(view);
+        const turned=!past || key!==still;
         still=key;
         const settled=!turned && (!moving || state.clock!==undefined);
         count=settled && samples===1 ? count+1 : samples;
@@ -894,7 +910,7 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
         const keep=samples>1 ? [1,1] : settled ? [400,400] : moving ? [turned ? 14 : 18,turned ? 4 : 8] : [40,6];
         run(programs.blend,next,{diffuseMap:raw.textures[0],mirrorMap:raw.textures[1],oldDiffuse:last.textures[0],oldMirror:last.textures[1],placeMap,oldPlace:before.textures[1]},
             {...shared,keep,fresh:{int:+(!past || samples>1)},oldAngle:past?.angle ?? view.angle,oldCenter:past?.center ?? center,oldScale:past?.scale ?? view.scale,oldPan:past?.pan ?? view.pan});
-        past={...view,center};
+        past={...view,center,lighting};
         let from=next;
         if (state.denoise!==false) for (const [i,stride] of (samples>1 ? [1,2,4] : [1,2,4,8]).entries()) {
             const to=i&1 ? pong : ping;

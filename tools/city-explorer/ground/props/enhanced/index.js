@@ -47,6 +47,7 @@ import arcadeGym from './group-arcade-gym.js';
 import shopStock from './group-shop-stock.js';
 import filmSets from './group-film-sets.js';
 import statues from './group-statues.js';
+import parkFigures from './group-park-figures.js';
 import garden from './group-garden.js';
 import escalators from './group-escalators.js';
 import examTables from './group-exam-tables.js';
@@ -66,6 +67,11 @@ import alienPlants from './group-alien-plants.js';
 import alienTubes from './group-alien-tubes.js';
 import ufoFittings from './group-ufo-fittings.js';
 import wallLamps from './group-wall-lamps.js';
+import stationShrubs from './group-station-shrubs.js';
+import templePipework from './group-temple-pipework.js';
+import alienRibs from './group-alien-ribs.js';
+import railings from './group-railings.js';
+import powerFans from './group-power-fans.js';
 
 // Objects with no vanilla shape, one file per family. `runs` ties them to the
 // atlas like `packed` in props.js: the first index, then the tags that follow it.
@@ -75,7 +81,8 @@ export const families={
     garden, escalators, examTables, bodies, fairground, robots,
     groundVehicles, machines, vats, ordnance, containers, beltGoods,
     wreckage, cartons, baseEquipment, alienPlants, alienTubes, ufoFittings,
-    wallLamps
+    wallLamps, parkFigures, stationShrubs, templePipework, alienRibs, railings,
+    powerFans
 };
 export const groups=Object.values(families);
 

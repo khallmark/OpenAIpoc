@@ -3,6 +3,7 @@
 #include "game/ui/tileview/battlerenderer.h"
 #include "game/ui/tileview/groundfx.h"
 #include "game/ui/tileview/groundgl.h"
+#include "game/ui/tileview/live3d/effects.h"
 #include <GLES3/gl3.h>
 #include <array>
 #include <fstream>
@@ -16,12 +17,6 @@
 
 namespace OpenApoc
 {
-// Add a sprite of ground/effects.js: its place, tint and kind. The ground viewer also cuts its
-// blasts at the walls of their room. The game has already decided where these go, so the room
-// is open on every side.
-void addSprite(std::vector<float> &to, const GroundCamera &camera,
-               const std::array<float, 11> &sprite);
-
 // The people, aliens and items of a battle, drawn into the ground scene. Models come from the
 // pack written by tools/bake_battle_models.py. Poses follow the game's own animation state and
 // nothing else: no clock of its own, no staged moves.
@@ -33,9 +28,12 @@ class People
 	// What the pack was baked from, see ground/stamps.mjs. Empty in older packs.
 	std::string stamp;
 	// Call from GroundCamera::actors. Marks what it drew and adds the contact shadows.
-	// With `riders`, draw only the units on lifts again, over the beam.
+	// With `later`, from GroundCamera::riders: draw the units on lifts again, over the beam, and
+	// then the cloaked units, which are drawn in that call alone. A frame for which twice() says
+	// so needs both calls.
 	bool draw(OABattleFrame &frame, const GroundCamera &camera, Vec2<int> size,
-	          const GroundStage &stage, GroundFx &fx, bool riders = false);
+	          const GroundStage &stage, GroundFx &fx, bool later = false);
+	static bool twice(const OABattleFrame &frame);
 
   private:
 	struct Track
@@ -79,11 +77,14 @@ class People
 		std::vector<float> errors; // of each simpler level, in model units
 		int level = -1;            // drawn now; one zoom serves the whole battle
 		std::map<std::string, Clip> clips;
+		// Of a person: the tracks of its own that replace those of a shared clip.
+		std::map<std::string, Clip> turns;
 		int64_t vertices = 0, indices = 0, pictures = 0;
 		int vertexCount = 0, indexCount = 0, size = 0;
 		GLuint mesh = 0;
 		std::array<GLuint, 3> textures{};
 		bool broken = false;
+		float yaw(float facing) const;
 	};
 	struct Step
 	{
@@ -107,6 +108,13 @@ class People
 		glm::mat4 inverse; // from the map to the body
 		float base, share; // height of the floor it lies on; how far it has fallen
 	};
+	// A point of the skin of a left arm that the floor must not hide. It is fixed to the upper
+	// arm, joint 0, or to the forearm, joint 1, and given in the space of that bone.
+	struct Edge
+	{
+		int joint;
+		glm::vec3 at;
+	};
 	// How high the bodies below a point of the model reach.
 	using Under = std::function<float(const glm::vec3 &)>;
 
@@ -119,8 +127,13 @@ class People
 	std::unordered_map<std::string, std::vector<Model *>> covers;
 	std::vector<std::string> names;
 	std::map<std::string, Relief> reliefs;
+	// The lowest and the highest corner of a model at rest, or of one part of it.
+	using Box = std::array<glm::vec3, 2>;
+	std::map<std::string, Box> boxes;
 	std::vector<Lying> lying; // of the frame being drawn
+	std::map<std::string, std::vector<Edge>> hard;
 	GLuint program = 0;
+	bool solid = false; // leave out the parts that are seen through
 	std::unordered_map<std::string, GLint> places;
 
 	GLint at(const char *name);
@@ -129,18 +142,30 @@ class People
 	const Clip *clip(const Model &model, const std::string &name) const;
 	bool load(Model &model);
 	bool prepare();
+	// `sleeve` is the armour on the left arm, where that is not the body itself, and `edges`
+	// those of whatever is on that arm.
 	Pose pose(const Model &model, const std::vector<Step> &steps, float lean,
-	          const glm::vec3 *support, const Under &under = nullptr, float stiff = 0) const;
+	          const glm::vec3 *support, const Under &under = nullptr, float stiff = 0,
+	          const Model *sleeve = nullptr, const std::vector<Edge> *edges = nullptr) const;
 	std::vector<Step> steps(const OABattleUnit &unit, const Model &model, int hands,
 	                        double seconds) const;
 	Outfit outfit(const OABattleUnit &unit);
 	glm::mat4 placed(const Model &model, int node, const Pose &pose, const Model *wearer) const;
+	// Read all of a model's corners and the order that joins them.
+	bool shape(const Model &model, std::vector<float> &vertices, std::vector<uint32_t> &indices);
+	const std::vector<Edge> &edges(const Model &arm);
+	// Call `visit` with every corner of the full model in a pose, or of its one part `only`.
+	void corners(const Model &model, const Pose &pose, const char *only, const Model *wearer,
+	             const std::function<void(const glm::vec3 &)> &visit);
 	const Relief &relief(const OABattleUnit &unit, const Outfit &outfit);
+	const Box &box(const Model &model, const Pose &pose, const char *only);
 	void render(Model &model, const Pose &pose, const glm::mat4 &place, float opacity,
 	            const char *only = nullptr, const Model *wearer = nullptr);
 	static std::vector<Step> finale(double seconds, bool left);
+	// Without `show` nothing of the unit is drawn but its shadow.
 	bool person(OABattleUnit &unit, const GroundCamera &camera, double seconds, GroundFx &fx,
-	            bool leftWing);
-	bool item(const char *type, const glm::mat4 &place, float opacity);
+	            bool leftWing, bool show);
+	// `piece` is OABattleItem::piece. What lies on the ground is turned onto its side.
+	bool item(const char *type, int piece, const glm::mat4 &place, float opacity, bool lying);
 };
 } // namespace OpenApoc

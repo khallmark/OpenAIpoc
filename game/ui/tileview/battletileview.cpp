@@ -456,10 +456,10 @@ Vec3<int> BattleTileView::tileAt(Vec2<int> screen) const
 {
 	if (!scene3d || viewMode != TileViewMode::Isometric)
 	{
-		// Offset by 4 since ingame 4 is the typical height of the ground, and game displays
-		// cursor on top of the ground
-		const Vec2<float> offset = getScreenOffset();
-		return screenToTileCoords(Vec2<float>(screen.x, screen.y + 4) - offset,
+		// Only the classic isometric cursor sits on a raised ground sprite.
+		if (viewMode == TileViewMode::Isometric)
+			screen.y += 4;
+		return screenToTileCoords(Vec2<float>(screen) - viewOffset(),
 		                          (float)battle.battleViewZLevel - 1.0f);
 	}
 	const auto floors = floorsShown();
@@ -752,6 +752,10 @@ void BattleTileView::render()
 			                        {zFrom, zTo, wallsShown, revealWholeMap}, *pal, sceneCount);
 		}
 	}
+
+	if (scene3d && mapPointer && viewMode == TileViewMode::Isometric &&
+	    projection() != pointerProjection)
+		selectAt(*mapPointer);
 
 	// screenOffset.x/screenOffset.y is the 'amount added to the tile coords' - so we want
 	// the inverse to tell which tiles are at the screen bounds
@@ -1614,8 +1618,8 @@ void BattleTileView::render()
 												{
 													targetLocationsToDraw.emplace_back(
 													    m->targetLocation, (Vec3<int>)u->position,
-													    (obj->getOwningTile()->position.z -
-													     (battle.battleViewZLevel - 1)) == 0);
+													    m->targetLocation.z ==
+													        battle.battleViewZLevel - 1);
 													break;
 												}
 											}
@@ -1695,8 +1699,8 @@ void BattleTileView::render()
 												{
 													targetLocationsToDraw.emplace_back(
 													    m->targetLocation, (Vec3<int>)u->position,
-													    (obj->getOwningTile()->position.z -
-													     (battle.battleViewZLevel - 1)) == 0);
+													    m->targetLocation.z ==
+													        battle.battleViewZLevel - 1);
 													break;
 												}
 											}
@@ -1805,8 +1809,8 @@ void BattleTileView::render()
 												{
 													targetLocationsToDraw.emplace_back(
 													    m->targetLocation, (Vec3<int>)u->position,
-													    (obj->getOwningTile()->position.z -
-													     (battle.battleViewZLevel - 1)) == 0);
+													    m->targetLocation.z ==
+													        battle.battleViewZLevel - 1);
 													break;
 												}
 											}
@@ -2052,8 +2056,16 @@ void BattleTileView::setScreenCenterTile(Vec2<float> center)
 	this->setScreenCenterTile(Vec3<float>{center.x, center.y, battle.battleViewZLevel - 1});
 }
 
+void BattleTileView::selectAt(Vec2<int> screen)
+{
+	setSelectedTilePosition(tileAt(screen));
+	mapPointer = screen;
+	pointerProjection = projection();
+}
+
 void BattleTileView::setSelectedTilePosition(Vec3<int> newPosition)
 {
+	mapPointer.reset();
 	auto oldPosition = selectedTilePosition;
 	TileView::setSelectedTilePosition(newPosition);
 	if (oldPosition != selectedTilePosition)

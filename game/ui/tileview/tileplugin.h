@@ -25,7 +25,7 @@ class TilePlugin
 {
 	void *library = nullptr, *instance = nullptr;
 	const OATileRendererV1 *api = nullptr;
-	const OATileRendererV2 *api2 = nullptr;
+	const OATileRendererV3 *api2 = nullptr;
 	CityInput human, alien;
 	CityFade fade;
 	uint64_t revision = 0;

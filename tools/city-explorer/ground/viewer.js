@@ -574,10 +574,12 @@ new ResizeObserver(() => {
 window.onkeydown = e => {
     // Back to the map the reader came from.
     if (e.key==='Escape') destinations[new URLSearchParams(location.search).get('map')==='alien' ? 'alien' : 'city']?.click();
-    if (e.target.matches('select,input') || e.ctrlKey || e.metaKey || e.altKey || !map) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || !map) return;
+    const toggle = e.key.toLowerCase() === 'v';
+    if (e.target.matches('select,input') && !(toggle && !e.shiftKey && e.target === $('clock'))) return;
     const id = {q:'turnLeft',e:'turnRight',r:'reset',t:'top',w:'walls',i:'solo',f:'fire',b:'replay','+':'plus','=':'plus','-':'minus'}[e.key.toLowerCase()];
     if (id) $(id).click();
-    if (e.key.toLowerCase() === 'v') chooseLook(look === 'vanilla' ? 'enhanced' : 'vanilla');
+    if (toggle) chooseLook(look === 'vanilla' ? 'enhanced' : 'vanilla');
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
         floor(camera.level + (e.key === 'ArrowUp' ? 1 : -1));

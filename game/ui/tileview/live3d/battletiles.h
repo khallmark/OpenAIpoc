@@ -35,6 +35,7 @@ class BattleTiles
 			GroundMesh::Motion motion;
 			float alpha;
 			GroundMesh::Level shape;
+			GroundMesh::Turn turn = {};
 		};
 		std::vector<GroundMesh::Level> levels;
 		std::vector<float> errors;
@@ -58,6 +59,7 @@ class BattleTiles
 	std::vector<Whole> wholes;
 	std::unordered_map<std::string, int> singles;
 	std::unordered_map<std::string, int> fixtures; // what hangs on a wall, which stays
+	std::unordered_map<std::string, int> standIns; // what is drawn instead of a wall
 	int piece(const boost::property_tree::ptree &levels, const boost::property_tree::ptree &moving,
 	          int shared);
 	void loadProps(const boost::property_tree::ptree &props, const std::string &pictures);

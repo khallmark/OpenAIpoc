@@ -240,12 +240,24 @@ int BattleTiles::piece(const boost::property_tree::ptree &levels,
 	{
 		const auto f = fields(row.second);
 		const auto &kind = f.at(0)->data();
-		if (kind != "screen" && kind != "lamp" && kind != "clear")
+		if (kind != "screen" && kind != "lamp" && kind != "clear" && kind != "spin")
 			throw std::runtime_error("Unknown prop motion " + kind + " in " + map.tileset);
 		made.moving.push_back({kind == "screen" ? GroundMesh::Screen
 		                       : kind == "lamp" ? GroundMesh::Lamp
+		                       : kind == "spin" ? GroundMesh::Spin
 		                                        : GroundMesh::Clear,
 		                       f.at(3)->get_value<float>(), shape(*f.at(1), *f.at(2))});
+		if (kind == "spin")
+		{
+			// Seven more numbers: see ground/live.mjs.
+			auto &turn = made.moving.back().turn;
+			for (int i = 0; i < 3; i++)
+			{
+				turn.pivot[i] = f.at(4 + i)->get_value<float>();
+				turn.axis[i] = f.at(7 + i)->get_value<float>();
+			}
+			turn.rate = f.at(10)->get_value<float>();
+		}
 	}
 	pieces.push_back(std::move(made));
 	return int(pieces.size()) - 1;
@@ -277,8 +289,10 @@ void BattleTiles::loadProps(const boost::property_tree::ptree &props, const std:
 		wholes.push_back(std::move(whole));
 		shared++;
 	}
-	for (auto [name, to] : {std::pair{"single", &singles}, {"fixtures", &fixtures}})
-		for (const auto &row : props.get_child(name))
+	const Tree none; // older packs have no stand-ins
+	for (auto [name, to] :
+	     {std::pair{"single", &singles}, {"fixtures", &fixtures}, {"standIns", &standIns}})
+		for (const auto &row : props.get_child(name, none))
 		{
 			const auto f = fields(row.second);
 			(*to)[f.at(0)->data()] = piece(*f.at(1), *f.at(2), shared++);
@@ -492,7 +506,10 @@ void BattleTiles::place(const OABattleFrame &frame)
 			cell[3] = drawn.texture * 8 + kind;
 		const bool slab = plain(cell[3] >> 3);
 		const auto prop = kind == OA_FEATURE ? drawnProps.find(i) : drawnProps.end();
-		const int piece = prop == drawnProps.end() ? -1 : prop->second;
+		const auto standIn = standIns.find(part.tag);
+		const int piece = standIn != standIns.end()  ? standIn->second
+		                  : prop != drawnProps.end() ? prop->second
+		                                             : -1;
 		const auto hung = kind == OA_LEFT_WALL || kind == OA_RIGHT_WALL ? fixtures.find(part.tag)
 		                                                                : fixtures.end();
 		const int fixture = hung == fixtures.end() ? -1 : hung->second;
@@ -538,11 +555,12 @@ void BattleTiles::place(const OABattleFrame &frame)
 					const auto &piece = pieces[run.piece];
 					fit(piece);
 					auto &batch = map.batches.back();
-					for (const auto &[motion, alpha, part] : piece.moving)
+					for (const auto &[motion, alpha, part, turn] : piece.moving)
 						map.moving.push_back({motion,
 						                      alpha,
 						                      {part.start, part.count, batch.copies, z,
-						                       batch.offset, false, batch.effect}});
+						                       batch.offset, false, batch.effect},
+						                      turn});
 					// The prop has nothing in this tile. A count of 0 would draw its sprite.
 					if (!batch.count)
 						batch.copies = 0;
@@ -592,7 +610,19 @@ void BattleTiles::move(const OABattleFrame &frame)
 			else if (moving.open > .5f)
 				continue;
 		}
-		map.loose.push_back({cell, shape.start, shape.count});
+		const auto standIn = standIns.find(part.tag);
+		const auto drawn = standIn == standIns.end() ? GroundMesh::Level{shape.start, shape.count}
+		                                             : pieces[standIn->second].levels[0];
+		map.loose.push_back({cell, drawn.start, drawn.count});
+		if (moving.kind == OA_LEFT_WALL || moving.kind == OA_RIGHT_WALL)
+		{
+			const auto hung = fixtures.find(part.tag);
+			if (hung != fixtures.end())
+			{
+				const auto &fixture = pieces[hung->second].levels.front();
+				map.loose.push_back({cell, fixture.start, fixture.count});
+			}
+		}
 	}
 }
 } // namespace OpenApoc

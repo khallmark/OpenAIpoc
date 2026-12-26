@@ -53,6 +53,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
+from play_live3d import city_stamp
 
 LIBRARY = Path(__file__).parent / "city-explorer/models/glb"
 EFFECTS = LIBRARY.parent / "effects.glb"
@@ -391,6 +392,8 @@ def main() -> int:
         out.write(("\n".join(header) + "\n\n").encode())
         for blob in blobs:
             out.write(blob)
+        # Fleet seeks by explicit offset and length. A trailer keeps OAL3 readable.
+        out.write(city_stamp(args.library))
     print(f"{count} models, {args.output.stat().st_size / 2**20:.1f} MiB")
     return 0
 

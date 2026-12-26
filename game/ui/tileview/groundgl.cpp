@@ -718,7 +718,9 @@ struct GroundGL::State : ExplorerGL
 		}
 	}
 
-	void overlay(const GroundMesh &map, const GroundCamera &camera, const GroundFx &fx, bool opaque)
+	enum class Overlay{Opaque, BehindCloaks, Effects};
+	void overlay(const GroundMesh &map, const GroundCamera &camera, const GroundFx &fx,
+	             Overlay layer)
 	{
 		auto run = [&](const Pass &pass, const std::vector<float> &values, GLenum mode)
 		{
@@ -733,7 +735,7 @@ struct GroundGL::State : ExplorerGL
 			             GL_STREAM_DRAW);
 			glDrawArraysInstanced(mode, 0, pass.vertices, values.size() / pass.stride);
 		};
-		if (opaque)
+		if (layer == Overlay::Opaque)
 		{
 			for (size_t i = 0; i < fx.suits.size(); i++)
 				run(suits[i], fx.suits[i], GL_TRIANGLES);
@@ -744,8 +746,21 @@ struct GroundGL::State : ExplorerGL
 			glDepthMask(GL_FALSE);
 			glEnable(GL_BLEND);
 			glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-			run(particles, fx.sprites, GL_TRIANGLE_STRIP);
-			run(beams, fx.beams, GL_TRIANGLE_STRIP);
+			if (layer == Overlay::Effects)
+				run(particles, fx.sprites, GL_TRIANGLE_STRIP);
+			if (layer == Overlay::Effects && fx.cloakOpacity)
+			{
+				// The cloak dimmed the whole line. Restore its lost light only on the
+				// silhouette and only where the tracer passes in front of the cloak.
+				glEnable(GL_STENCIL_TEST);
+				glStencilFunc(GL_EQUAL, 1, 1);
+				glBlendColor(0, 0, 0, fx.cloakOpacity);
+				glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE);
+				run(beams, fx.beams, GL_TRIANGLE_STRIP);
+				glDisable(GL_STENCIL_TEST);
+			}
+			else
+				run(beams, fx.beams, GL_TRIANGLE_STRIP);
 			glDisable(GL_BLEND);
 			glDepthMask(GL_TRUE);
 		}
@@ -1003,7 +1018,12 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		const auto effect = glGetUniformLocation(program, "effect");
 		glUniform1f(glGetUniformLocation(program, "clock"),
 		            fmod(std::max(0., camera.milliseconds) / 1000, 1000));
-		for (auto kind : {GroundMesh::Screen, GroundMesh::Lamp, GroundMesh::Clear})
+		const auto pivot = glGetUniformLocation(program, "pivot"),
+		           axle = glGetUniformLocation(program, "axle"),
+		           spin = glGetUniformLocation(program, "spin");
+		const double seconds = std::max(0., camera.milliseconds) / 1000;
+		for (auto kind :
+		     {GroundMesh::Spin, GroundMesh::Screen, GroundMesh::Lamp, GroundMesh::Clear})
 		{
 			glUniform1i(effect, kind);
 			if (kind == GroundMesh::Clear)
@@ -1012,15 +1032,28 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 				glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 				glDepthMask(false);
 			}
-			for (const auto &[motion, alpha, b] : map.moving)
+			for (const auto &[motion, alpha, b, turn] : map.moving)
 			{
 				if (motion != kind || b.floor >= camera.level ||
 				    (camera.solo && b.floor != camera.level - 1))
 					continue;
 				if (kind == GroundMesh::Clear)
 					glUniform1f(glGetUniformLocation(program, "paneAlpha"), alpha);
+				if (kind == GroundMesh::Spin)
+				{
+					glUniform3fv(pivot, 1, turn.pivot.data());
+					glUniform3fv(axle, 1, turn.axis.data());
+					glUniform1f(spin, float(fmod(seconds * turn.rate, 1.) * 2 * acos(-1.)));
+				}
 				placement(b.offset);
 				glDrawArraysInstanced(GL_TRIANGLES, b.start, b.count, b.copies);
+			}
+			if (kind == GroundMesh::Spin)
+			{
+				// Back to the lift rotors' own, which nothing else sets again.
+				glUniform1f(spin, 0);
+				glUniform3f(pivot, 24, 24, 0);
+				glUniform3f(axle, 0, 0, 1);
 			}
 		}
 		glUniform1i(effect, 0);
@@ -1169,7 +1202,7 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 #ifdef GROUND_FX
 		// Glass must test against solid actors and debris, including on a cached frame.
 		if (camera.effects && opaqueBeforeGlass)
-			overlay(map, camera, fx, true);
+			overlay(map, camera, fx, Overlay::Opaque);
 #endif
 #ifdef GROUND_COMPOSITE
 		glUniform1i(glGetUniformLocation(program, "animated"), 1);
@@ -1186,6 +1219,8 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 			placement(span.slot * 8);
 			glDrawArraysInstanced(GL_TRIANGLES, map.rotorStart, map.rotorCount, 1);
 		}
+		// Only the rotors turn. A door or a falling part drawn next keeps its own place.
+		glUniform1f(glGetUniformLocation(program, "spin"), 0);
 		if (!map.loose.empty())
 		{
 			glDisableVertexAttribArray(2);
@@ -1199,7 +1234,6 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 			glEnableVertexAttribArray(2);
 			glEnableVertexAttribArray(4);
 		}
-		glUniform1f(glGetUniformLocation(program, "spin"), 0);
 		if (camera.lit && !camera.mesh && haloCount)
 		{
 			glUseProgram(halo);
@@ -1262,13 +1296,33 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 			glUseProgram(program);
 		}
 #ifdef GROUND_COMPOSITE
+		if (camera.riders)
+		{
+			// Over the beam and under the glass, which must still tint whoever is behind it.
+			GLint blend[4];
+			const GLenum sides[] = {GL_BLEND_SRC_RGB, GL_BLEND_DST_RGB, GL_BLEND_SRC_ALPHA,
+			                        GL_BLEND_DST_ALPHA};
+			for (int i = 0; i < 4; i++)
+				glGetIntegerv(sides[i], &blend[i]);
+#ifdef GROUND_FX
+			// Test against walls and solid actors before the cloak writes its own depth.
+			if (fx.cloakOpacity)
+				overlay(map, camera, fx, Overlay::BehindCloaks);
+#endif
+			(*camera.riders)(stage());
+			glBindVertexArray(0);
+			glBindBuffer(GL_ARRAY_BUFFER, instances);
+			glActiveTexture(GL_TEXTURE0);
+			glUseProgram(program);
+			glEnable(GL_BLEND);
+			glBlendFuncSeparate(blend[0], blend[1], blend[2], blend[3]);
+			glDepthMask(camera.mesh);
+		}
 		if (camera.mesh)
 			parts(program, map, camera, true);
 		else
 			glassLayers(map, camera);
 		glUniform1i(glGetUniformLocation(program, "glazing"), 0);
-		if (camera.riders)
-			(*camera.riders)(stage());
 #endif
 		glDepthMask(GL_TRUE);
 		glDisable(GL_BLEND);
@@ -1276,8 +1330,8 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		if (camera.effects)
 		{
 			if (!opaqueBeforeGlass)
-				overlay(map, camera, fx, true);
-			overlay(map, camera, fx, false);
+				overlay(map, camera, fx, Overlay::Opaque);
+			overlay(map, camera, fx, Overlay::Effects);
 		}
 #endif
 	}

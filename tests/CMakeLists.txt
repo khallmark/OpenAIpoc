@@ -68,6 +68,11 @@ add_openapoc_test(test_city_damage_score)
 add_openapoc_test(test_city_explorer)
 target_sources(test_city_explorer PRIVATE city_explorer_compare.cpp)
 target_link_libraries(test_city_explorer OpenApoc_GameUI)
+add_openapoc_test(test_battle_effects)
+# The effects of the live 3D battle's module need no graphics, so they are tested as they are.
+target_sources(test_battle_effects PRIVATE
+	"${CMAKE_SOURCE_DIR}/game/ui/tileview/live3d/effects.cpp")
+target_link_libraries(test_battle_effects OpenApoc_GameUI)
 if(TARGET OpenApoc_Voxel)
 	file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/tile-fixture/models.dat"
 		"OAM1\nTEST:3:Idle 4 2 1 -9 7\n\nskipabcdefgh")

@@ -36,13 +36,21 @@ struct GroundMesh
 	{
 		Screen = 1,
 		Lamp = 2,
+		Spin = 4,
 		Clear = 5
+	};
+	// Of Spin: the point in its tile that it turns about, its axle, and its turns a second.
+	struct Turn
+	{
+		std::array<float, 3> pivot{}, axis{};
+		float rate = 0;
 	};
 	struct Moving
 	{
 		Motion motion;
 		float alpha; // of Clear
 		Batch batch;
+		Turn turn = {};
 	};
 	// Two RGBA pictures of a library model and their place on the layers.
 	struct Picture
@@ -67,6 +75,11 @@ struct GroundMesh
 	std::vector<uint16_t> coat;
 	std::vector<Picture> pictures;
 	int pictureSide = 0, pictureLayers = 0;
+	void releaseCoats()
+	{
+		std::vector<Picture>().swap(pictures);
+		std::vector<uint16_t>().swap(coat);
+	}
 	std::vector<std::array<uint16_t, 4>> instances, sprites;
 	std::vector<int> finishes, tops;
 	// A live map: count up after changing the instances and batches.
@@ -105,7 +118,8 @@ struct GroundCamera
 	// Called with the opaque scenery drawn and glass still to come. It may change any state
 	// but the frame buffer.
 	const std::function<void(const GroundStage &)> *actors = nullptr;
-	// The same after the glass, for whoever must not get lost behind the beam of a lift.
+	// The same after the beams of the lifts and before the glass, for whoever must not get lost
+	// behind a beam.
 	const std::function<void(const GroundStage &)> *riders = nullptr;
 };
 

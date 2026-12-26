@@ -1,6 +1,6 @@
 #pragma once
 
-// Native mod boundary. Export openapoc_tile_renderer_v1 or _v2; a different ABI needs
+// Native mod boundary. Export openapoc_tile_renderer_v1 or _v3; a different ABI needs
 // a different symbol. No C++ ownership, game pointers or graphics handles cross it.
 #include <stdint.h>
 
@@ -65,7 +65,7 @@ extern "C"
 
 	const OATileRendererV1 *openapoc_tile_renderer_v1(void);
 
-	// Version 2 draws the whole live city from any angle: scenery and moving objects
+	// Version 3 draws the whole live city from any angle: scenery and moving objects
 	// together, with one depth buffer. The game keeps the camera, input, visibility,
 	// simulation and everything drawn over the city.
 	//
@@ -93,12 +93,18 @@ extern "C"
 		OA_DRAWN_SPRITE
 	};
 
+	// Use the hull for its ground shadow while the craft itself uses the classic sprite.
+	enum
+	{
+		OA_SHADOW_ONLY = -2
+	};
+
 	typedef struct OASceneObject
 	{
 		const char *id;   // the game's name for this vehicle; null for an effect
 		const char *type; // VEHICLETYPE_*; null when only the sprite may be used
 		const OAMount *mounts;
-		int32_t mountCount; // -1 when the player may not know the equipment
+		int32_t mountCount; // -1 for hidden equipment, or OA_SHADOW_ONLY
 		float position[3];
 		int32_t road;      // drives on the city's surface, which the renderer may follow
 		float facing;      // radians clockwise from north
@@ -168,9 +174,11 @@ extern "C"
 		// The Alien Dimension as it was before any damage, like city.layout. Null in the human
 		// city.
 		const int32_t *untouched;
+		// A part is falling or about to fall anywhere in the city, even outside the view.
+		int32_t collapsing;
 	} OASceneFrame;
 
-	typedef struct OATileRendererV2
+	typedef struct OATileRendererV3
 	{
 		uint32_t frameSize, objectSize; // sizeof(OASceneFrame), sizeof(OASceneObject)
 		// Same lifetime rules as version 1.
@@ -179,9 +187,9 @@ extern "C"
 		// Fill an opaque image of the frame's size. Return zero to have the game draw
 		// this frame in the classic view, with classic picking.
 		int (*scene)(void *instance, OASceneFrame *frame, OATileImage *image);
-	} OATileRendererV2;
+	} OATileRendererV3;
 
-	const OATileRendererV2 *openapoc_tile_renderer_v2(void);
+	const OATileRendererV3 *openapoc_tile_renderer_v3(void);
 
 #ifdef __cplusplus
 }

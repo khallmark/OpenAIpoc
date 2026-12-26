@@ -905,7 +905,7 @@ void Fleet::setLight(const OASceneFrame &frame, const CityLight *light)
 }
 
 bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight *light,
-                 const Ground &ground)
+                 const Ground &ground, const std::vector<int> &replacements)
 {
 	if (!prepare())
 		return false;
@@ -914,7 +914,43 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 	std::vector<Piece> pieces;
 	std::vector<Craft> crafts;
 	glows.clear();
-	std::vector<const OASceneObject *> sprites;
+	// Keep the pieces of each assembled craft together. Only the draw order changes.
+	struct Layer
+	{
+		double depth;
+		const OASceneObject *object;
+		size_t craft;
+	};
+	std::vector<Layer> layers;
+	// The old mesh stays available for falling parts. Draw any standing replacement
+	// from the current catalogue until the new mesh arrives.
+	std::vector<OASceneObject> scenery(replacements.size());
+	std::map<int, std::vector<uint8_t>> sprites;
+	for (size_t i = 0; i < replacements.size(); i++)
+	{
+		const int cell = replacements[i], id = frame.city.layout[cell];
+		auto &object = scenery[i];
+		auto &rgba = sprites[id];
+		if (rgba.empty())
+		{
+			const auto *palette = frame.city.dusk ? frame.duskPalette : frame.dayPalette;
+			for (auto index : frame.city.tiles[id].sprite)
+			{
+				const auto *pixel = palette + 4 * index;
+				rgba.insert(rgba.end(), pixel, pixel + 4);
+				if (!index)
+					rgba.back() = 0;
+			}
+		}
+		auto p = object.position;
+		p[0] = cell % 100 * 32 + 16;
+		p[1] = cell / 100 % 100 * 32 + 16;
+		p[2] = cell / 10000 * 16 + 8;
+		std::fill_n(object.tint, 4, 255);
+		object.drawn = OA_DRAWN_SPRITE;
+		object.sprite = {rgba.data(), 65, 49, -32, -24, UINT64_MAX - id - 960 * frame.city.dusk};
+		layers.push_back({camera.depth({p[0], p[1], p[2]}), &object, 0});
+	}
 	gates.clear();
 	for (int i = 0; i < frame.objectCount; i++)
 	{
@@ -931,19 +967,33 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 		if (!isGate(object) && !isWreckPlume(object) &&
 		    assemble(object, frame.scale, ground, pieces, floor))
 		{
-			object.drawn = OA_DRAWN_MODEL;
+			const bool shadowOnly = object.mountCount == OA_SHADOW_ONLY;
+			object.drawn = shadowOnly ? OA_DRAWN_SPRITE : OA_DRAWN_MODEL;
 			if (object.shadow < 0 && !object.road)
 				floor.z = NAN;
 			auto &craft =
 			    crafts.emplace_back(Craft{pieces.size(), floor, object.tint[3] / 255.f, {}});
+			if (shadowOnly)
+				craft.opacity = 0;
+			else if (craft.opacity < 1)
+			{
+				const auto &p = pieces[first].place[3]; // includes the height of the road
+				layers.push_back({camera.depth({p.x, p.y, p.z}), &object, crafts.size() - 1});
+			}
 			// What works on it would tell the player what it carries.
 			if (object.mountCount >= 0)
 				work(object, pieces, first, craft);
+			if (!shadowOnly)
+				continue;
 		}
-		else if (object.sprite.rgba)
+		if (object.sprite.rgba)
 		{
 			object.drawn = OA_DRAWN_SPRITE;
-			sprites.push_back(&object);
+			const auto p = object.position;
+			// Classic lifts effects by 3.5 levels in this order too, so that a craft does not
+			// cover the blasts on it.
+			const float lift = object.id || object.cell ? 0 : 56;
+			layers.push_back({camera.depth({p[0], p[1], p[2] + lift}), &object, 0});
 		}
 	}
 
@@ -1008,12 +1058,32 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 	}
 	glDisable(GL_STENCIL_TEST);
 
-	// Cloaked craft show what is behind them, but not their own insides.
-	glUseProgram(surface);
-	for (size_t i = 0; i < crafts.size(); i++)
+	// Paint far to near. Keep a part's sprite and overlay in order at equal depth.
+	std::stable_sort(layers.begin(), layers.end(),
+	                 [](const Layer &a, const Layer &b)
+	                 {
+		                 if (a.depth != b.depth)
+			                 return a.depth < b.depth;
+		                 return std::string_view(a.object->id ? a.object->id : "") <
+		                        std::string_view(b.object->id ? b.object->id : "");
+	                 });
+	glUniform1i(at(flat, "sprite"), 1);
+	for (const auto &layer : layers)
 	{
-		if (crafts[i].opacity >= 1)
+		const auto &object = *layer.object;
+		if (object.drawn == OA_DRAWN_SPRITE)
+		{
+			glUseProgram(flat);
+			glBindVertexArray(plain);
+			if (isWreckPlume(object))
+				drawPlume(object, frame);
+			else
+				drawSprite(object, frame);
 			continue;
+		}
+		// Cloaked craft show what is behind them, but not their own insides.
+		glUseProgram(surface);
+		const auto i = layer.craft;
 		setLamps(crafts[i]);
 		glDepthMask(GL_TRUE);
 		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
@@ -1025,14 +1095,6 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 		glDepthFunc(GL_LESS);
 	}
 
-	glUseProgram(flat);
-	glUniform1i(at(flat, "sprite"), 1);
-	glBindVertexArray(plain);
-	for (auto sprite : sprites)
-		if (isWreckPlume(*sprite))
-			drawPlume(*sprite, frame);
-		else
-			drawSprite(*sprite, frame);
 	drawGlows();
 	glDepthMask(GL_TRUE);
 	glDisable(GL_BLEND);

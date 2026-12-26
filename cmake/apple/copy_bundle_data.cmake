@@ -1,5 +1,7 @@
 # Copy OpenApoc data/ into an .app, excluding original-game images and symlinks.
 #   cmake -D SRC=... -D DST=... -D LOCK=... -P cmake/apple/copy_bundle_data.cmake
+# Only listed public files are copied. -D EXTRACTED=ON adds the base game that this
+# machine extracted, for local and iOS builds. Never distribute such an app.
 
 if(NOT DEFINED SRC OR NOT DEFINED DST OR NOT DEFINED LOCK)
 	message(FATAL_ERROR "copy_bundle_data.cmake requires SRC, DST and LOCK")
@@ -9,7 +11,28 @@ if(NOT EXISTS "${SRC}")
 	message(FATAL_ERROR "data source does not exist: ${SRC}")
 endif()
 
-# The app and extract-data both fill DST, and a parallel build runs them at once.
+function(copy_extracted)
+	file(GLOB_RECURSE entries RELATIVE "${SRC}" "${SRC}/*")
+	foreach(name IN LISTS entries)
+		if(name MATCHES "\\.(iso|cue|bin)$" OR IS_SYMLINK "${SRC}/${name}")
+			continue()
+		endif()
+		get_filename_component(dir "${DST}/${name}" DIRECTORY)
+		file(MAKE_DIRECTORY "${dir}")
+		file(COPY_FILE "${SRC}/${name}" "${DST}/${name}" ONLY_IF_DIFFERENT)
+	endforeach()
+endfunction()
+
+# extract-data calls this too, before or after the app is assembled. It must not
+# take the module away, and it adds nothing to a public app.
+if(NOT DEFINED MODULE AND EXISTS "${LOCK}.app-managed")
+	if(EXTRACTED)
+		file(LOCK "${LOCK}")
+		copy_extracted()
+	endif()
+	return()
+endif()
+
 file(LOCK "${LOCK}")
 
 if(EXISTS "${DST}")
@@ -17,30 +40,16 @@ if(EXISTS "${DST}")
 endif()
 file(MAKE_DIRECTORY "${DST}")
 
-file(GLOB_RECURSE _entries RELATIVE "${SRC}" "${SRC}/*")
-foreach(_rel ${_entries})
-	if(_rel MATCHES "\\.(iso|cue|bin)$")
-		continue()
-	endif()
-	if(_rel STREQUAL "cd.iso" OR _rel MATCHES "(^|/)cd\\.iso$")
-		continue()
-	endif()
-	set(_from "${SRC}/${_rel}")
-	if(IS_SYMLINK "${_from}")
-		continue()
-	endif()
-	if(IS_DIRECTORY "${_from}")
-		continue()
-	endif()
-	get_filename_component(_dir "${DST}/${_rel}" DIRECTORY)
-	file(MAKE_DIRECTORY "${_dir}")
-	file(COPY "${_from}" DESTINATION "${_dir}")
-endforeach()
-
-if(EXISTS "${DST}/cd.iso")
-	message(FATAL_ERROR "Refusing to ship ${DST}/cd.iso (original game image)")
+include("${CMAKE_CURRENT_LIST_DIR}/../public_data.cmake")
+file(REAL_PATH "${SRC}" src)
+public_data("${src}")
+if(EXTRACTED)
+	copy_extracted()
 endif()
-file(GLOB _isos "${DST}/*.iso" "${DST}/**/*.iso")
-if(_isos)
-	message(FATAL_ERROR "Refusing to ship ISO files in app data: ${_isos}")
+
+if(MODULE)
+	get_filename_component(root "${src}" DIRECTORY)
+	live3d_data("${root}")
+	get_filename_component(name "${MODULE}" NAME)
+	public_file("${MODULE}" "mods/live3d/${name}")
 endif()

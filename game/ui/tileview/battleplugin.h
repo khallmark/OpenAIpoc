@@ -2,9 +2,12 @@
 
 #include "game/state/rules/battle/battlemapparttype.h"
 #include "game/ui/tileview/battlerenderer.h"
+#include "game/ui/tileview/live3d/retry.h"
 #include "library/sp.h"
+#include "library/strings.h"
 #include "library/vec.h"
 #include <map>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
@@ -13,6 +16,7 @@ namespace OpenApoc
 class Battle;
 class BattleUnit;
 class CityCamera;
+class Doodad;
 class GameState;
 class Image;
 class Palette;
@@ -31,6 +35,7 @@ class BattlePlugin
 	};
 	struct Count
 	{
+		// `shots` counts projectiles, however many stretches of colour each one came as.
 		int parts = 0, moving = 0, units = 0, items = 0, models = 0, clouds = 0, shots = 0,
 		    lights = 0;
 		bool outdated = false; // the packs were baked from other models than the module's
@@ -38,6 +43,9 @@ class BattlePlugin
 
 	// Null when there is no such module.
 	static up<BattlePlugin> load();
+	// The same for a renderer that is already in memory, such as a test's. Null when it does
+	// not fit this version of battlerenderer.h.
+	static up<BattlePlugin> with(const OABattleRendererV2 *api, const UString &directory);
 	~BattlePlugin();
 	// Draw the battle through this camera, or return false and draw nothing.
 	bool scene(Renderer &r, GameState &state, Vec2<int> size, const CityCamera &camera,
@@ -47,7 +55,9 @@ class BattlePlugin
 
   private:
 	void *library = nullptr, *instance = nullptr;
-	const OABattleRendererV1 *api = nullptr;
+	// The first doodad of each explosion, with the doodad that the explosion spreads or none.
+	std::map<std::weak_ptr<Doodad>, UString, std::owner_less<std::weak_ptr<Doodad>>> centres;
+	const OABattleRendererV2 *api = nullptr;
 
 	struct Part
 	{
@@ -60,6 +70,7 @@ class BattlePlugin
 	std::vector<OABattlePart> parts;
 	uint64_t partsRevision = 0;
 	bool failed = false;
+	SceneRetry retry;
 
 	// What a picture's opaque pixels look like together.
 	struct Hue

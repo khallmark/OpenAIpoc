@@ -31,7 +31,7 @@ while IFS= read -r -d '' macho; do
 	fi
 	echo "signing ${macho}"
 	codesign --force --sign "${IDENTITY}" --timestamp --options runtime "${macho}"
-done < <(find "${APP}" -type f \( -name '*.dylib' -o -name '*.so' -o -name '*.framework' \) -print0 2>/dev/null)
+done < <(find "${APP}" -type f \( -name '*.dylib' -o -name '*.so' -o -name 'OpenApoc_DataExtractor' -o -name '*.framework' \) -print0 2>/dev/null)
 if [[ -d "${APP}/Contents/Frameworks" ]]; then
 	while IFS= read -r -d '' nested; do
 		echo "signing ${nested}"

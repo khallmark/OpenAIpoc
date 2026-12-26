@@ -118,7 +118,9 @@ void main() {
         return;
     }
     bool curtain=glazing && spriteUV.x==-251.;
-    if (cell.z<floors.x || cell.z>floors.y || (!walls && (kind==1 || kind==2 || curtain))) {
+    // A falling part is on the floor it has not yet left, as the game counts it.
+    float storey=floor(cell.z);
+    if (storey<floors.x || storey>floors.y || (!walls && (kind==1 || kind==2 || curtain))) {
         gl_Position=vec4(2.,2.,2.,1.);
         return;
     }

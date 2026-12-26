@@ -101,7 +101,13 @@ function(openapoc_add_app_icon target)
 endfunction()
 
 function(openapoc_copy_app_data target)
+	set(module "")
+	if(TARGET OpenApoc_Live3d)
+		set(module "$<TARGET_FILE:OpenApoc_Live3d>")
+	endif()
+	set(extracted "${EXTRACT_DATA}")
 	if(IOS)
+		set(extracted ON) # copied from the host's extraction
 		set(_dest "$<TARGET_BUNDLE_DIR:${target}>/data")
 	else()
 		set(_dest "$<TARGET_BUNDLE_DIR:${target}>/Contents/Resources/data")
@@ -110,6 +116,8 @@ function(openapoc_copy_app_data target)
 		COMMAND "${CMAKE_COMMAND}"
 			-D "SRC=${CMAKE_SOURCE_DIR}/data"
 			-D "DST=${_dest}"
+			-D "MODULE=${module}"
+			-D "EXTRACTED=${extracted}"
 			-D "LOCK=${CMAKE_BINARY_DIR}/copy_bundle_data.lock"
 			-P "${CMAKE_SOURCE_DIR}/cmake/apple/copy_bundle_data.cmake"
 		COMMENT "Copying OpenApoc data into ${target} (excluding ISO)")
@@ -175,4 +183,48 @@ function(openapoc_sign_mac_app target)
 			"${APPLE_CODESIGN_IDENTITY}"
 			"${CMAKE_SOURCE_DIR}/cmake/macos/OpenApoc.entitlements"
 		COMMENT "codesign ${target} (inside-out, no --deep)")
+endfunction()
+
+function(openapoc_stage_mac_tools target)
+	if(IOS)
+		return()
+	endif()
+	set(contents "$<TARGET_BUNDLE_DIR:${target}>/Contents")
+	# The extractor also calls the copy script. Only the app owns bundled resources.
+	file(TOUCH "${CMAKE_BINARY_DIR}/copy_bundle_data.lock.app-managed")
+	set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS
+		"${CMAKE_SOURCE_DIR}/cmake/public-data.txt" "${CMAKE_SOURCE_DIR}/cmake/public_data.cmake"
+		"${CMAKE_SOURCE_DIR}/tools/play_live3d.py")
+	if(TARGET OpenApoc_Live3d)
+		set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS
+			"$<TARGET_FILE:OpenApoc_Live3d>" "${CMAKE_SOURCE_DIR}/cmake/live3d_inputs.cmake"
+			"${CMAKE_SOURCE_DIR}/tools/bake_live3d.py"
+			"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/curtain.glb"
+			"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/effects.glb"
+			"${CMAKE_SOURCE_DIR}/tools/city-explorer/scenes/city-alien.bin"
+			"${CMAKE_SOURCE_DIR}/tools/city-explorer/scenes/toronto.bin")
+		if(ANGLE_EGL AND ANGLE_GLESv2)
+			set_property(TARGET OpenApoc_Live3d APPEND PROPERTY BUILD_RPATH
+				"@executable_path/../Frameworks" "@loader_path/../../../../Frameworks")
+			add_custom_command(TARGET ${target} POST_BUILD
+				COMMAND "${CMAKE_COMMAND}" -E make_directory "${contents}/Frameworks"
+				COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+					"${ANGLE_EGL}" "${ANGLE_GLESv2}" "${contents}/Frameworks"
+				VERBATIM)
+			if(EXISTS "${ANGLE_DIR}/LICENSES.chromium.html")
+				add_custom_command(TARGET ${target} POST_BUILD
+					COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+						"${ANGLE_DIR}/LICENSES.chromium.html" "${contents}/Resources/"
+					VERBATIM)
+			endif()
+		endif()
+	endif()
+	if(TARGET OpenApoc_DataExtractor)
+		add_dependencies(${target} OpenApoc_DataExtractor)
+		set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "$<TARGET_FILE:OpenApoc_DataExtractor>")
+		add_custom_command(TARGET ${target} POST_BUILD
+			COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+				"$<TARGET_FILE:OpenApoc_DataExtractor>" "${contents}/MacOS/"
+			VERBATIM)
+	endif()
 endfunction()

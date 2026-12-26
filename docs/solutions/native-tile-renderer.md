@@ -171,7 +171,7 @@ solid again.
 The city is not rebuilt while a part falls or is about to, however long the game is paused.
 Ground vehicles stand on the drawn road, which is smoother than the game's blocks.
 
-The module exports `openapoc_tile_renderer_v2`. The host rejects a module whose
+The module exports `openapoc_tile_renderer_v3`. The host rejects a module whose
 structure sizes differ, so build both from the same checkout.
 
 Through the [harness](../../tools/oa_harness.py), `gs view3d` reports whether the
@@ -226,9 +226,49 @@ first map part on the way through the game's own voxels, never through a mesh, a
 undiscovered tiles. Units a little in front of it win. If a flying unit is selected, a
 click past the current floor means the air on that floor.
 
+A suit of armour is one model with five parts. The game says which piece a thing on the
+ground or in a hand is (`OABattleItem::piece`), and only that part is drawn, placed by its
+own shape and not by the feet of the suit. Whatever is on the ground lies on its side with
+the middle of its shape over its place and its lowest point on the floor, and keeps that
+much above its place while it is thrown.
+
+A cloaked unit is drawn after every solid unit and thing, the farthest first, so the
+order in which the game names units does not change the picture. All of them wait for the
+pass after the beams of the lifts, on a lift or not: a beam, a lamp's halo or a clear pane
+has no depth of its own and would be cut out behind a cloaked unit drawn before it. Where
+one of those is in front of a cloaked unit, the unit is laid over it. Each is drawn twice:
+first only where its outside is, then its colour there, so its own far side does not show
+through it.
+
+A unit that aims up or down leans from its `spine` bone. A model with clips named
+`aim_up1`, `aim_up2`, `aim_down1`, `aim_down2` and the same for `fire` takes those
+instead, by Classic's steps of 10 degrees; the Megaspawn is the only one. A large unit
+aims from its upper tile, as in Classic.
+
+The game has one movement state for a step to either side. The bridge tells the sides
+apart by where the unit is going (`OA_STRAFE`, `OA_STRAFE_RIGHT`), and a flying unit
+takes `fly_back`, `fly_left` or `fly_right` when it goes that way.
+
+A unit is posed with the clips of its body, whatever it wears. Armour on the left arm
+adds two things, as `load()` and `steady()` in `models/stage.js` do for a whole suit: its
+own turns of the upper arm, forearm and hand replace the body's (the Disruptor has them
+for lying down), and when the left hand goes to a weapon for two hands, the arm turns
+about the line from shoulder to hand until the hard edges of the armour are out of the
+floor (the Disruptor's fin, the rim of Marsec's upper arm).
+
+What a model holds in a node called `spin` turns in the battle as in the web viewer: the
+blade of a desk fan, for one. `ground/live.mjs` writes it into the tileset's pack as a
+motion `spin` with the point it turns about, its axle and its turns a second, after the
+four numbers that every motion has. A pack from before has no such motion: it still loads
+and its fans stand still, and it counts as outdated because `live.mjs` changed. A module
+from before refuses a pack that has one and the battle stays Classic.
+
 Poses, strides, doors and blasts follow the game's counters, not a clock of their own.
 An open door slides behind the wall beside it. Units on a lift are drawn over its beam,
-as in Classic.
+as in Classic: once more after the beam and before the glass, so glass in front of a
+rider still tints it. What is seen through of a rider or of the thing in its hand is
+drawn that second time alone. So are cloaked units, or a rider would be twice as dense
+as a cloaked unit elsewhere.
 
 `gs view3d`, `gs pick X Y` and `gs centre X Y Z` report the last frame, the tile a click
 means, and move the camera. `gs trace` and `gs fence` work in battles too. Without a
@@ -240,8 +280,10 @@ A battle needs far more memory than its save's size suggests. In a base defense 
 peaked at 1.6 GB in Classic and at up to 2.5 GB in 3D while saving. A machine that runs out
 kills the game and leaves a short, broken file.
 
-The module exports `openapoc_battle_renderer_v1` from
-[`battlerenderer.h`](../../game/ui/tileview/battlerenderer.h).
+The module exports `openapoc_battle_renderer_v2` from
+[`battlerenderer.h`](../../game/ui/tileview/battlerenderer.h). The number goes up whenever
+the meaning of a frame changes, also when no size does. A game and a module of different
+numbers do not find each other, and the battle is drawn the classic way.
 
 `test_tile_renderer` draws a small made-up battle with this module, on CI too. Drivers finish
 compiling a shader at its first draw, so a shader can build and link and still crash there.

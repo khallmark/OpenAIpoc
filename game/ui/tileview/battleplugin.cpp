@@ -5,6 +5,7 @@
 #include "framework/renderer.h"
 #include "game/state/battle/battle.h"
 #include "game/state/battle/battledoor.h"
+#include "game/state/battle/battleexplosion.h"
 #include "game/state/battle/battlehazard.h"
 #include "game/state/battle/battleitem.h"
 #include "game/state/battle/battlemappart.h"
@@ -27,10 +28,14 @@
 #include "game/ui/tileview/tileplugin.h"
 #include <SDL_loadso.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <glm/geometric.hpp>
+#include <iterator>
 #include <list>
+#include <tuple>
 
 namespace OpenApoc
 {
@@ -58,6 +63,19 @@ float progress(unsigned ticks, int frames, int ticksPerFrame)
 	                  : 1.f;
 }
 
+// The pieces of a suit of armour, in the order of OABattleUnit::armour.
+constexpr std::array<BodyPart, 5> SUIT{BodyPart::Body, BodyPart::Helmet, BodyPart::LeftArm,
+                                       BodyPart::RightArm, BodyPart::Legs};
+
+// What OABattleItem::piece is for a thing: its place in a suit from 1, or 0 for no armour.
+int pieceOf(const AEquipmentType &type)
+{
+	if (type.type != AEquipmentType::Type::Armor)
+		return 0;
+	const auto found = std::find(SUIT.begin(), SUIT.end(), type.body_part);
+	return found == SUIT.end() ? 0 : int(found - SUIT.begin()) + 1;
+}
+
 // The entry for a pose, or null. The pack's own lookups add an empty entry when it has none.
 template <typename Map, typename Key>
 const BattleUnitAnimationPack::AnimationEntry *entry(const Map &map, const Key &key,
@@ -69,27 +87,113 @@ const BattleUnitAnimationPack::AnimationEntry *entry(const Map &map, const Key &
 	auto way = pose->second.find(facing);
 	return way == pose->second.end() ? nullptr : way->second.get();
 }
+
+// What it takes to cut a tracer, kept between shots and frames.
+struct Tracer
+{
+	std::vector<Vec3<float>> points, colors, sum;
+	std::vector<float> squares, best;
+	std::vector<int> cut, ends;
+};
+
+// Cuts the colours of a tracer into at most four stretches so that each holds colours that are
+// alike. Leaves the place after the end of each stretch in `ends`.
+void stretches(Tracer &t)
+{
+	const auto &colors = t.colors;
+	const int count = int(colors.size()), most = std::min(4, count), row = count + 1;
+	// How far the colours from first to last stray from their mean.
+	t.sum.assign(row, Vec3<float>{0, 0, 0});
+	t.squares.assign(row, 0);
+	for (int i = 0; i < count; i++)
+	{
+		t.sum[i + 1] = t.sum[i] + colors[i];
+		t.squares[i + 1] = t.squares[i] + glm::dot(colors[i], colors[i]);
+	}
+	auto spread = [&](int first, int last)
+	{
+		const auto total = t.sum[last + 1] - t.sum[first];
+		return t.squares[last + 1] - t.squares[first] - glm::dot(total, total) / (last + 1 - first);
+	};
+	// best[k * row + i]: the least spread of the first i colours in k + 1 stretches.
+	t.best.assign(size_t(most) * row, 0);
+	t.cut.assign(size_t(most) * row, 0);
+	auto best = [&](int k, int i) -> float & { return t.best[size_t(k) * row + i]; };
+	auto cut = [&](int k, int i) -> int & { return t.cut[size_t(k) * row + i]; };
+	for (int i = 1; i <= count; i++)
+		best(0, i) = spread(0, i - 1);
+	for (int k = 1; k < most; k++)
+		for (int i = k + 1; i <= count; i++)
+		{
+			best(k, i) = best(k - 1, i - 1);
+			cut(k, i) = i - 1;
+			for (int j = k; j < i - 1; j++)
+				if (const float cost = best(k - 1, j) + spread(j, i - 1); cost < best(k, i))
+				{
+					best(k, i) = cost;
+					cut(k, i) = j;
+				}
+		}
+	// No more stretches than it takes: a tracer of one colour stays whole.
+	int used = 0;
+	while (used + 1 < most && best(used, count) > .02f * count)
+		used++;
+	t.ends.assign(used + 1, 0);
+	for (int k = used, end = count; k >= 0; end = cut(k, end), k--)
+		t.ends[k] = end;
+}
+
+// The picture of a doodad of this type at an age, as Doodad::getSprite() picks it.
+sp<Image> frameAt(const DoodadType &type, int age)
+{
+	int time = 0;
+	sp<Image> frame;
+	for (const auto &f : type.frames)
+	{
+		frame = f.image;
+		time += f.time * TICKS_MULTIPLIER;
+		if (time > age)
+			break;
+	}
+	return frame;
+}
+
+bool isGas(const UString &id)
+{
+	return id == "DOODAD_18_SMOKE" || id == "DOODAD_19_ALIEN_GAS" || id == "DOODAD_20_STUN_GAS";
+}
 } // namespace
 
 up<BattlePlugin> BattlePlugin::load()
 {
 	UString path;
-	auto plugin = mkup<BattlePlugin>();
-	plugin->library = TilePlugin::open(path);
-	if (!plugin->library)
+	auto library = TilePlugin::open(path);
+	if (!library)
 		return nullptr;
-	auto entry = reinterpret_cast<decltype(&openapoc_battle_renderer_v1)>(
-	    SDL_LoadFunction(plugin->library, "openapoc_battle_renderer_v1"));
+	auto entry = reinterpret_cast<decltype(&openapoc_battle_renderer_v2)>(
+	    SDL_LoadFunction(library, "openapoc_battle_renderer_v2"));
 	// A module that draws only the city is fine.
-	if (!entry)
+	if (!entry && SDL_LoadFunction(library, "openapoc_battle_renderer_v1"))
+		LogWarning("The battle renderer in {0} is older than the game, using classic", path);
+	auto plugin = entry ? with(entry(), path) : nullptr;
+	if (!plugin)
+	{
+		SDL_UnloadObject(library);
 		return nullptr;
-	auto api = entry();
+	}
+	plugin->library = library;
+	return plugin;
+}
+
+up<BattlePlugin> BattlePlugin::with(const OABattleRendererV2 *api, const UString &directory)
+{
+	auto plugin = mkup<BattlePlugin>();
 	// The sizes catch a module built from another version of the header.
 	if (!api || api->frameSize != sizeof(OABattleFrame) || api->unitSize != sizeof(OABattleUnit) ||
 	    !api->create || !api->destroy || !api->scene ||
-	    !(plugin->instance = api->create(path.c_str())))
+	    !(plugin->instance = api->create(directory.c_str())))
 	{
-		LogWarning("Cannot initialize battle renderer in {0}, using classic", path);
+		LogWarning("Cannot initialize battle renderer in {0}, using classic", directory);
 		return nullptr;
 	}
 	plugin->api = api;
@@ -289,16 +393,20 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 				if (auto pack = packs[u.agent->appearance].find(part);
 				    pack != packs[u.agent->appearance].end())
 					own += pack->second.id + " ";
+		const auto &animations = u.agent->type->animation_packs;
+		if (u.agent->type.id == "AGENTTYPE_MULTIWORM_EGG" &&
+		    size_t(u.agent->appearance) < animations.size())
+			own += animations[u.agent->appearance].id;
 		o.look = own.c_str();
-		static const std::array<BodyPart, 5> order{BodyPart::Body, BodyPart::Helmet,
-		                                           BodyPart::LeftArm, BodyPart::RightArm,
-		                                           BodyPart::Legs};
-		for (size_t i = 0; i < order.size(); i++)
-			if (auto worn = u.agent->getFirstItemInSlot(AgentType::getArmorSlotType(order[i])))
+		for (size_t i = 0; i < SUIT.size(); i++)
+			if (auto worn = u.agent->getFirstItemInSlot(AgentType::getArmorSlotType(SUIT[i])))
 				o.armour[i] = worn->type.id.c_str();
 		const auto &held = u.displayedItem;
 		if (held)
+		{
 			o.item = held.id.c_str();
+			o.itemPiece = pieceOf(*held);
+		}
 		put(o.position, u.position * TEXELS);
 		o.facing = std::atan2(float(u.facing.x), float(-u.facing.y));
 		o.body = int(u.current_body_state);
@@ -311,6 +419,11 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		                 : 1;
 		const auto movement = u.usingLift ? MovementState::None : u.current_movement_state;
 		o.gait = int(movement);
+		// The game has one state for a step to either side. With the north ahead, the east is
+		// to the right.
+		if (const auto way = u.goalPosition - u.position;
+		    movement == MovementState::Strafing && way.y * u.facing.x - way.x * u.facing.y > 0)
+			o.gait = OA_STRAFE_RIGHT;
 		using Pack = BattleUnitAnimationPack;
 		const auto wield = !held              ? ItemWieldMode::None
 		                   : held->two_handed ? ItemWieldMode::TwoHanded
@@ -345,9 +458,10 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		}
 		if (u.current_hand_state != HandState::AtEase || u.target_hand_state != HandState::AtEase)
 		{
-			// A floor is 40 pixels high and a tile 24 texels of 1.633 as wide.
-			const Vec3<float> to = u.targetTile - Vec3<int>(u.position);
-			o.aim = std::atan2(to.z * 1.361f, std::hypot(to.x, to.y));
+			// A large unit aims from its upper tile, as in Classic.
+			const Vec3<float> to =
+			    u.targetTile - Vec3<int>(u.position) - Vec3<int>{0, 0, u.isLarge() ? 1 : 0};
+			o.aim = std::atan2(to.z * OA_AIM_RISE, std::hypot(to.x, to.y));
 		}
 		o.phase = float(std::hash<std::string>{}(id) % 1000) / 100;
 		// A shadow that found nothing below the unit lies on the bottom of the map.
@@ -382,18 +496,29 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 			continue;
 		OABattleItem o{};
 		o.type = item->item->type.id.c_str();
+		o.piece = pieceOf(*item->item->type);
 		put(o.position, item->position * TEXELS);
 		// Any angle will do, as long as it stays.
 		o.facing = std::fmod(item->position.x * 1.7f + item->position.y * 2.9f, 2 * PI);
 		items.push_back(o);
 	}
 
+	// Tiles whose smoke or gas has settled, with the kind of puff that brings it. That puff
+	// has done its work there; one of another gas has not.
+	std::vector<std::tuple<int, int, int, UString>> settled;
+	auto tile = [](Vec3<float> at, const UString &puff)
+	{
+		return std::make_tuple(int(std::floor(at.x)), int(std::floor(at.y)), int(std::floor(at.z)),
+		                       puff);
+	};
 	for (const auto &h : battle.hazards)
 	{
 		if (!h->tileObject || h->ticksUntilVisible > 0 || !shown(h->position.z) ||
 		    !visible(h->position))
 			continue;
 		const bool fire = h->hazardType->fire;
+		if (!fire)
+			settled.push_back(tile(h->position, h->hazardType->doodadType.id));
 		// Scheduled fires advance their overlay, not the legacy age counter.
 		const int stage = BattleHazard::fireOverlayStage(h->fireOverlay);
 		const float strength =
@@ -418,52 +543,176 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 			shine(h->position + Vec3<float>{0, 0, .3f}, h->position + Vec3<float>{0, 0, .3f},
 			      flame * (.16f + .84f * strength), 70, Burning::draft(seconds, cloud.seed));
 	}
+	// The first doodad of an explosion is the picture of its weapon, or of a payload when the
+	// weapon has none, whatever the explosion spreads. It stands on the corner of the tile.
+	// Remember what it started, for it may outlive the explosion.
+	for (const auto &d : battle.doodads)
+	{
+		if (centres.count(d))
+			continue;
+		for (const auto &e : battle.explosions)
+			if (d->position == Vec3<float>(e->position))
+			{
+				centres[d] = e->damageType->explosionDoodad.id;
+				break;
+			}
+	}
+	for (auto c = centres.begin(); c != centres.end();)
+		c = c->first.expired() ? centres.erase(c) : std::next(c);
+	// A puff of smoke or gas: it does not burn and gives no light. It grows with its picture
+	// into the cloud that the hazard leaves on the tile, which takes over a moment before the
+	// puff ends.
+	auto puff =
+	    [&](Vec3<float> at, const UString &type, const sp<Image> &picture, float alpha, float seed)
+	{
+		if (std::find(settled.begin(), settled.end(), tile(at, type)) != settled.end())
+			return;
+		const auto [color, light, radius] = hue(picture, palette);
+		if (radius <= 0)
+			return;
+		OACloud cloud{};
+		cloud.kind = OA_SMOKE;
+		put(cloud.position, at * TEXELS);
+		cloud.radius = std::clamp(radius / 1.41f, 8.f, 15.f);
+		put(cloud.color, color * light);
+		cloud.alpha = alpha;
+		cloud.seed = seed;
+		clouds.push_back(cloud);
+	};
 	for (const auto &d : battle.doodads)
 	{
 		auto picture = d->tileObject ? d->getSprite() : nullptr;
 		if (!picture || !shown(d->position.z) || !visible(d->position))
 			continue;
+		const float seed = std::fmod(d->position.x * .37f + d->position.y * .71f, 1.f),
+		            left = float(d->lifetime - d->age);
+		const auto &id = d->type.id;
+		const auto centre = centres.find(d);
+		if (isGas(id))
+		{
+			puff(d->position, id, picture, std::clamp(left / (4 * TICKS_MULTIPLIER), 0.f, 1.f),
+			     seed);
+			continue;
+		}
+		if (centre != centres.end() && isGas(centre->second))
+		{
+			// A grenade of smoke or gas: no fire here, but the first puff of what it spreads,
+			// in the middle of the tile like those that follow.
+			const StateRef<DoodadType> gas{&state, centre->second};
+			puff(d->position + Vec3<float>{.5f, .5f, .5f}, centre->second,
+			     frameAt(*gas, int(d->age)), std::clamp(left / TICKS_MULTIPLIER, 0.f, 1.f), seed);
+			continue;
+		}
 		const auto [color, light, radius] = hue(picture, palette);
+		// An empty picture shows nothing and lights nothing.
+		if (radius <= 0)
+			continue;
 		OACloud cloud{};
-		cloud.kind = OA_BLAST;
+		// The tiles of an explosion are one fireball, a hit stands alone.
+		cloud.kind = centre != centres.end() || id.rfind("DOODAD_BATTLE_EXPLOSION_", 0) == 0
+		                 ? OA_FIREBALL
+		             : id == "DOODAD_27_SHIELD" ? OA_SHIELD
+		                                        : OA_BLAST;
 		put(cloud.position, d->position * TEXELS);
 		// The classic view shows a texel along the ground as 1.41 pixels.
 		cloud.radius = radius / 1.41f;
 		put(cloud.color, color);
 		cloud.age = d->lifetime > 0 ? std::min(1.f, float(d->age) / d->lifetime) : 0;
 		cloud.alpha = light;
-		cloud.seed = std::fmod(d->position.x * .37f + d->position.y * .71f, 1.f);
+		cloud.seed = seed;
 		clouds.push_back(cloud);
 		shine(d->position, d->position, color * light * (1 - cloud.age), 30 + cloud.radius * 4);
 	}
+	// What the player may see of a shot: discovered, and on the floors on show.
+	auto seen = [&](Vec3<float> at) { return visible(at) && shown(at.z); };
+	// Whether the straight line between two points that are in sight stays in sight.
+	auto clear = [&](Vec3<float> from, Vec3<float> to)
+	{
+		const int steps = int(std::ceil(glm::length(to - from) / .2f));
+		for (int i = 1; i < steps; i++)
+			if (!seen(from + (to - from) * (float(i) / steps)))
+				return false;
+		return true;
+	};
+	static thread_local Tracer tracer;
+	int tracers = 0;
 	for (const auto &shot : battle.projectiles)
 	{
 		if (!shot->tileObject || shot->delay_ticks_remaining > 0 ||
 		    shot->projectile_sprites.empty() || shot->spritePositions.empty())
 			continue;
+		// The pictures trail the projectile itself by up to a step. Neither may be out of sight.
 		const auto head = shot->spritePositions.front();
-		// Only the stretch in view.
-		auto tail = head;
+		if (!seen(shot->position) || !seen(head))
+			continue;
+		// Only the stretch in view, each point with its picture as the classic view pairs them.
+		auto &points = tracer.points, &colors = tracer.colors;
+		points.clear();
+		colors.clear();
+		auto sprite = shot->projectile_sprites.begin();
 		for (const auto &point : shot->spritePositions)
 		{
-			if (!visible(point))
+			if (!seen(point))
 				break;
-			tail = point;
+			if (sprite == shot->projectile_sprites.end())
+			{
+				// A beam repeats its pictures along a longer tail, a missile ends.
+				if (shot->type == Projectile::Type::Missile)
+					break;
+				sprite = shot->projectile_sprites.begin();
+			}
+			// A gap in the pictures takes the colour before it.
+			if (*sprite)
+				colors.resize(points.size() + 1, hue(*sprite, palette).color);
+			else if (!colors.empty())
+				colors.push_back(colors.back());
+			points.push_back(point);
+			sprite++;
 		}
-		if (!visible(head) || !shown(head.z))
+		if (colors.empty())
 			continue;
-		sp<Image> picture;
-		for (const auto &sprite : shot->projectile_sprites)
-			if (sprite && !picture)
-				picture = sprite;
-		const auto color = hue(picture, palette).color;
-		OAShot o{};
-		put(o.from, tail * TEXELS);
-		put(o.to, head * TEXELS);
-		put(o.color, color);
-		o.width = shot->type == Projectile::Type::Missile ? 1.6f : .8f;
-		shots.push_back(o);
-		shine(head, tail, color, 70);
+		colors.resize(points.size(), colors.back());
+		// From the head, a stretch for each colour along the tail. Two colours meet halfway
+		// between their pictures, so that a colour with one picture has a length too.
+		const float width = shot->type == Projectile::Type::Missile ? 1.6f : .8f;
+		Vec3<float> glow{0, 0, 0}, start = head;
+		int first = 0, parts = 0;
+		stretches(tracer);
+		for (const int end : tracer.ends)
+		{
+			const auto finish =
+			    end < int(points.size()) ? (points[end - 1] + points[end]) * .5f : points.back();
+			// A bent tail may cut a corner that nobody has seen. End the tracer before it.
+			if (!clear(start, finish))
+				break;
+			Vec3<float> color{0, 0, 0};
+			for (int i = first; i < end; i++)
+				color += colors[i] / float(end - first);
+			OAShot o{};
+			put(o.to, start * TEXELS);
+			put(o.from, finish * TEXELS);
+			put(o.color, color);
+			o.width = parts ? -width * .5f : width;
+			shots.push_back(o);
+			glow += color;
+			parts++;
+			first = end;
+			start = finish;
+		}
+		if (!parts)
+		{
+			// Its head at least is in sight.
+			OAShot o{};
+			put(o.to, head * TEXELS);
+			put(o.from, head * TEXELS);
+			put(o.color, colors.front());
+			o.width = width;
+			shots.push_back(o);
+			glow = colors.front();
+			parts = 1;
+		}
+		tracers++;
+		shine(head, start, glow / float(parts), 70);
 	}
 
 	// The brightest lights near the middle of the view, as many as the shaders take.
@@ -524,11 +773,19 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	    result.height != size.y)
 	{
 		LogWarning("The live 3D battle cannot be drawn, using the classic view");
-		failed = true;
+		failed = !retry.again();
 		return false;
 	}
-	count = {int(parts.size()),  int(moving.size()), int(units.size()),  int(items.size()),  0,
-	         int(clouds.size()), int(shots.size()),  int(lights.size()), frame.outdated != 0};
+	retry.success();
+	count = {int(parts.size()),
+	         int(moving.size()),
+	         int(units.size()),
+	         int(items.size()),
+	         0,
+	         int(clouds.size()),
+	         tracers,
+	         int(lights.size()),
+	         frame.outdated != 0};
 	// What is missing from the picture could still shoot, be shot at or be picked up.
 	auto whole = [&](const auto &things)
 	{

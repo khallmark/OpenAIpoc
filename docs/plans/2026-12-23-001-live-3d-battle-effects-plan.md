@@ -1,7 +1,8 @@
 # Plan: finish weapon, fire and smoke effects in the live 3D battle
 
-Status: waiting for Kevin's approval. Nothing here is in the game yet. A rough trial of 8a and 8b
-ran in a scratch copy.
+Status: steps 8a and 8b are done on `khallmark/live3d-battle-effects`, with
+`tests/test_battle_effects.cpp` and before and after captures of the same battle moments. Steps 8c
+to 8g wait for Kevin's approval.
 
 The live 3D battle already draws shots, blasts, fire and smoke, and holds them to the
 game's clock. Three faults change what a player can read, so fix those first:

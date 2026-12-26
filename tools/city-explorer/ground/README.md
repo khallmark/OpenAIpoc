@@ -310,6 +310,24 @@ goes when the wall breaks or is hidden. Only parts that stand still are drawn, s
 `screen` and `blink` don't work there, and a fixture lights its room only if
 `lamps.js` lists its wall sprite.
 
+Some wall sprites, such as the Temple's piers, have a block deeper than a plain wall. It
+would bury the model. `behind` on a copy names a plain wall sprite of the same side and
+tileset, and Enhanced and the game draw the block as thin as that wall. Only the picture
+changes: shots, damage and Vanilla keep the block. So does the wall when its file is missing.
+
+Where the sprite is the whole wall, such as the rib gate in `group-alien-ribs.js`, add
+`replaces:true`. The model is then drawn instead of the wall, also while a door slides in
+the game. Leave out `at`, and build the model in its place in the tile, up to the edges
+that meet other walls.
+
+A railing is a wall by itself. A kind with `fence:true`, such as those in
+`group-railings.js`, replaces the whole wall with its model, in the wall's own slot. So it
+breaks, falls and hides like the wall it stands for. Each copy names one wall sprite, and
+`fences` in `props.js` lists them. Railings of the decks and stairs meet at the corners of
+their tiles, up to one step past the edge, so the kind has `over:2`. Those on ramp sprites
+`08F74` and `08F76` to `08F78` are part of the slope and stay with it. For the game,
+`live.mjs` makes the model the shape of the wall itself, at full detail.
+
 On alien maps and in craft, bright saturated paint glows and pulses like living tissue. Set
 `dull:true` on a kind whose library model is only painted that way. Its lamps still shine.
 
@@ -347,6 +365,11 @@ back to the source tiles preserves incomplete vehicles on the assembly line.
 When a flyer lacks a complete 4 × 8 footprint, its exposed components use
 their own sprites and modeled seats and controls. Complete flyers still use
 the joined artwork.
+
+A whole vehicle floor has one composite sprite, so a library model can't tell its tiles
+apart. `parked-vehicles.js` finds the original ones: in the unbaked viewer by their place in
+the sprite list, in the baked maps by their meshes, which are still in the order of the
+atlas. The fan shafts and lids of the Power Station need it in Enhanced.
 
 The Ufopaedia illustrations `03POLIC2`, `04POLICE`, `18PHEONX`, `07TAXI2`
 and `10TRANS1` show vehicle profiles and front views. Directional city sprites

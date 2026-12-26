@@ -5,7 +5,8 @@ import {isDeepStrictEqual} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
 import {chairPose, chairRuns, placeChair} from './chairs.js';
-import {allModels, bindings, bodyOf, copyOf, families, fittedModel, fixtures, inks, objects, piecesOf, propModels, shapeOf, styles, wholes} from './props.js';
+import {allModels, bindings, bodyOf, copyOf, families, fences, fittedModel, fixtures, inks, objects, piecesOf, propModels, shapeOf, styles, wholes} from './props.js';
+import {vehicleTiles} from './props/enhanced/parked-vehicles.js';
 import {groups, kinds} from './props/enhanced/index.js';
 import {place} from './shapes.js';
 import {loadModels} from './library.js';
@@ -228,9 +229,10 @@ for (const {id, count} of sets) {
             .filter(s=>(map.instances[4*s+3]&3)===3 && own.has(map.instances[4*s+3]>>3)).map(s=>[s,b.start*8>=vertices.length])));
         const broken=new Set();
         for (const key of Object.keys(pack.sectors).filter(k=>!k.startsWith('cap'))) {
-            const map=scene(pack,key), shown=rich.scene(map), slots=drawnNew(map,shown), whole=wholes(map,own), tagAt=s=>own.get(map.instances[4*s+3]>>3);
+            const original=scene(pack,key), shown=rich.scene(original), map=vehicleTiles(original,id.slice(0,2));
+            const slots=drawnNew(map,shown), whole=wholes(map,own), tagAt=s=>own.get(map.instances[4*s+3]>>3);
             // A traced lamp counted here would take light from the props beside it.
-            for (const {cell} of shown.glows) assert(!fixed.has(map.instances[cell+3]>>3),`${id} ${key}: a traced lamp also lights the room as a prop`);
+            for (const {cell} of shown.glows) assert(!fixed.has(original.instances[cell+3]>>3),`${id} ${key}: a traced lamp also lights the room as a prop`);
             for (const [s,fresh] of slots) {
                 assert.equal(fresh,whole.has(s),`${id} ${key}: ${tagAt(s)} drawn with the wrong model`);
                 if (!fresh) loose[tagAt(s)]=(loose[tagAt(s)] ?? 0)+1;
@@ -240,10 +242,19 @@ for (const {id, count} of sets) {
             // A lamp hangs on its wall once, and the wall is still drawn behind it.
             const slotsOf=list=>list.flatMap(b=>Array.from({length:b.copies},(_,n)=>b.offset/8+n)).sort((a,b)=>a-b);
             const hung=slotsOf(shown.batches.filter(b=>b.fixture));
-            assert.deepEqual(hung,[...Array(map.instances.length/4).keys()].filter(s=>(map.instances[4*s+3]&3)!==3 && fixtures.has(tagAt(s))),`${id} ${key}: fixtures`);
+            assert.deepEqual(hung,[...Array(map.instances.length/4).keys()].filter(s=>(map.instances[4*s+3]&3)!==3 && fixtures.has(tagAt(s)) && !fixtures.get(tagAt(s)).family.replaces),`${id} ${key}: fixtures`);
             const kept=new Set(slotsOf(shown.batches.filter(b=>!b.fixture && b.start*8<vertices.length)));
             assert(hung.every(s=>kept.has(s)),`${id} ${key}: a fixture took the place of its wall`);
-            for (const s of hung) { const {name}=fixtures.get(tagAt(s)).family; placedObjects[name]=(placedObjects[name] ?? 0)+1; }
+            // A kind that replaces its wall is drawn instead of it.
+            const stood=[...Array(map.instances.length/4).keys()].filter(s=>(map.instances[4*s+3]&3)!==3 && fixtures.get(tagAt(s))?.family.replaces);
+            const fresh=new Set(slotsOf(shown.batches.filter(b=>!b.fixture && b.start*8>=vertices.length)));
+            assert(stood.every(s=>fresh.has(s) && !kept.has(s)),`${id} ${key}: a wall is still drawn under its model`);
+            for (const s of [...hung,...stood]) { const {name}=fixtures.get(tagAt(s)).family; placedObjects[name]=(placedObjects[name] ?? 0)+1; }
+            // A railing is drawn once, by its model alone.
+            const railed=slotsOf(shown.batches).filter(s=>map.instances[4*s+3]&3 && (map.instances[4*s+3]&3)!==3 && fences.has(tagAt(s)));
+            assert.deepEqual(railed,[...Array(map.instances.length/4).keys()].filter(s=>map.instances[4*s+3]&3 && (map.instances[4*s+3]&3)!==3 && fences.has(tagAt(s))),`${id} ${key}: railings`);
+            assert(!railed.some(s=>kept.has(s)),`${id} ${key}: a railing kept its old shape`);
+            for (const s of railed) { const {name}=fences.get(tagAt(s)).family; placedObjects[name]=(placedObjects[name] ?? 0)+1; }
             // Repeat one tile in place of another: that object goes back to its old shape.
             for (const [s,{object,tile}] of whole) {
                 const {optional,tags:allowed}=object.tiles[tile], trial=objects.indexOf(object)+'/'+tile;

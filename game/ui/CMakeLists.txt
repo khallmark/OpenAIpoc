@@ -235,7 +235,8 @@ if(CITY_RENDERER_JS)
 		foreach(name EGL GLESv2)
 			find_library(ANGLE_${name} ${name} PATHS "${ANGLE_DIR}/lib" NO_DEFAULT_PATH)
 		endforeach()
-		if(ANGLE_EGL AND ANGLE_GLESv2)
+		if(ANGLE_EGL AND ANGLE_GLESv2 AND EXISTS "${ANGLE_DIR}/include/EGL/egl.h"
+				AND EXISTS "${ANGLE_DIR}/include/GLES3/gl3.h")
 			add_library(OpenGL::EGL SHARED IMPORTED GLOBAL)
 			add_library(OpenGL::GLES3 SHARED IMPORTED GLOBAL)
 			set_target_properties(OpenGL::EGL PROPERTIES IMPORTED_LOCATION "${ANGLE_EGL}")
@@ -295,7 +296,7 @@ if(CITY_RENDERER_JS)
 				DEPENDS "${CITY_RENDERER_JS}" "${city_dir}/models/live.js" "${city_dir}/reflections.js"
 					"${city_dir}/portals.js" "${city_dir}/curtain.js"
 					${shader_inputs} VERBATIM)
-			add_library(OpenApoc_Live3d MODULE EXCLUDE_FROM_ALL tileview/live3d/plugin.cpp
+			add_library(OpenApoc_Live3d MODULE tileview/live3d/plugin.cpp
 				tileview/live3d/air.cpp tileview/live3d/alien.cpp tileview/live3d/fleet.cpp
 				tileview/live3d/gates.cpp tileview/live3d/toronto.cpp
 				tileview/citybaked.cpp tileview/citygl.cpp
@@ -336,6 +337,7 @@ if(CITY_RENDERER_JS)
 					"${CMAKE_SOURCE_DIR}/tools/bake_battle_models.py"
 					${ground_inputs} ${stamp_inputs} VERBATIM)
 			target_sources(OpenApoc_Live3d PRIVATE tileview/live3d/battle.cpp
+				tileview/live3d/effects.cpp
 				tileview/live3d/battletiles.cpp tileview/live3d/people.cpp tileview/groundgl.cpp
 				tileview/groundmesh.cpp tileview/groundfx.cpp tileview/groundlighting.cpp
 				tileview/groundmotion.cpp "${battle_out}/groundshaders.h"

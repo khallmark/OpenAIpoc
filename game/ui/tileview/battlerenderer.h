@@ -47,14 +47,19 @@ extern "C"
 		OA_FIRING
 	};
 
+// How much higher than far a target one floor up and one tile away is drawn: a floor is 40
+// pixels high and a tile 24 texels of 1.633 as wide.
+#define OA_AIM_RISE 1.361f
+
 	enum OAGait
 	{
 		OA_STILL,
 		OA_WALK,
 		OA_RUN,
-		OA_STRAFE,
+		OA_STRAFE, // to its left
 		OA_BACKWARD,
-		OA_BRAINSUCK
+		OA_BRAINSUCK,
+		OA_STRAFE_RIGHT
 	};
 
 	typedef struct OABattleUnit
@@ -68,11 +73,12 @@ extern "C"
 		float bodyDone, handDone;               // how far the change is, 0 to 1
 		int32_t gait;                           // OAGait
 		float stride;                           // place in the walking cycle, 0 to 1
-		float aim;                              // radians above level
+		float aim;                              // radians above level, as drawn: OA_AIM_RISE
 		float phase;                            // keeps idle units out of step
 		float ground;                           // height of its shadow; negative for none
 		int32_t large, cloaked, lift;           // lift: on a lift, whose beam must not hide it
 		int32_t drawn;                          // written by the renderer: OADrawn
+		int32_t itemPiece;                      // of `item`, as OABattleItem::piece
 	} OABattleUnit;
 
 	typedef struct OABattleItem
@@ -80,13 +86,22 @@ extern "C"
 		const char *type; // AEQUIPMENTTYPE_*
 		float position[3], facing;
 		int32_t drawn; // written by the renderer: OADrawn
+		// Which piece of a suit of armour it is, counted from 1 in the order of
+		// OABattleUnit::armour. 0 for anything else, which is its whole model.
+		int32_t piece;
 	} OABattleItem;
 
 	enum OACloudKind
 	{
 		OA_FIRE,
 		OA_SMOKE,
-		OA_BLAST
+		OA_BLAST, // a hit, alone on its tile
+		// One tile of an explosion that spreads: its neighbours come the same way, and together
+		// they are one fireball. A module older than this kind draws it as a cloud.
+		OA_FIREBALL,
+		// The shield of a unit as it breaks: arcs around a ball, not a fire. The same goes for
+		// a module older than this kind.
+		OA_SHIELD
 	};
 
 	typedef struct OACloud
@@ -97,6 +112,9 @@ extern "C"
 		float seed;
 	} OACloud;
 
+	// A stretch of a projectile in one colour, `to` nearer its head. A projectile comes head
+	// first, as one stretch for each colour along its tail. `width` is negative on a stretch
+	// that continues the one before it. A stretch without length is a head alone.
 	typedef struct OAShot
 	{
 		float from[3], to[3], color[3], width;
@@ -131,7 +149,10 @@ extern "C"
 		int32_t outdated; // written by the renderer: its packs were baked from other models
 	} OABattleFrame;
 
-	typedef struct OABattleRendererV1
+	// The number in these two names goes up with every change to what the structures above
+	// mean. The sizes alone do not tell: pieces of armour and the step to the right, which
+	// made this the second version, went into bytes that were there before.
+	typedef struct OABattleRendererV2
 	{
 		uint32_t frameSize, unitSize; // sizeof(OABattleFrame), sizeof(OABattleUnit)
 		void *(*create)(const char *modDirectory);
@@ -139,9 +160,9 @@ extern "C"
 		// Fill an opaque image of the frame's size. Return zero to have the game draw this frame
 		// in the classic view, with classic picking.
 		int (*scene)(void *instance, OABattleFrame *frame, OATileImage *image);
-	} OABattleRendererV1;
+	} OABattleRendererV2;
 
-	const OABattleRendererV1 *openapoc_battle_renderer_v1(void);
+	const OABattleRendererV2 *openapoc_battle_renderer_v2(void);
 
 #ifdef __cplusplus
 }

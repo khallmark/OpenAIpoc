@@ -123,9 +123,45 @@ Re-run extraction after changing the extractor or replacing `cd.iso`:
 cmake --build build --target extract-data
 ```
 
-On macOS, the build copies OpenApoc `data/` into `OpenApoc.app/Contents/Resources/data` and **excludes** `cd.iso` / `*.iso` / `*.cue` / `*.bin` (the original game must stay user-supplied). If `open` launches an empty bundle, run `extract-data` again after the `.app` exists.
+### Install and play Live 3D
 
-Finder launch (`open ./build/bin/OpenApoc.app`) uses Resources for OpenApoc data and `~/Library/Application Support/OpenApoc/OpenApoc/` for settings, saves, and the CD path. The first run opens a file panel if the CD is missing. CLI `--Framework.Data` / `--Framework.CD` still override. `portable.txt` keeps the cwd-relative layout for terminal work.
+For a release build keep the extractor enabled and configure with `-DEXTRACT_DATA=OFF`
+to build without a CD. Install Node 22.12+ and the EGL and GLES3 development libraries
+before configuring. On Apple silicon run `tools/fetch_angle.sh` first for the default
+`build/angle` location. With those dependencies the normal build includes Live 3D.
+Without them the same player command extracts the base game and starts Classic.
+
+After building, install to a clean prefix with `cmake --install build --prefix "$PWD/stage"`.
+The macOS app contains the extractor in `Contents/MacOS` and the kit and mod under
+`Contents/Resources/data`. Other desktop installs use `bin` and `share/OpenApoc`.
+
+**Player command** — use Python 3.10+, uv and Node 22.12+ with your own full CD image.
+From the installation prefix on macOS run
+
+```sh
+python3 OpenApoc.app/Contents/Resources/data/kit/tools/play_live3d.py "/path/to/cd.iso"
+```
+
+On other desktops substitute `share/OpenApoc/kit/tools/play_live3d.py` for the script path.
+Use the same command on subsequent launches. The first run extracts base data, bakes
+city models, battle terrain with prop textures, and battle models, then launches with
+`--Game.Mods=base:live3d --Game.TileRenderer=live3d`. The city starts in Classic while the
+mesh loads. The launcher checks the city model stamp and refreshes outdated models.
+It also bakes the battle packs again after an update of their models or scripts. Direct
+executable launches bypass both checks. Add `--rebuild` after upgrading the extractor to
+repeat extraction and all three bakes.
+
+Keep `~/.openapoc/private/` private. It contains the extracted data and generated packs.
+Distribute only an app built with `-DEXTRACT_DATA=OFF`. With `EXTRACT_DATA=ON`, the default,
+the macOS app also holds the base game extracted on this machine, so that it opens from
+Finder. Never package that app, the checkout's data or the build mod directories.
+The resource lists in `cmake/public-data.txt`, `cmake/public_data.cmake` and
+`cmake/live3d_inputs.cmake` select the public files, including the two authored scenery
+files. Update these lists when adding resources and run `python3 -B tests/test_live3d_release.py`.
+Set `OPENAPOC_TEST_PREFIX` to a clean Live 3D install prefix to also load the installed
+module and check its exported entry point. Run that check away from the build tree.
+
+### Window and display
 
 The window is resizable. `Framework.Screen.Width`/`Height` of `0` means desktop size. Mode is `windowed`, `fullscreen` (exclusive), or `borderless`. F11 or Alt+Enter toggles windowed ↔ borderless. City and battle tiles stay 1:1 with **window points** so a larger window shows more of the map; HiDPI backing-store pixels are one GPU upscale, not extra tile work. Forms stay at original 640-wide layout and are integer-scaled (`Framework.Screen.UiScale`, `0` = auto: 1× below 2560-wide, then `width/1280`). `Framework.Screen.AutoScale` is the older “scale the whole game to ~1280-wide” path and keeps UI and map tied together. Bundle first launch (no saved Screen.* overrides) uses native borderless + auto UI scale.
 
@@ -234,7 +270,7 @@ Or run task `openapoc: regen compare report`.
 
 Without `portable.txt`, logs and settings go to `~/Library/Application Support/OpenApoc/OpenApoc/`.
 
-`open ./build/bin/OpenApoc.app` is supported after a successful build but may resolve `./data` incorrectly depending on launch cwd. Prefer the Mach-O command above when debugging data-path issues.
+For an installed app, use the [player command](#install-and-play-live-3d) to provision private data first. Finder alone cannot bake the packs.
 
 On some Macs GLES 3.0 context creation fails; OpenApoc falls back to the GL 2.0 renderer automatically.
 
@@ -380,5 +416,5 @@ Debug: [`.vscode/launch.json`](../.vscode/launch.json) — **OpenApoc (lldb)** w
 | Configure cannot find Qt6 | `CMAKE_PREFIX_PATH` includes `$(brew --prefix qt@6)`; Qt `bin` on `PATH` |
 | Black window / missing palette | Log for `Failed to open palette`; confirm ISO mount, not `XCOMA/` |
 | `No functional renderer found` | OpenGL.framework from CLT SDK; check configure log for OpenGL warnings |
-| Empty `.app` from Finder | `cmake --build build --target extract-data` after build |
+| Empty `.app` from Finder | Run the [player command](#install-and-play-live-3d) with the full ISO |
 | Extractor CRC warnings | Expected if not using Steam ISO; fatal if `xcom3/...` files are missing |

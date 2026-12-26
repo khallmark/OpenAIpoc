@@ -112,6 +112,11 @@ static bool followFade()
 		             "All of that tower must fade, and nothing of the one behind, at {0}", z);
 	TEST_REQUIRE(!fade.open({53, 53, 0}) && !fade.open({54, 53, 1}),
 	             "The ground and the tree must stay");
+	// The repaired storey joins a tower that is already fading.
+	input.layout[cell(53, 53, 8)] = 200;
+	fade.update(input, camera, &between, {});
+	TEST_REQUIRE(fade.open({53, 53, 8}) && fade.open({53, 53, 3}),
+	             "Repair must extend the fade without restarting it");
 	const Vec3<double> behind{44.5 * 32, 44.5 * 32, 16};
 	camera.pitch = 12;
 	watch(&behind, .5f);

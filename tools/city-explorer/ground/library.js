@@ -36,7 +36,14 @@ export function readModel(buffer, spins=true) {
         const {bufferView,byteOffset=0,componentType,type,count}=doc.accessors[index], view=doc.bufferViews[bufferView];
         const Type=TYPES[componentType], n=WIDTH[type], step=view.byteStride ?? n*Type.BYTES_PER_ELEMENT;
         const at=start+(view.byteOffset ?? 0)+byteOffset;
-        return i=>new Type(buffer.slice(at+i*step,at+i*step+n*Type.BYTES_PER_ELEMENT));
+        const bytes=Type.BYTES_PER_ELEMENT;
+        if (at%bytes===0 && step%bytes===0) {
+            const values=new Type(buffer,at,count ? (count-1)*step/bytes+n : 0), stride=step/bytes;
+            return n===1 ? i=>values[i*stride] : i=>values.subarray(i*stride,i*stride+n);
+        }
+        // Unaligned components cannot be addressed by a typed array.
+        const get=head['get'+Type.name.slice(0,-5)].bind(head);
+        return n===1 ? i=>get(at+i*step,true) : i=>Array.from({length:n},(_,k)=>get(at+i*step+k*bytes,true));
     }
     const faces=[], levels=(doc.scenes[doc.scene ?? 0].extras?.openapoc?.levels?.errors ?? []).map(error=>({error,faces:[]}));
     const materials=doc.materials.map(({name,emissiveFactor=[0,0,0],extensions,pbrMetallicRoughness:p={}})=>{
@@ -57,7 +64,7 @@ export function readModel(buffer, spins=true) {
                 at:turn(move(m,at(i),1)),normal:turn(move(m,normal(i),0)),uv:uv ? [...uv(i)] : [0,0]}));
             const add=(to,index)=>{
                 const spot=read(index);
-                for (let i=0;i<doc.accessors[index].count;i+=3) to.push({material,...spin,corners:[0,1,2].map(k=>corners[spot(i+k)[0]])});
+                for (let i=0;i<doc.accessors[index].count;i+=3) to.push({material,...spin,corners:[0,1,2].map(k=>corners[spot(i+k)])});
             };
             add(faces,indices);
             const steps=node.extensions?.MSFT_lod?.ids;
