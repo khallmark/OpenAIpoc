@@ -6,6 +6,8 @@ Points are map units round the model's origin: x and y as on the map, z up from
 the ground. The craft of the viewers stop at every face, so both buildings keep
 to the closed surface of the models they replace: LIMIT holds its radius, every
 10 degrees. The outermost ridges lie on it and relief only cuts inward.
+Above 33 the Spawning Chamber follows the original's plain bell instead, which is
+up to 4 units wider at 40 and up to 2 narrower at 56: one radius fits all angles.
 
 The scene keeps a separate copy of the paint under each quad and four texels
 more each way. A quad therefore covers 4 x 4 whole texels, and all windows, all
@@ -63,21 +65,19 @@ SPAWNING_LIMIT = """
 28 324 311 299 322 315 298 312 325 305 307 321 329 316 307 326 327 313 305 321 315 298 314 325 303 310 324 307 308 325 330 313 310 328 325 308 307
 30 318 304 293 318 311 291 305 319 298 302 321 324 307 300 318 324 309 297 314 308 291 309 320 296 304 318 298 302 323 324 305 303 324 323 304 300
 32 305 291 283 309 302 280 293 306 284 291 313 314 302 298 307 316 301 285 303 295 281 298 310 283 292 306 284 292 315 312 301 300 313 315 293 285
-34 279 270 263 290 280 261 270 278 269 270 291 292 286 283 288 295 266 269 283 271 265 275 287 262 269 278 271 268 293 292 285 285 292 291 269 269
-36 254 246 240 245 241 240 246 253 252 242 236 239 247 247 243 237 234 249 256 248 241 244 248 240 246 255 252 241 237 241 246 250 242 233 243 254
-38 232 225 221 223 222 220 227 230 232 222 219 219 223 228 220 220 220 230 229 228 221 221 220 220 226 230 232 223 219 220 228 224 220 220 223 231
-40 214 207 204 204 204 204 208 214 209 201 202 204 208 209 206 203 200 206 213 209 202 204 204 203 207 214 210 202 203 206 210 210 206 203 202 208
-42 190 182 185 191 191 184 181 191 192 186 188 189 192 193 190 189 187 190 193 183 181 191 191 187 182 190 193 187 189 191 193 193 191 189 187 193
-44 173 165 173 182 183 171 165 173 175 175 179 181 183 183 181 180 178 175 175 165 169 182 181 175 165 171 175 176 181 182 183 184 183 181 174 176
-46 165 158 169 177 178 166 159 166 174 175 178 178 181 182 179 178 176 174 168 159 164 178 177 171 159 166 174 176 180 180 182 183 180 178 177 175
-49 167 156 164 170 172 160 156 168 175 182 179 179 182 183 179 179 183 179 169 157 159 171 168 166 156 168 174 184 181 179 183 183 181 181 184 176
-52 173 161 160 167 166 158 163 173 185 192 185 185 184 180 186 184 191 190 175 162 157 165 168 161 159 174 184 192 186 186 183 182 187 187 192 183
-54 176 166 163 171 168 163 167 176 187 192 186 188 181 176 186 186 190 191 178 170 161 168 172 163 166 175 188 193 187 188 180 179 188 187 192 188
-56 170 160 155 167 162 155 161 169 183 186 182 184 175 172 182 181 185 187 172 163 153 162 168 156 159 169 183 187 182 184 175 174 185 182 188 183
-57.5 153 138 138 156 149 137 139 154 171 173 172 173 169 167 174 173 173 173 158 146 135 147 157 139 141 154 171 174 173 175 170 169 176 172 175 170
-58.5 127 111 120 138 132 119 115 131 153 158 159 163 159 157 164 161 157 157 137 117 117 129 139 117 118 130 153 158 159 166 159 159 165 160 160 153
-59.5 78 88 93 110 105 96 86 83 103 133 138 146 147 144 149 140 133 103 84 84 93 102 109 92 93 80 111 133 138 151 146 146 151 140 113 91
-60.5 60 62 65 69 67 64 62 58 48 66 103 121 125 122 126 110 76 39 59 61 63 68 70 64 62 59 57 64 103 124 125 124 121 100 47 37
+34 279
+36 266
+38 250
+40 234
+42 219
+45 202
+48 190
+51 181
+54 171
+56.5 155
+58.5 132
+60 103
+60.8 72
 """
 
 # The Incubator's crown stands to one side over its foot: (height, x, y).
@@ -93,7 +93,7 @@ PODS = [(95, 49, 15.5, 0), (-13, 42, 10, 1), (119, 18.6, 10.5, 1.2), (-22, 55, 8
 # (degrees, height, half width, half height, tilt) of the Spawning Chamber's
 # windows. Those outside -10 to 140 degrees face away in the original: inferred.
 WINDOWS = [(a, 23.4, 5.7, 10.4, .10) for a in (31, 67, 102, 137, 173, 209, 245, 281, 317, 353)] + \
-    [(a, 48.6, 5.0, 8.4, .12) for a in (16, 82, 160, 232, 304)] + [(a, 37.2, 4.0, 5.6, 0) for a in (122, 196, 268, 340)]
+    [(a, 48.4, 5.4, 8.6, .12) for a in (16, 82, 160, 232, 304)] + [(a, 36.4, 4.2, 5.8, 0) for a in (122, 196, 268, 340)]
 
 # Its roots end in claws: the middle line at four stations, then the fork's.
 ROOTS = """
@@ -169,8 +169,10 @@ class Limit:
     """The outline of a building as a radius round a (leaning) axis."""
 
     def __init__(self, text, top, lean=None, middle=(0, 0)):
-        rows = np.array([[float(v) for v in line.split()] for line in text.strip().splitlines()])
-        self.z, self.r, self.top, self.lean, self.middle = rows[:, 0], rows[:, 1:] / 10, top, lean, np.array(middle)
+        rows = [[float(v) for v in line.split()] for line in text.strip().splitlines()]
+        self.z = np.array([q[0] for q in rows])
+        self.r = np.array([np.broadcast_to(q[1:], 360 // STEP) for q in rows]) / 10
+        self.top, self.lean, self.middle = top, lean, np.array(middle)
 
     def radius(self, a, z):
         a = np.asarray(a) / STEP % (360 // STEP)
@@ -360,15 +362,15 @@ def incubator(spot):
     d, wide, who, other, bare = vein(q)
     own = dice(np.stack([who] * 3, -1), 9)
     dome = np.clip(d / (.75 * size[who]), 0, 1)
-    c = mix(np.broadcast_to([44, 86, 30], p.shape), [112, 158, 54], fade(np.clip(dome * 1.4, 0, 1)))
-    c = mix(c, [222, 218, 112], step(.45, 1.05, dome * (.45 + .95 * cloud(q, 8, 60))) * (.25 + .75 * own))
-    c = mix(c, [50, 92, 36], .75 * step(.52, .72, cloud(q, 6, 70)))
+    c = mix(np.broadcast_to([34, 92, 24], p.shape), [104, 170, 40], fade(np.clip(dome * 1.4, 0, 1)))
+    c = mix(c, [244, 236, 104], step(.45, 1.05, dome * (.45 + .95 * cloud(q, 8, 60))) * (.25 + .75 * own))
+    c = mix(c, [34, 104, 30], .75 * step(.52, .72, cloud(q, 6, 70)))
     bead = pebbles(q, 1.6, 80)
-    c = c * (.78 + .42 * bead)[..., None]
+    c = c * (.86 + .28 * bead)[..., None]
     c = mix(c, [24, 38, 18], .8 * np.exp(-((d - wide * 1.2) / (.25 + .55 * wide)) ** 2) * (d > wide))
     c = mix(c, [26, 42, 20], .7 * bare * np.exp(-(d / .8) ** 2))
     on = (1 - step(.75, 1.15, d / np.maximum(.05, wide))) * (1 - bare)
-    cord = mix(np.broadcast_to([168, 40, 24], p.shape), [246, 128, 86], (1 - np.clip(d / wide, 0, 1)) ** 1.3 * (.55 + .6 * noise(q, 2.6, 90)))
+    cord = mix(np.broadcast_to([186, 26, 14], p.shape), [255, 112, 62], (1 - np.clip(d / wide, 0, 1)) ** 1.3 * (.55 + .6 * noise(q, 2.6, 90)))
     c = c + (cord - c) * on[..., None]
     c = c * (1.14 - .085 * np.clip(relief(q), 0, 6) * (1 - .6 * on))[..., None]
     c = c * (.70 + .30 * step(-1, 6, p[..., 2]))[..., None]
@@ -379,7 +381,7 @@ def incubator(spot):
 # ---------------------------------------------------------------- Spawning
 
 
-SHELL = np.array([134, 143, 164.0])
+SHELL = np.array([128, 150, 166.0])
 
 
 def spawning(spot, lens, root, fork):
@@ -427,8 +429,8 @@ def spawning(spot, lens, root, fork):
     p = between(points[::-1])
     turn, high = between(g[::-1])[..., 0], between(g[::-1])[..., 1]
     cut, near = relief(turn, high, p)
-    c = mix(np.broadcast_to(SHELL, p.shape), [204, 216, 232], step(.45, .72, cloud(p, 10, 110)) * .85)
-    c = mix(c, [82, 78, 104], step(.50, .75, cloud(p, 8, 120)) * .5)
+    c = mix(np.broadcast_to(SHELL, p.shape), [200, 226, 238], step(.45, .72, cloud(p, 10, 110)) * .85)
+    c = mix(c, [76, 86, 108], step(.50, .75, cloud(p, 8, 120)) * .5)
     c = c * (.86 + .22 * noise(p, 1.6, 130))[..., None]
     c = mix(c, [66, 58, 78], .5 * np.exp(-((near - 1.2) / .16) ** 2) * (1 - step(54, 58, high)))
     c = c * (.55 + .45 * step(0, 14, high))[..., None]
@@ -463,7 +465,7 @@ def spawning(spot, lens, root, fork):
     s = between(np.broadcast_to(np.array([q[0] for q in profile])[:, None, None], (len(profile), sides + 1, 1)))[..., 0]
     t = between(np.broadcast_to(turn[::-1][None, :, None], (len(profile), sides + 1, 1)))[..., 0]
     flat = np.stack([s * np.cos(t) * 5, s * np.sin(t) * 8.6, np.zeros_like(s)], -1)
-    egg = mix(np.broadcast_to([140, 90, 58], flat.shape), [244, 192, 138], np.clip(1 - s, 0, 1) ** .7 * (.65 + .5 * noise(flat, 2.4, 140)))
+    egg = mix(np.broadcast_to([150, 90, 46], flat.shape), [255, 204, 132], np.clip(1 - s, 0, 1) ** .7 * (.65 + .5 * noise(flat, 2.4, 140)))
     egg = mix(egg, [80, 50, 48], step(.72, .96, s))
     egg = egg * (.80 + .34 * pebbles(flat, 1.5, 150))[..., None]
     lip = mix(np.broadcast_to([92, 92, 114], flat.shape), [168, 178, 198], np.exp(-((s - 1.08) / .06) ** 2))
@@ -507,7 +509,7 @@ def spawning(spot, lens, root, fork):
         v, u = np.mgrid[0:(n - 1) * CELL, 0:sides * CELL] + .5
         turn, far = u / (sides * CELL) * TAU, v / ((n - 1) * CELL)
         q = np.stack([np.cos(turn) * 3, np.sin(turn) * 3, far * 26], -1)
-        c = mix(np.broadcast_to([92, 98, 120], q.shape), [182, 194, 214], step(-.1, 1, np.sin(turn)) * (.6 + .5 * noise(q, 3, 160)))
+        c = mix(np.broadcast_to([92, 106, 124], q.shape), [190, 212, 226], step(-.1, 1, np.sin(turn)) * (.6 + .5 * noise(q, 3, 160)))
         c = c * (.80 + .28 * cloud(q, 5, 170))[..., None]
         paint(spot, c * (.5 + .5 * step(-1, .1, np.sin(turn)))[..., None])
     return m

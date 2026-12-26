@@ -16,12 +16,16 @@ until both nodes are removed from `../models/organisms.glb`. The lead does that.
   was open. About 2 to 3% of all legs newly pass, because the relief cuts
   inward by about one unit on average.
 
+- Above height 33 the Spawning Chamber follows the original's plain bell, up to
+  4 units wider than the old pinch at height 40. No other part leaves the old
+  outline by more than about 0.2.
+- The version before this bell and stronger color was checked in the viewer:
+  unlit from both sides, in normal fog and light, and in Enhanced.
+
 ## What is left
 
-- Look at this revision in the viewer: unlit, in normal fog and light, and in
-  Enhanced, from the front and behind.
-- Bring the surface closer to the old outline if that keeps the relief readable.
-- Finish the flight test for the Spawning Chamber at hull sizes 8 and 12.
+- Look at this revision in the viewer the same way.
+- Test flight past the wider bell in the whole scene, with the tubes nearby.
 - Make the comparison sheets and send the handover to the lead.
 
 ## Next step
