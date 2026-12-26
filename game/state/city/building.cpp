@@ -108,12 +108,15 @@ void Building::initBuilding(GameState &state)
 	prestige = function->prestige;
 }
 
-void Building::updateWorkforce()
+void Building::updateWorkforce(const GameState &state)
 {
-	maximumWorkforce = countActiveTiles() * function->workersPerTile / 2;
+	// UFO2P.EXE file 0xF69F3: nobody else works in X-COM's buildings, and those who lose their
+	// place are out of work
+	maximumWorkforce =
+	    owner == state.getPlayer() ? 0 : countActiveTiles() * function->workersPerTile / 2;
 	if (maximumWorkforce < currentWorkforce)
 	{
-		city->populationUnemployed -= currentWorkforce - maximumWorkforce;
+		city->populationUnemployed += currentWorkforce - maximumWorkforce;
 		currentWorkforce = maximumWorkforce;
 	}
 }
