@@ -458,6 +458,7 @@ ${patchGLSL}
 ${flameGLSL}
 uniform highp sampler2D patches;
 uniform bool patched;
+uniform vec4 angle;
 in vec2 q;
 flat in vec4 col,meta;
 out vec4 color;
@@ -478,9 +479,12 @@ void main(){
  if(kind==3){float a=exp(-q.y*q.y*4.)*col.a;color=vec4(col.rgb*a*(1.+1.5*exp(-q.y*q.y*25.)*(1.-meta.y)),min(1.,a)*meta.y);return;}
  if(kind==4){float a=exp(-pow((r-.78)*9.,2.))*col.a;color=vec4(col.rgb*a,0.);return;}
  if(kind==7){
-  vec4 gas=burningGas(q,meta.z,meta.y);
+  // The tint carries the wind over the map. It bends the tips most.
+  float high=max(0.,q.y*.5+.5),lean=dot(col.rg,vec2(angle.y,-angle.x));
+  vec4 gas=burningGas(vec2(q.x-lean*high*high,q.y),meta.z,meta.y);
   float a=gas.a*col.a;
-  color=vec4(gas.rgb*a,.94*a);return;
+  // Cool gas only adds its light. Hot gas also hides what is behind it.
+  color=vec4(gas.rgb*a,a*mix(.5,.97,gas.g));return;
  }
  vec2 p=mat2(cos(meta.w),sin(meta.w),-sin(meta.w),cos(meta.w))*q;
  if(kind==5){
@@ -500,7 +504,9 @@ void main(){
   color=vec4(fire*col.rgb*a*(1.-soot)*1.25,a*.85);return;
  }
  float a=smoothstep(1.,.15,d)*col.a;
- color=vec4(col.rgb*(.7+.6*n)*a,a);
+ // The age slot of smoke says how strongly a fire lights it from below.
+ vec3 under=kind==2?vec3(1.,.34,.07)*meta.y*smoothstep(.5,-.8,q.y+.7*(n-.5)):vec3(0.);
+ color=vec4((col.rgb*(.7+.6*n)+under)*a,a);
 }`;
 let scene,battleOn=false,battleT=0,playing=false,battleLoop,lastBattle,intact=false,cameraName='wide';
 let particles,lastBake=-1;
@@ -589,15 +595,23 @@ function burn(f,t,lights){
  const at=t=>{const [x,y,z]=f.pos,foot=f.rides?.it.low+4;return [x,y,f.rides?foot+(z-foot)*(1-progress(f.rides,t)):z]};
  const p=at(t),high=flame(f,total),warm=heat(f,total),stop=Math.min(t,f.t1);
  const surge=draft(total,rnd(s,0,12)),glow=(.16*warm+.84*high*surge)*out;
- if(glow>.01)lights.push([p[0],p[1],p[2]+size*glow,size*11,[1,.42,.1].map(c=>c*glow),null,(.16*warm+.84*high)*out]);
+ // One slow wind leans every fire in the city the same way.
+ const gale=draft(t*.31,.37)-.4,wind=[.7*gale,-.45*gale,0];
+ if(glow>.01)lights.push([p[0]+wind[0]*size,p[1]+wind[1]*size,p[2]+size*(1.2+glow),size*22,[1,.4,.09].map(c=>c*2.8*glow),null,(.16*warm+.84*high)*out]);
  // Root each tongue separately in the debris. The outer ones cool first.
  if(high*out>.002)for(let i=0;i<7;i++){
   const seed=rnd(s,i,13),clock=total*(.72+seed*.65),angle=i*2.4+s%31,d=Math.sqrt(i/6)*size;
   const x=p[0]+Math.cos(angle)*d,y=p[1]+Math.sin(angle)*d;
-  const h=high*(1.7-i*.13)*(.52*surge+.48*draft(clock,seed)),w=size*h;
-  sprite(true,[x,y,p[2]+w*.82],w,1,[1,1,1],out*smooth(high*3-i*.17),7,clock*3.9,Math.floor(seed*96));
-  const k=(clock*.69+seed*17)%1;
-  sprite(true,[x+k*size*.7,y-k*size*.35,p[2]+size*(.6+2.8*k)],size*.085,1.2,[1,.46,.09],high*out*4*k*(1-k),0);
+  const h=high*(2.1-i*.19)*(.52*surge+.48*draft(clock,seed)),w=size*h;
+  sprite(true,[x,y,p[2]+w*.82],w,1,wind,out*smooth(high*3-i*.17),7,clock*3.9,Math.floor(seed*96));
+  // Two sparks a tongue spiral up the draught, drift off with the wind and
+  // cool from yellow to a dull red. Every flight takes a new path.
+  for(let j=0;j<2;j++){
+   const turn=clock*.5+seed*17+j*.5,k=turn%1,flight=rnd(s,Math.floor(turn)*2+j,20+i),swirl=size*(.2+k*(.5+flight));
+   const spin=flight*6.28+(flight>.5?1:-1)*k*9,hot=1-k;
+   sprite(true,[x+Math.cos(spin)*swirl+wind[0]*size*4*k*k,y+Math.sin(spin)*swirl+wind[1]*size*4*k*k,p[2]+size*(.5+(2.6+3*flight)*k)],size*(.15-.08*k),1.5,
+    [1,.12+.68*hot*hot,.01+.3*hot**4],high*out*1.5*Math.min(1,k*8)*hot**.6*(.7+.3*Math.sin(t*31+i*7+j)),0);
+  }
  }
  const embers=(1-high)*warm*out*smooth(total/burning(f)*3-1);
  if(embers>.02)for(let i=0;i<14;i++){
@@ -605,11 +619,11 @@ function burn(f,t,lights){
   sprite(true,[p[0]+(rnd(s,i,7)-.5)*size*1.8,p[1]+(rnd(s,i,8)-.5)*size*1.8,p[2]+rnd(s,i,9)*size*.5],size*(.12+.14*rnd(s,i,10)),1.6,[1,.3,.06],embers*beat,0);
  }
  for(let k=Math.max(0,Math.ceil((t-6-f.t0)*5));k<=Math.floor((stop-f.t0)*5);k++){
-  const age=t-f.t0-k/5,life=6,grey=.14+.18*age/life,h=heat(f,k/5),p=at(f.t0+k/5);
+  const age=t-f.t0-k/5,life=6,grey=.09+.2*age/life,h=heat(f,k/5),p=at(f.t0+k/5);
   // Thickest while the flames die, then it thins out with the embers.
   if(rnd(s,k,11)>h*1.5)continue;
   const lift=age*(8+4*rnd(s,k,6));
-  sprite(false,[p[0]+age*6+(rnd(s,k,3)-.5)*size,p[1]-age*3,p[2]+size+lift],size*(1.1+age*.75),3,[grey,grey,grey*1.05],(.24+.25*h*(1-flame(f,k/5)))*(1-age/life)*Math.min(1,age*2),2,0,Math.floor(rnd(s,k,8)*128),rnd(s,k,4)*6+age*.18);
+  sprite(false,[p[0]+age*6+(rnd(s,k,3)-.5)*size+Math.sin(age*1.7+k)*size*.12*age,p[1]-age*3+Math.cos(age*1.7+k)*size*.12*age,p[2]+size*1.4+lift],size*(1.1+age*.75),3,[grey,grey,grey*1.05],(.24+.25*h*(1-flame(f,k/5)))*(1-age/life)*Math.min(1,age*2),2,.75*high*out*surge*Math.max(0,1-age/2.4),Math.floor(rnd(s,k,8)*128),rnd(s,k,4)*6+age*.18);
  }
 }
 function topple(b,t,lights){

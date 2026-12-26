@@ -256,7 +256,8 @@ function flames(c, {radius, life, count = Math.round(10+radius*.9)}) {
     const cell = ([x,y], width) => `${c.floor}:${Math.floor(x/width)}:${Math.floor(y/width)}`;
     for (let i = 0; i < count; i++) {
         // Turning by the golden angle covers the floor without gaps or rows.
-        const a = i*2.39996+rand()*.5, d = Math.sqrt((i+rand())/count)*radius, size = (11-5.5*d/radius)*(.75+rand()*.5), pace = .8+rand()*.5;
+        // Every fourth tongue stands tall, over smaller ones that join their feet.
+        const a = i*2.39996+rand()*.5, d = Math.sqrt((i+rand())/count)*radius, size = (i%4 ? 13-6*d/radius : 25-14*d/radius)*(.75+rand()*.5), pace = .8+rand()*.5;
         // The edge burns out first.
         const quit = life*(.7-.15*d/radius+rand()*.08), at = clip([p[0]+Math.cos(a)*d, p[1]+Math.sin(a)*d, c.floor+.5]);
         at[2] = c.floor+.5;
@@ -275,33 +276,41 @@ function flames(c, {radius, life, count = Math.round(10+radius*.9)}) {
     tl.scorch.push({t, at: [p[0]+c.n[0]*2, p[1]+c.n[1]*2, c.floor+1], radius: radius*1.4, power: .9});
     act(tl, t, life, p, (age, out) => {
         const last = smooth((life-age)/(life*.15)), surge = draft(age, source);
+        // One slow wind leans every fire on the map the same way.
+        const gale = draft((t+age)*.31, .37)-.5, wind = [.55*gale, -.35*gale, 0];
         for (const s of spots) {
             if (age < s.wait) continue;
             const left = smooth((s.quit+fade-age)/fade), born = clamp((age-s.wait)*5);
             const seed = noise(s.seed,source), clock = (age-s.wait)*s.pace;
             const heat = .4*surge+.6*draft(clock,seed);
             const bed = {room: s.room, burnCell: s.cell, cover: born*left};
-            sprite(out, add(s.at, [0, 0, 1.5]), s.size*.75*left, [1,.35,.06], .44*born*left*heat, 'fire', {...bed, seed: s.seed});
-            sprite(out, s.at, s.size*born*left*heat, [1,.5,.1], .96*Math.min(1, left*3), 'flame', {...bed, seed: Math.floor(seed*96)+clock*3.9/256});
-            const k = (clock*.8+seed)%1;
-            sprite(out, add(s.at, [Math.sin(age*3+s.seed)*3*k, 0, s.size*.8+k*16]), .9*(1-k)*left+.2, [1,.55,.15], 4*k*(1-k)*left*born, 'orb', {room: s.room});
+            sprite(out, add(s.at, [0, 0, 1.5]), (2.5+s.size*.26)*left, [1,.28,.04], .45*born*left*heat, 'fire', {...bed, seed: s.seed});
+            sprite(out, s.at, s.size*born*left*heat, wind, .96*Math.min(1, left*3), 'flame', {...bed, seed: Math.floor(seed*96)+clock*3.9/256});
+            // Each spark spirals up the draught, drifts off with the wind and
+            // cools from yellow to a dull red. Every flight takes a new path.
+            const turn = clock*.62+seed, k = turn%1, flight = noise(Math.floor(turn), s.seed+seed);
+            const swirl = 1.5+7*k*(.4+flight), spin = flight*TAU+(flight > .5 ? 1 : -1)*k*9;
+            const spark = add(add(s.at, wind, 34*k*k), [Math.cos(spin)*swirl, Math.sin(spin)*swirl, s.size*.5+(18+26*flight)*Math.sqrt(k)*k]);
+            sprite(out, spark, (1.15-.6*k)*left+.1, k < .5 ? mix([1,.8,.35], [1,.42,.08], k*2) : mix([1,.42,.08], [.6,.08,.01], k*2-1),
+                Math.min(1, k*8)*(1-k)**.6*(.7+.3*Math.sin(age*31+s.seed*7))*left*born, 'orb', {room: s.room});
             // Embers lie flat on the floor.
-            sprite(out, s.at, s.size*(.5+.4*noise(s.seed, 2)), [1,.3,.06], (1-left)*last*(.55+.3*Math.sin(age*4*s.pace+s.seed*5)), 'spot', {room: s.room});
+            sprite(out, s.at, Math.min(s.size, 10)*(.5+.4*noise(s.seed, 2)), [1,.3,.06], (1-left)*last*(.55+.3*Math.sin(age*4*s.pace+s.seed*5)), 'spot', {room: s.room, burnCell: s.cell, cover: (1-left)*last});
         }
         for (const [j, q] of puffs.entries()) {
             const turn = age/PUFF-j/PUFFS, k = turn-Math.floor(turn), start = age-k*PUFF;
             // Each puff finishes before the fire does.
             if (turn < 0 || start > life-PUFF) continue;
             const late = smooth((start-life*.4)/(life*.2)), side = smooth((k-.15)/.85), up = smooth(k/.5);
-            const at = [mix(q.from, q.to, side)[0], mix(q.from, q.to, side)[1], mix(q.from, q.to, up)[2]];
-            const color = mix([.5,.2,.06], mix([.15,.14,.135], [.34,.33,.32], late), clamp(k*4));
-            sprite(out, at, 5+radius*.7*Math.sqrt(k), color, (.6+.25*late)*Math.min(1, k*6)*(1-k)**.8, 'smoke',
-                {add: false, seed: j*7+Math.floor(turn)*3, inside: true, room, burnCell: q.cell, cover: smooth(k*6)*smooth((1-k)*4)});
+            const curl = j*2.4+k*5, roll = 5*k*(1-k)*4;
+            const at = add([mix(q.from, q.to, side)[0]+Math.cos(curl)*roll, mix(q.from, q.to, side)[1]+Math.sin(curl)*roll, mix(q.from, q.to, up)[2]], wind, 46*k);
+            const color = mix([.3,.12,.05], mix([.2,.18,.17], [.34,.33,.32], late), clamp(k*4));
+            sprite(out, at, 5+radius*.52*Math.sqrt(k), color, (.72+.18*late)*Math.min(1, k*6)*(1-k)**.8, 'smoke',
+                {add: false, seed: j*7+Math.floor(turn)*3, inside: true, lit: 1.5*surge*(1-late)*(1-.4*up), room, burnCell: q.cell, cover: smooth(k*6)*smooth((1-k)*4)});
         }
         const burn = smooth(age/.5)*smooth((life*.88-age)/(life*.35));
         // Only steady power competes for the eight lamps. Modulate the tint instead.
         const pulse = (.3+burn*2*surge)/(.3+burn*2);
-        light(out, lamp, mix([1,.26,.06], [1,.5,.16], burn).map(c=>c*pulse), smooth(age/.3)*last*(.3+burn*2), 60+radius*1.6);
+        light(out, add(lamp, wind, 14), mix([1,.26,.06], [1,.47,.13], burn).map(c=>c*pulse), smooth(age/.3)*last*(.3+burn*4), 70+radius*1.9);
     });
 }
 

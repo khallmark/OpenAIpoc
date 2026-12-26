@@ -205,7 +205,7 @@ void main() {
     heart=vec2(gl_Position.z*6000.,floor(place.z/20.)*20.+2.5);
     if (info.x==13.) {
         // A flame stands on its base.
-        gl_Position.xy+=vec2(corner.x*1.15,corner.y+.8)*place.w*1.41421356*scale;
+        gl_Position.xy+=vec2(corner.x*.92,corner.y+.8)*place.w*1.41421356*scale;
         gl_Position.z-=.6*place.w/6000.;
         return;
     }
@@ -264,13 +264,20 @@ ${flameGLSL}
 void main() {
     float r=length(q), s=kind.y, a=0.;
     if (kind.x==13.) {
-        vec4 gas=burningGas(q,floor(s),fract(s)*256.);
+        // The tint carries the wind over the map. It bends the tips most.
+        float high=max(0.,q.y*.5+.5), lean=dot(col.rg,vec2(angle.y,-angle.x));
+        vec4 gas=burningGas(vec2(q.x-lean*high*high,q.y),floor(s),fract(s)*256.);
+        if (gas.a<.004) { result=vec4(0.); return; }
         a=gas.a*col.a*clear();
-        result=vec4(gas.rgb*a,a*.94);
+        // Cool gas only adds its light. Hot gas also hides what is behind it.
+        result=vec4(gas.rgb*a,a*mix(.5,.97,gas.g));
         return;
     }
+    // Every shape has faded out by here, see the last lines.
+    if (r>=1. || q.y<=ground) { result=vec4(0.); return; }
     vec3 rgb=col.rgb;
-    float n=noise(q*2.6+s)*.6+noise(q*5.3-s)*.4;
+    // Only fire, smoke and shockwaves are ragged.
+    float n=kind.x==1. || kind.x==2. || kind.x==5. ? noise(q*2.6+s)*.6+noise(q*5.3-s)*.4 : 0.;
     if (kind.x==0.) a=exp(-r*r*4.);
     else if (kind.x==1.) { a=smoothstep(1.,.25,r+.45*(n-.5)); rgb*=1.+1.4*(1.-r)*(1.-r); }
     else if (kind.x==2.) a=smoothstep(1.,.15,r+.55*(n-.45))*.9;
@@ -307,8 +314,12 @@ void main() {
         a=smoothstep(.06,.0,(.5-spoke)*r)+smoothstep(.1,.02,abs(fract(sag*4.2)-.5))*.85;
         a*=step(r,.98);
     }
+    // Fire lights its smoke from below.
+    if (kind.z<-1.) rgb+=vec3(1.,.34,.07)*(-1.-kind.z)*smoothstep(.45,-.75,q.y+.7*(n-.5));
     // Fade every shape out before the edge of its square.
-    a=clamp(a,0.,1.)*smoothstep(1.,kind.x>6.5 ? .97 : .7,r)*smoothstep(ground,ground+.35,q.y)*col.a*clear();
+    a=clamp(a,0.,1.)*smoothstep(1.,kind.x>6.5 ? .97 : .7,r)*smoothstep(ground,ground+.35,q.y)*col.a;
+    if (a<.002) { result=vec4(0.); return; }
+    a*=clear();
     // Overlapping fire hides some of what is behind it. Purely added light
     // would pile up to flat white.
     result=vec4(rgb*a,kind.z<.5 ? a : kind.x==1. ? a*.85 : a*.4);
@@ -591,7 +602,7 @@ export function effects(gl) {
                 coverage.set(key, free-s.cover);
                 alpha *= free;
             }
-            sprites.push(...s.at, s.size, ...s.color, alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1 : 0, ...near(view, s));
+            sprites.push(...s.at, s.size, ...s.color, alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1-(s.lit ?? 0) : 0, ...near(view, s));
         }
         const beams = [];
         for (const b of frame.beams) beams.push(...b.from, b.width, ...b.to, b.style, ...b.color, b.alpha);
