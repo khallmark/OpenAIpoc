@@ -14,7 +14,7 @@ const sites=JSON.parse(readFileSync(new URL('sites.json',import.meta.url)));
 
 export function alienScene(bytes) {
     const map=readMap(bytes),art=painter(map),piece=models(art);
-    const life=organisms(map,piece),instances=[...terrain(map,art,piece),...life];
+    const life=organisms(map,piece),instances=[...terrain(map,piece),...life];
     for (const item of instances) {
         let radius=1;
         const v=item.shape.vertices;
