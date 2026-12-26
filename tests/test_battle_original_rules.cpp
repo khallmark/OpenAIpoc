@@ -1752,7 +1752,7 @@ static bool test_beaten_squads_withdraw()
 		TEST_REQUIRE(!battle.exits.empty(), "no exits");
 		auto soldier =
 		    battle.spawnUnit(state, state.getPlayer(), {&state, "AGENTTYPE_X-COM_AGENT_HUMAN"},
-		                     alien->position, {1, 0}, BodyState::Standing);
+		                     *battle.exits.rbegin(), {1, 0}, BodyState::Standing);
 		TEST_REQUIRE((bool)soldier, "no soldier");
 		alien->agent->current_stats.health = 200;
 		alien->agent->modified_stats.health = 1;
@@ -1775,18 +1775,26 @@ static bool test_beaten_squads_withdraw()
 		state.current_battle = nullptr;
 	}
 
-	for (bool controlled : {false, true})
+	struct Case
+	{
+		bool turnBased, controlled;
+	};
+	for (const auto &[turnBased, controlled] :
+	     std::vector<Case>{{false, false}, {false, true}, {true, false}})
 	{
 		auto alien = startUfoBattle(state, {&state, "AGENTTYPE_ANTHROPOD"});
 		TEST_REQUIRE((bool)alien, "no battle");
 		auto &battle = *state.current_battle;
-		battle.mode = Battle::Mode::RealTime;
+		battle.mode = turnBased ? Battle::Mode::TurnBased : Battle::Mode::RealTime;
+		battle.currentActiveOrganisation = state.getAliens();
 		auto soldier =
 		    battle.spawnUnit(state, state.getPlayer(), {&state, "AGENTTYPE_X-COM_AGENT_HUMAN"},
-		                     alien->position, {1, 0}, BodyState::Standing);
+		                     *battle.exits.rbegin(), {1, 0}, BodyState::Standing);
 		TEST_REQUIRE((bool)soldier, "no soldier");
 		alien->agent->equipment.clear();
 		soldier->agent->equipment.clear();
+		// The battle began without a soldier, so it was about to end
+		battle.missionEndTimer = 0;
 		if (controlled)
 		{
 			alien->psiAttackers["BATTLEUNIT_NOBODY"] = PsiStatus::Control;
@@ -1796,12 +1804,25 @@ static bool test_beaten_squads_withdraw()
 		TEST_REQUIRE((bool)movement, "no way out");
 		alien->executeAIMovement(state, *movement);
 		TEST_REQUIRE(alien->isWithdrawing(), "order refused");
-		for (int i = 0; i < 180 * 4 && alien->isWithdrawing() && !alien->retreated; i++)
+		int turns = 0;
+		// A turn based battle counts updates, not ticks, to see that a side has finished
+		const int step = turnBased ? 4 : TICKS_PER_SECOND / 4;
+		for (int i = 0;
+		     i < 180 * (int)TICKS_PER_SECOND / step && alien->isWithdrawing() && !alien->retreated;
+		     i++)
 		{
-			state.update(TICKS_PER_SECOND / 4);
+			state.update(step);
+			if (turnBased && battle.currentActiveOrganisation == state.getPlayer())
+			{
+				battle.endTurn(state);
+				turns++;
+			}
 		}
-		TEST_CHECK(alien->retreated == !controlled, "controlled {0}, left {1}, at {2}, exit {3}",
-		           controlled, alien->retreated, alien->position, movement->targetLocation);
+		TEST_CHECK(!turnBased || turns > 1, "left within {0} turns", turns);
+		TEST_CHECK(alien->retreated == !controlled,
+		           "turn based {0}, controlled {1}, turns {2}: left {3}, at {4}, exit {5}",
+		           turnBased, controlled, turns, alien->retreated, alien->position,
+		           movement->targetLocation);
 		alien->psiAttackers.clear();
 		state.current_battle = nullptr;
 	}

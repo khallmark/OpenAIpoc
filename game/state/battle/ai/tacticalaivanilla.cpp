@@ -64,8 +64,27 @@ void TacticalAIVanilla::beginTurnRoutine(GameState &state, StateRef<Organisation
 		{
 			continue;
 		}
+		// A unit on its way out ran short of time units and goes on to the same exit
+		sp<AIMovement> withdrawal;
+		if (u.second->isWithdrawing())
+		{
+			withdrawal = mksp<AIMovement>();
+			withdrawal->type = AIMovement::Type::Retreat;
+			withdrawal->movementMode = MovementMode::Running;
+			for (auto &m : u.second->missions)
+			{
+				if (m->allowRunningAway)
+				{
+					withdrawal->targetLocation = m->targetLocation;
+				}
+			}
+		}
 		u.second->cancelMissions(state);
 		u.second->aiList.beginTurnRoutine(state, *u.second);
+		if (withdrawal)
+		{
+			u.second->executeAIMovement(state, *withdrawal);
+		}
 	}
 }
 
