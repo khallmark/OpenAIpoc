@@ -619,6 +619,8 @@ void Tour::update(GameState &state)
 	{
 		if (!tour->failure.empty())
 			LogWarning("Tour: {0}: {1}", current().id, tour->failure);
+		// Two runs that agree on every step also agree on the next random number.
+		LogInfo("Tour: {0} ended after {1} ticks, luck {2}", current().id, tour->tick, state.rng());
 		go(1);
 	}
 }
