@@ -1736,6 +1736,145 @@ static bool test_shots_stray_both_ways()
 	return true;
 }
 
+// Attack table at 0x1C6F20 (Probe, Control, Stun, Panic: 8 32 16 10 to begin, 3 4 5 3 to go on).
+// Real time 0x8879C: a check every 19 ticks, the first at once, takes 8. Turn based 0x89B8C: a
+// tenth of the time units, then steps from 17 to 400 by 18 that take 4. 0xB8D85 adds 21 checks in a
+// round.
+static bool test_psionic_attacks()
+{
+	auto &state = *g_state;
+	auto target = startUfoBattle(state, {&state, "AGENTTYPE_ANTHROPOD"});
+	TEST_REQUIRE((bool)target, "no battle");
+	auto &battle = *state.current_battle;
+	auto attacker =
+	    battle.spawnUnit(state, state.getPlayer(), {&state, "AGENTTYPE_X-COM_AGENT_HUMAN"},
+	                     target->position, {1, 0}, BodyState::Standing);
+	TEST_REQUIRE((bool)attacker, "no soldier");
+	const StateRef<BattleUnit> victim = {&state, target->id};
+	const StateRef<AEquipmentType> bender = {&state, "AEQUIPMENTTYPE_MIND_BENDER"};
+	attacker->agent->equipment.clear();
+	TEST_REQUIRE((bool)attacker->agent->addEquipmentByType(state, bender,
+	                                                       EquipmentSlotType::RightHand, true),
+	             "no mind bender in hand");
+	auto &energy = attacker->agent->modified_stats.psi_energy;
+	auto &morale = target->agent->modified_stats.morale;
+	auto reset = [&](bool turnBased)
+	{
+		attacker->stopAttackPsi(state);
+		battle.mode = turnBased ? Battle::Mode::TurnBased : Battle::Mode::RealTime;
+		battle.participants = {state.getPlayer(), state.getAliens()};
+		battle.currentActiveOrganisation = state.getPlayer();
+		attacker->agent->current_stats.psi_energy = energy = 100;
+		attacker->agent->modified_stats.psi_attack = 100;
+		attacker->restoreTU();
+		target->agent->modified_stats.psi_defence = 0;
+		target->agent->current_stats.health = target->agent->modified_stats.health = 200;
+		target->stunDamage = 0;
+		morale = 100;
+		attacker->visibleUnits = {victim};
+	};
+	auto now = [&](int wantEnergy, int wantStun, int wantMorale, const char *when)
+	{
+		TEST_CHECK(energy == wantEnergy && target->stunDamage == wantStun && morale == wantMorale,
+		           "{0}: energy {1}, stun {2}, morale {3}; want {4}, {5}, {6}", when, energy,
+		           target->stunDamage, morale, wantEnergy, wantStun, wantMorale);
+		return true;
+	};
+
+	reset(false);
+	TEST_REQUIRE(attacker->startAttackPsi(state, victim, PsiStatus::Stun, bender), "missed");
+	now(79, 8, 100, "stun begins");
+	attacker->updatePsi(state, vanillaTicks(19) - 1);
+	now(79, 8, 100, "stun, too early");
+	attacker->updatePsi(state, 1);
+	now(74, 16, 100, "stun goes on");
+
+	reset(false);
+	TEST_REQUIRE(attacker->startAttackPsi(state, victim, PsiStatus::Panic, bender), "missed");
+	now(87, 0, 92, "panic begins");
+	morale = 7;
+	attacker->updatePsi(state, vanillaTicks(19));
+	now(87, 0, 7, "panic with little morale left");
+
+	reset(false);
+	TEST_REQUIRE(attacker->startAttackPsi(state, victim, PsiStatus::Control, bender), "missed");
+	TEST_CHECK(target->owner == state.getPlayer(), "not controlled");
+	attacker->updatePsi(state, vanillaTicks(19) * 16);
+	TEST_CHECK(energy == 0 && target->owner == state.getPlayer(), "energy {0}, owner {1}", energy,
+	           target->owner.id);
+	attacker->updatePsi(state, vanillaTicks(19));
+	TEST_CHECK(target->owner == state.getAliens() && attacker->psiStatus == PsiStatus::NotEngaged,
+	           "controlled without energy");
+
+	// A failure costs as much, and ends the attack before it
+	reset(false);
+	TEST_REQUIRE(attacker->startAttackPsi(state, victim, PsiStatus::Probe, bender), "missed");
+	target->agent->modified_stats.psi_defence = 100;
+	TEST_CHECK(!attacker->startAttackPsi(state, victim, PsiStatus::Panic, bender) &&
+	               attacker->psiStatus == PsiStatus::NotEngaged && energy == 79,
+	           "against defence 100: energy {0}", energy);
+	attacker->visibleUnits.clear();
+	target->agent->modified_stats.psi_defence = 0;
+	TEST_CHECK(attacker->getPsiChanceForEquipment(victim, PsiStatus::Panic, bender) == 0,
+	           "attacked a unit it does not see");
+
+	reset(true);
+	const int timeUnits = attacker->agent->modified_stats.time_units;
+	TEST_REQUIRE(attacker->startAttackPsi(state, victim, PsiStatus::Stun, bender), "missed");
+	now(4, 64, 100, "turn based stun");
+	TEST_CHECK(attacker->agent->modified_stats.time_units == timeUnits - timeUnits / 10 &&
+	               attacker->psiStatus == PsiStatus::NotEngaged,
+	           "{0} of {1} time units left", attacker->agent->modified_stats.time_units, timeUnits);
+
+	reset(true);
+	TEST_REQUIRE(attacker->startAttackPsi(state, victim, PsiStatus::Panic, bender), "missed");
+	now(24, 0, 12, "turn based panic");
+
+	for (const auto &[left, spent] : std::map<int, int>{{100, 323}, {32, 17}})
+	{
+		reset(true);
+		energy = left;
+		TEST_REQUIRE(attacker->startAttackPsi(state, victim, PsiStatus::Control, bender), "missed");
+		TEST_CHECK(target->agent->modified_stats.time_units == target->initialTU * spent / 400,
+		           "energy {0} gave {1} of {2} time units", left,
+		           target->agent->modified_stats.time_units, target->initialTU);
+		battle.endTurn(state);
+		TEST_CHECK(target->owner == state.getPlayer(), "control ended before the round did");
+		battle.endTurn(state);
+		TEST_CHECK(target->owner == state.getAliens(), "control outlived the round");
+	}
+	state.current_battle = nullptr;
+	return true;
+}
+
+// 0x88F50, 0x66598
+static bool test_psionic_defence()
+{
+	auto &state = *g_state;
+	const auto chance = BattleUnit::getPsiAttackChance;
+	TEST_CHECK(chance(50, 100, PsiStatus::Panic, true) == 0, "defence 100 is not immune");
+	TEST_CHECK(chance(50, 60, PsiStatus::Panic, true) == 57, "chance {0}, want 57",
+	           chance(50, 60, PsiStatus::Panic, true));
+	TEST_CHECK(chance(0, 60, PsiStatus::Probe, true) == 20, "a probe has {0}%, want 20",
+	           chance(0, 60, PsiStatus::Probe, true));
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	auto unit = makeUnit(state, battle, state.getPlayer(), findSoldierType(state));
+	unit->agent->current_stats.psi_defence = unit->agent->modified_stats.psi_defence = 40;
+	unit->agent->equipment.clear();
+	auto shield = unit->agent->addEquipmentByType(state, {&state, "AEQUIPMENTTYPE_MIND_SHIELD"},
+	                                              EquipmentSlotType::RightHand, true);
+	TEST_REQUIRE((bool)shield, "no mind shield in hand");
+	unit->updateRegen(state, TICKS_PER_SECOND);
+	TEST_CHECK(unit->getEffectivePsiDefence() == 70, "defence {0} behind the shield, want 70",
+	           unit->getEffectivePsiDefence());
+	unit->agent->removeEquipment(state, shield);
+	unit->updateRegen(state, 10 * TICKS_PER_SECOND);
+	TEST_CHECK(unit->getEffectivePsiDefence() == 60, "defence {0} ten seconds later, want 60",
+	           unit->getEffectivePsiDefence());
+	state.current_battle = nullptr;
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -1796,6 +1935,8 @@ int main(int argc, char **argv)
 	    {"what_spoils_a_shot", test_what_spoils_a_shot},
 	    {"cloaking_field", test_cloaking_field},
 	    {"shots_stray_both_ways", test_shots_stray_both_ways},
+	    {"psionic_attacks", test_psionic_attacks},
+	    {"psionic_defence", test_psionic_defence},
 	});
 	// The synthetic battles carry no mission location; ~GameState() would exit them.
 	g_state->current_battle = nullptr;
