@@ -391,6 +391,13 @@ def wing(tile, outline, spine, inks=(27, 26, 26, 23, 25, 21)):
     m.slab(outline, 0, 1.4, low, ledge, 87, .1)
     m.slab(outline, 1.4, 4, side, top)
     n = len(spine) - 1
+
+    def normal(i):
+        """Across the spine at one of its points, so that neighbouring pieces share their corners."""
+        (x, y), (X, Y) = spine[max(0, i - 1)], spine[min(n, i + 1)]
+        length = ((X - x) ** 2 + (Y - y) ** 2) ** .5
+        return (Y - y) / length, (x - X) / length
+
     for i, ((x, y), (X, Y)) in enumerate(pairwise(spine)):
         def at(x, y, t, side):
             # The fin leans outwards and rises to its tip.
@@ -399,10 +406,9 @@ def wing(tile, outline, spine, inks=(27, 26, 26, 23, 25, 21)):
 
         t, T = i / n, (i + 1) / n
         z, Z = 4 + 11 * t ** 1.6, 4 + 11 * T ** 1.6
-        length = ((X - x) ** 2 + (Y - y) ** 2) ** .5
-        nx, ny = (Y - y) / length, (x - X) / length
-        a, b = at(x, y, t, (nx, ny)), at(X, Y, T, (nx, ny))
-        c, d = at(x, y, t, (-nx, -ny)), at(X, Y, T, (-nx, -ny))
+        (nx, ny), (mx, my) = normal(i), normal(i + 1)
+        a, b = at(x, y, t, (nx, ny)), at(X, Y, T, (mx, my))
+        c, d = at(x, y, t, (-nx, -ny)), at(X, Y, T, (-mx, -my))
         m.quad((*a, 4), (*b, 4), (*b, Z), (*a, z), cheek)
         m.quad((*c, 4), (*d, 4), (*d, Z), (*c, z), 241)
         m.quad((*a, z), (*b, Z), (*d, Z), (*c, z), crest)
