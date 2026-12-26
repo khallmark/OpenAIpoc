@@ -2837,6 +2837,11 @@ bool Vehicle::applyDamage(GameState &state, int damage, float armour, bool &soun
 			this->health -= damage;
 			if (this->health <= 0)
 			{
+				if (type.id == "VEHICLETYPE_OVERSPAWN")
+				{
+					// UFO2P.EXE file 0xBA629: its autopsy no longer needs a specimen
+					StateRef<ResearchTopic>(&state, "RESEARCH_OVERSPAWN_AUTOPSY")->started = true;
+				}
 				die(state, false, attacker);
 				soundHandled = true;
 				return true;
