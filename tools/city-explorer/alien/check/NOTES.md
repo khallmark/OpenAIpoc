@@ -81,6 +81,14 @@ Not checked: the native game's own flight mode, flicker in motion, the Enhanced 
 
 Not checked: the native game's own flight mode, flicker in motion, a view from directly below (the camera stops above the ground).
 
+### gate-mushrooms, commit c3623121 on alien-city/gate-mushrooms (26 December: PASS, with one small defect reported)
+
+- Both likeness errors of a5771ba7 are fixed: a tall spire with a separate finger in front of it, and an upright tube with a pink mouth and a floor.
+- The script reproduces the GLB byte for byte. Only the 3 gates differ from a5771ba7. 929 to 1,185 rows (+256 of 260), +459,869 bytes.
+- `gateflight.mjs` (8-unit grid, all models near the gates): no place is cut off for hulls 5, 17 and 21. All three portal middles (z 136) can be reached. The widest hull that fits there is 23 (37 before).
+- Defect: the open foot of the rear tube sticks up to 1.5 units out of the head at its back (`feetgap.mjs`). It shows only from below, in Fly mode. Normal cameras stop at 9 degrees above the horizon.
+- `flyview.mjs` takes pictures in Fly mode. Its site needs a `window.__fly(eye,target)` hook before `function enterFlight(){` that sets rider.x, y, z, angle and tilt, then calls refreshFlight().
+
 ## Next
 
 1. Send sheets as private attachments. Never push pictures to GitHub.
