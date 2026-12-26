@@ -106,7 +106,7 @@ def bar(m, y0, y1, h0, h1, x0, x1, mat, runs_on=""):
     """A block on the wall, without its back. It has no end on the sides in runs_on,
     `l` or `r`, where more of it follows. A long one is made of short pieces, which
     fill the texture better."""
-    if (count := math.ceil((y1 - y0) / 8)) > 1:
+    if (count := math.ceil((y1 - y0) / 8.1)) > 1:
         cuts = [lerp(y0, y1, i / count) for i in range(count + 1)]
         for i, (a, b) in enumerate(zip(cuts, cuts[1:])):
             on = ("l" if i or "l" in runs_on else "") + ("r" if i < count - 1 or "r" in runs_on else "")
@@ -212,13 +212,14 @@ def lesson():
 def blackboard(name, side):
     def build():
         # The wall has a flat block behind the board, 2 deep from step 4 to 19,
-        # that carries its paint. The frame wraps it.
+        # that carries its paint. The frame wraps it, and sticks out past the block's
+        # outer ends, which are on the tile's edge.
         wood = material(f"{name}.frame.paint", 0xC8944F, 0.5, vary=(0xB06F38, 0.7, 0.55), wear=(0xE0B878, 0.6), grime=(0x4A2C18, 0.55), bevel=0.14).name
         slate = lesson().material(f"{name}.slate.paint", 0.85)
 
         def half(end):
             m = Mesh(f"half-{end}")
-            y0, y1, on = (-24, 0, "r") if end == "left" else (0, 24, "l")
+            y0, y1, on = (-24.15, 0, "r") if end == "left" else (0, 24.15, "l")
             face(m, [(2.25, y0, z(6.6)), (2.25, y1, z(6.6)), (2.25, y1, z(17.8)), (2.25, y0, z(17.8))], slate)
             bar(m, y0, y1, 17.4, 19.6, 0, 3.3, wood, on)
             bar(m, y0, y1, 3.8, 5.4, 0, 3.2, wood, on)
@@ -260,8 +261,8 @@ GUESSES = ["what is written: the sprites only hint at it", "sides away from the 
 MODELS = {
     "wall-board-notice-police": prop(notice("wall-board-notice-police", POLICE, 23.4, 8.6, 19.3, police(WHITE, GREY, CREAM)), ["02R24"], GUESSES),
     "wall-board-notice-police-shade": prop(notice("wall-board-notice-police-shade", POLICE_SHADE, 23.4, 8.6, 19.3, police(ASH, DIM, TAN)), ["02L22"], GUESSES),
-    "wall-board-notice-school": prop(notice("wall-board-notice-school", SCHOOL, 23.9, 11.1, 20.15, school(WHITE, GREY, CREAM), 3), ["04R10"], GUESSES),
-    "wall-board-notice-school-shade": prop(notice("wall-board-notice-school-shade", SCHOOL_SHADE, 23.9, 11.1, 20.15, school(ASH, DIM, TAN), 3), ["04L8"], GUESSES),
+    "wall-board-notice-school": prop(notice("wall-board-notice-school", SCHOOL, 23.9, 10.7, 20.15, school(WHITE, GREY, CREAM), 3), ["04R10"], GUESSES),
+    "wall-board-notice-school-shade": prop(notice("wall-board-notice-school-shade", SCHOOL_SHADE, 23.9, 10.7, 20.15, school(ASH, DIM, TAN), 3), ["04L8"], GUESSES),
     "wall-board-door": prop(door_board("wall-board-door"), ["02L4"], ["cork: the sprite shows a plain brown panel"]),
     "wall-board-chalk-left": prop(blackboard("wall-board-chalk-left", "left"), ["04L26", "04R28"], GUESSES),
     "wall-board-chalk-right": prop(blackboard("wall-board-chalk-right", "right"), ["04L27", "04R29"], GUESSES),

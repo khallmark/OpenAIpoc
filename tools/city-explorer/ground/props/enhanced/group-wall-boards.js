@@ -15,7 +15,7 @@ export default {
         // It hangs on a door. While the door is open or moving, the game draws only the painted leaf.
         {name:'Door notice board',placed:21,wall:true,hangs:true,copies:on({'02L4':[16,'wall-board-door']})},
         // Halves of one board on neighboring tiles, left and right as seen from the room.
-        {name:'Blackboard half',placed:22,wall:true,hangs:true,copies:on({
+        {name:'Blackboard half',placed:22,wall:true,hangs:true,over:1,copies:on({
             '04L26':[12,'wall-board-chalk-left'],'04L27':[12,'wall-board-chalk-right'],
             '04R28':[12,'wall-board-chalk-left'],'04R29':[12,'wall-board-chalk-right']
         })}
