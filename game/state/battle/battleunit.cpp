@@ -5108,11 +5108,6 @@ void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool viole
 		// Teamkill penalty morale
 		attacker->agent->modified_stats.loseMorale(20);
 		attacker->combatRating -= agent->type->score;
-		// Teamkill penalty score
-		if (ourOrg == player)
-		{
-			state.current_battle->score.friendlyFire -= 10;
-		}
 	}
 	else if (attacker && attackerOrg->isRelatedTo(ourOrg) == Organisation::Relation::Hostile)
 	{
@@ -5160,17 +5155,24 @@ void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool viole
 			}
 		}
 	}
-	// Score for death/kill
-	if (ourOrg == player)
+	// Score for death/kill. A brainsucked or controlled unit counts for whoever controls it
+	// (TACP.EXE file 0xBB364 reads the organisation that taking control overwrites).
+	if (owner == player)
 	{
 		state.current_battle->score.casualtyPenalty -= agent->type->score;
 	}
-	else if (attacker && attackerOrg == player &&
-	         player->isRelatedTo(ourOrg) == Organisation::Relation::Hostile)
+	if (attacker && attacker->owner == player)
 	{
-		attacker->combatRating += agent->type->score;
-		attacker->experience.killScore += agent->type->score;
-		state.current_battle->score.combatRating += agent->type->score;
+		if (player->isRelatedTo(owner) == Organisation::Relation::Hostile)
+		{
+			attacker->combatRating += agent->type->score;
+			attacker->experience.killScore += agent->type->score;
+			state.current_battle->score.combatRating += agent->type->score;
+		}
+		else
+		{
+			state.current_battle->score.friendlyFire -= agent->type->score;
+		}
 	}
 	// Penalty for unit in squad dying
 	int moraleLossPenalty = 0;

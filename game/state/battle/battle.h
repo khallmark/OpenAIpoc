@@ -60,12 +60,15 @@ enum class BattleUnitType;
 class Agent;
 class BattleUnitTileHelper;
 
+// Scored as TACP.EXE does (ISO non-4, file 0x7DA34)
 class BattleScore
 {
   public:
+	// Credit for enemies killed or, after a win, stunned
 	int combatRating = 0;
 	int casualtyPenalty = 0;
 	int getLeadershipBonus();
+	// Penalty for killing agents, civilians and others who are not hostile
 	int friendlyFire = 0;
 	int liveAlienCaptured = 0;
 	int equipmentCaptured = 0;

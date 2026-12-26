@@ -2831,10 +2831,6 @@ void Battle::finishBattle(GameState &state)
 			{
 				// mind control by someone else = MIA
 				u.second->agent->modified_stats.health = -1;
-				if (u.second->agent->owner == player)
-				{
-					state.current_battle->score.casualtyPenalty -= u.second->agent->type->score;
-				}
 			}
 			u.second->owner = u.second->agent->owner;
 		}
@@ -2934,17 +2930,30 @@ void Battle::finishBattle(GameState &state)
 
 		const auto playerHasAlienStorage = playerHasCraftBioStorage || baseDefenseWithAlienStorage;
 
+		// Stunned enemies score as if killed, and eggs and chrysalises even when awake. Without
+		// alien storage they show as combat rating.
+		for (auto &u : state.current_battle->units)
+		{
+			const auto &type = u.second->agent->type;
+			const bool defeated = u.second->isUnconscious() ||
+			                      (!u.second->isDead() && (type.id == "AGENTTYPE_MULTIWORM_EGG" ||
+			                                               type.id == "AGENTTYPE_CHRYSALIS"));
+			if (!defeated || u.second->retreated ||
+			    player->isRelatedTo(u.second->owner) != Organisation::Relation::Hostile)
+			{
+				continue;
+			}
+			auto &score = state.current_battle->score;
+			(u.second->owner == aliens && playerHasAlienStorage ? score.liveAlienCaptured
+			                                                    : score.combatRating) +=
+			    type->score;
+		}
+
 		// Live alien loot
 		for (auto &u : liveAliens)
 		{
 			if (u->agent->type->liveSpeciesItem)
 			{
-				if (playerHasAlienStorage)
-				{
-					state.current_battle->score.liveAlienCaptured +=
-					    u->agent->type->liveSpeciesItem->score;
-				}
-
 				if (u->agent->type->liveSpeciesItem->bioStorage)
 				{
 					state.current_battle->bioLoot[u->agent->type->liveSpeciesItem] += 1;
@@ -2995,7 +3004,7 @@ void Battle::finishBattle(GameState &state)
 		}
 		for (auto &e : itemsToKill)
 		{
-			e->die(state, false);
+			e->die(state, false, true);
 		}
 		// If UFO - aliens retreat,
 		if (state.current_battle->mission_type == Battle::MissionType::UfoRecovery)
@@ -4120,13 +4129,17 @@ const bool Battle::isBioCarrierPresent(const std::list<StateRef<Vehicle>> &playe
 
 int BattleScore::getLeadershipBonus()
 {
-	return (100 + 3 * casualtyPenalty) * (combatRating + friendlyFire + liveAlienCaptured) / 100;
+	if (30 * -casualtyPenalty > 1000)
+	{
+		return 0;
+	}
+	return (100 + 3 * casualtyPenalty) * std::max(0, combatRating + liveAlienCaptured) / 100;
 }
 
 int BattleScore::getTotal()
 {
-	return combatRating + casualtyPenalty + getLeadershipBonus() + liveAlienCaptured +
-	       equipmentCaptured + equipmentLost;
+	return combatRating + friendlyFire + casualtyPenalty + getLeadershipBonus() +
+	       liveAlienCaptured + equipmentCaptured + equipmentLost;
 }
 
 UString BattleScore::getText()

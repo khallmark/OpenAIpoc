@@ -36,7 +36,8 @@ BattleDebriefing::BattleDebriefing(sp<GameState> state)
 	                  });
 
 	menuform->findControlTyped<Label>("TEXT_SCORE_COMBAT_RATING")
-	    ->setText(format("{0}", state->current_battle->score.combatRating));
+	    ->setText(format("{0}", state->current_battle->score.combatRating +
+	                                state->current_battle->score.friendlyFire));
 	menuform->findControlTyped<Label>("TEXT_SCORE_CASUALTY_PENALTY")
 	    ->setText(format("{0}", state->current_battle->score.casualtyPenalty));
 	menuform->findControlTyped<Label>("TEXT_SCORE_LEADERSHIP_BONUS")
