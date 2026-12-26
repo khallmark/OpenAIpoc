@@ -1492,6 +1492,14 @@ void BattleUnit::beginTurn(GameState &state)
 {
 	std::ignore = state;
 	tilesMoved = 0;
+	if (initialTU > 0)
+	{
+		// TACP 0xB8F9B: time units left over from the last turn give stamina back
+		const int perSecond = std::max(1, agent->current_stats.stamina / 640) * 10;
+		const int seconds = agent->modified_stats.time_units * 400 / initialTU / 36;
+		agent->modified_stats.stamina = std::min(
+		    agent->modified_stats.stamina + perSecond * seconds, agent->current_stats.stamina);
+	}
 	agent->modified_stats.restoreTU();
 	// TACP 0xBB80E
 	agent->modified_stats.time_units =
@@ -2652,17 +2660,6 @@ void BattleUnit::updateRegen(GameState &state, unsigned int ticks)
 					break;
 			}
 		}
-	}
-	// Sta regen TB
-	if (!realTime)
-	{
-		int staRegen = agent->current_stats.stamina >= 1920
-		                   ? 60
-		                   : (agent->current_stats.stamina >= 1280 ? 40 : 20);
-		int tuLeft = 100 * agent->modified_stats.time_units / agent->current_stats.time_units;
-		staRegen = tuLeft < 9 ? 0 : (tuLeft < 18 ? staRegen / 2 : staRegen);
-		agent->modified_stats.stamina =
-		    std::min(agent->modified_stats.stamina + staRegen, agent->current_stats.stamina);
 	}
 }
 
