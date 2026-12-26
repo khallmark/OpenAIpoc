@@ -112,6 +112,7 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	void updateCargo(GameState &state);
 	void detect(GameState &state, bool forced = false);
 	void alienGrowth(GameState &state);
+	void depositAliens(GameState &state, const std::map<StateRef<AgentType>, int> &crew);
 	void alienMovement(GameState &state);
 	void relocateAliens(GameState &state);
 	static Vec2<int> boundsCenter(const Rect<int> &bounds);
