@@ -4,6 +4,8 @@ that stands proud on both faces, so it shows blue, teal, blue from either side
 of the fence, as the sprite does. x is through the fence, y along it. z=0 is the
 foot of the storey, and the bars meet the ones above and below."""
 
+import numpy as np
+
 from desk_plinth_parts import *
 
 USES = ["desk_plinth_parts.py"]
@@ -27,15 +29,22 @@ def bars():
     # sides of each half are the core.
     half = [(0.2, -0.5), (0.4, -0.4), (0.4, 0.4), (0.2, 0.5), (0.2, 1.28), (0.1, 1.4)]
     ring = half + [(-x, -y) for x, y in half]
-    m = Mesh("bars")
-    for k in range(4):
-        at = PITCH * (k - 1.5)
-        for i, (a, b) in enumerate(zip(ring, ring[1:] + ring[:1])):
-            face(m, [(a[0], at + a[1], 0), (b[0], at + b[1], 0), (b[0], at + b[1], TOP), (a[0], at + a[1], TOP)],
-                 core if i % 6 < 3 else edge)
-        face(m, [(x, at + y, TOP) for x, y in ring], edge)
-        face(m, [(x, at + y, 0) for x, y in ring[::-1]], edge)
-    bake([m.object()], 64, margin=2)
+    m = Mesh("bar")
+    for i, (a, b) in enumerate(zip(ring, ring[1:] + ring[:1])):
+        face(m, [(*a, 0), (*b, 0), (*b, TOP), (*a, TOP)], core if i % 6 < 3 else edge)
+    face(m, [(x, y, TOP) for x, y in ring], edge)
+    face(m, [(x, y, 0) for x, y in ring[::-1]], edge)
+    bar = m.object()
+    images = bake([bar], 128, occlusion=0.01, margin=3)
+    # The strips are thin. From afar the empty parts of the pictures would darken them.
+    for image in images.values():
+        p = np.array(image.pixels[:]).reshape(-1, 4)
+        empty = p[:, :3].max(axis=1) == 0
+        p[empty, :3] = p[~empty, :3].mean(axis=0)
+        image.pixels[:] = p.ravel()
+    bar.location.y = -1.5 * PITCH
+    for k in range(1, 4):
+        place(bar, f"bar_{k + 1}", (0, PITCH * (k - 1.5), 0))
 
 
 MODELS = {
