@@ -33,7 +33,7 @@ const WEAPONS={
  VEQUIPMENTTYPE_GLM_AIR_DEFENSE:[22,18,1,14,7,28,650,2000,'7838705 a0ecfc1*3 4dbcfc9*6 32a4fc5 fcfcfc1 f9ebb15 ee8e415 ea5e245 d9190a5 c832285 - b743435 - a666665 - 7a6e6e5 - 6c74741 - 6c74741 - 5c60641 -*2 4c50541 -*3'],
  VEQUIPMENTTYPE_RUMBLE_CANNON:[23,20,0,0,2,34,500,1300,'e84c181 e13e209 fcfcbc1 f8fc981 f4d8741 f0a8541 -'],
  // What a multi-bomb splits into (its split column names row 24).
- 'VEQUIPMENTTYPE_DISRUPTOR_MULTI-BOMB_FRAGMENT':[24,20,1,34,0,30,400,1200,'a666665 a85f969*3 9844945 - 9844945 - 7838705 - 7838705 9844941*3 - 9844941 - 9844941 -*2']
+ 'VEQUIPMENTTYPE_DISRUPTOR_MULTI-BOMB_FRAGMENT':[24,22,1,28,7,65,400,2400,'a666665 a85f969*3 9844945 - 9844945 - 7838705 - 7838705 9844941*3 - 9844941 - 9844941 -*2']
 };
 // OpenApoc moves speed * 4 voxels per quarter second, 144 ticks per second.
 const armory={};
@@ -164,8 +164,9 @@ function pose(craft,t){
 // Same pose matrix as fleet.place. craft.js mirrors X when it builds a mesh.
 function mount(q,[x,y,z]){
  const a=q.angle+Math.PI/2,u=Math.cos(a),v=Math.sin(a),c=Math.cos(q.bank),s=Math.sin(q.bank),b=Math.cos(q.pitch),t=Math.sin(q.pitch);
- const X=-x,Z=z*Math.sqrt(1.5);
- return [q.x+(u*c-v*s*t)*X-v*b*y+(u*s+v*c*t)*Z,q.y+(v*c+u*s*t)*X+u*b*y+(v*s-u*c*t)*Z,q.z-s*b*X+t*y+c*b*Z];
+ // The renderer stretches world height, not the model's local up axis.
+ const X=-x;
+ return [q.x+(u*c-v*s*t)*X-v*b*y+(u*s+v*c*t)*z,q.y+(v*c+u*s*t)*X+u*b*y+(v*s-u*c*t)*z,q.z+(-s*b*X+t*y+c*b*z)*Math.sqrt(1.5)];
 }
 // The way from a craft to a point, in the axes of its model: port, up and nose.
 function bearing(q,[x,y,z]){
@@ -300,7 +301,7 @@ function stage(seed){
 
  const {shots,effects,scars,fires,falls,ruin,impact,damage,wreck,topple,solid}=damageScene(rng,aId,bId,crash,scout);
  function launch(c,slot,t0,target,forced=false){
-  const w=slot.weapon,q=pose(c,t0),m=mount(q,slot.muzzles[slot.shot++%slot.muzzles.length]);
+  const w=slot.weapon,q=pose(c,t0),barrel=slot.shot++,socket=slot.muzzles[barrel%slot.muzzles.length],m=mount(q,socket);
   let aim,hits=false;
   if(target.craft){
    let tt=t0;
@@ -329,7 +330,7 @@ function stage(seed){
    const [x,y,z]=along(path,s),h=solid(x,y,z,t0+s/w.speed);
    if(h){end=s;hit=h;break}
   }
-  const shot={w,t0,path,end,t1:t0+end/w.speed,muzzle:m,source:c};
+  const shot={w,t0,path,end,t1:t0+end/w.speed,muzzle:m,source:c,barrel,socket};
   shots.push(shot);
   if(hit)impact(shot.t1,along(path,end),w,{...hit,from:along(path,end-60)});
   return shot;
@@ -781,23 +782,38 @@ function battleShells(){
 }
 function shotParticles(t,lights){
  for(const shot of scene.shots){
-  const {w,t0,path,end}=shot,tail=w.steps.length*w.step;
-  if(t<t0||t>shot.t1+tail/w.speed)continue;
+  const {w,t0,path,end,source,barrel=0}=shot;
+  // Compress the cannon's hot nose and cooling colours into one short round.
+  const ballistic=w.explosion===1||w.explosion===2,step=ballistic ? .7 : w.step,tail=w.steps.length*step;
+  if(t<t0||t>Math.max(t0+.08,shot.t1+tail/w.speed))continue;
   const s=(t-t0)*w.speed;
-  if(t<t0+.08&&!shot.quiet)sprite(true,shot.muzzle,3,8,w.runs[0]?.rgb.map(c=>Math.min(1,c+.3))??[1,1,1],1-(t-t0)/.08,0);
+  // Replays can be baked before the GLBs arrive. Correct the origin in the
+  // firing pose without changing a seeded impact, then let the craft fly on.
+  const model=source&&!shot.quiet ? remastered?.models.get(fleet[source.model]) : null;
+  const tip=shot.socket&&model?.muzzle(w.id,barrel);
+  const start=tip&&mount(pose(source,t0),tip);
+  const point=d=>{
+   const p=along(path,d);
+   return start&&end?p.map((v,i)=>v+(start[i]-shot.muzzle[i])*(1-d/end)):p;
+  };
+  if(t<t0+.08&&!shot.quiet){
+   const local=model?.muzzle(w.id,barrel,t-t0)??shot.socket;
+   const at=local?mount(pose(source,t),local):shot.muzzle;
+   sprite(true,at,3,8,w.runs[0]?.rgb.map(c=>Math.min(1,c+.3))??[1,1,1],1-(t-t0)/.08,0);
+  }
   const sheath=BOMBS[w.row]?SHEATHS[10]:SHEATHS[w.explosion],back=Math.max(0,s-tail);
-  if(sheath&&Math.min(end,s)>back){
+  if(!ballistic&&sheath&&Math.min(end,s)>back){
    const heavy=w.runs.some(run=>run.px>=9);
-   streak(along(path,Math.min(end,s)),along(path,back),heavy?3.4:2.3,heavy?7:5,sheath,.9,.8);
+   streak(point(Math.min(end,s)),point(back),heavy?3.4:2.3,heavy?7:5,sheath,.9,.8);
   }
   for(const run of w.runs){
-   const a=Math.min(end,s-run.from*w.step),b=Math.max(0,s-run.to*w.step);
+   const a=Math.min(end,s-run.from*step),b=Math.max(0,s-run.to*step);
    if(a<=b)continue;
    const width=run.px>=9?1.7:run.px>=5?1.15:.6,px=run.px>=9?3.6:run.px>=5?2.6:1.8;
-   streak(along(path,a),along(path,b),width,px,run.rgb,1.3);
+   streak(point(a),point(b),width,px,run.rgb,1.3);
   }
   if(s<end){
-   const head=along(path,s),color=w.guided?[1,.6,.25]:w.runs[0]?.rgb??[1,1,1];
+   const head=point(s),color=w.guided?[1,.6,.25]:w.runs[0]?.rgb??[1,1,1];
    const alien=BOMBS[w.row],size=shot.w.explosion===0?1.5:1;
    if(!alien)sprite(true,head,(w.guided?2.5:1.8)*size,(w.guided?7:5)*size,color,1,0);
    if(w.explosion===9)sprite(true,head,2.6,8,[.55,.8,1],.9,0);
@@ -806,7 +822,7 @@ function shotParticles(t,lights){
     const reach=alien?3.2:2,tint=alien==='stasis'?[.55,.5,1]:[.85,.4,1];
     sprite(true,head,reach*1.5,alien?13:9,tint,1,0);sprite(true,head,reach*.5,4,[1,.92,1],1,0);
     for(let j=0;j<8;j++){
-     const p=along(path,Math.max(0,s-j*2.2)),turn=t*30-j*.9,q=reach*(1-j*.08);
+     const p=point(Math.max(0,s-j*2.2)),turn=t*30-j*.9,q=reach*(1-j*.08);
      sprite(true,[p[0]+Math.cos(turn)*q,p[1]+Math.sin(turn)*q,p[2]+Math.cos(turn*1.3)*q],.7,3,tint,1-j*.11,0);
     }
    }
@@ -816,7 +832,7 @@ function shotParticles(t,lights){
    const life=1.6,first=Math.max(0,Math.ceil((s-life*w.speed)/5));
    for(let k=first;k<=Math.floor(Math.min(s,end)/5);k++){
     const age=t-t0-k*5/w.speed;if(age<0||age>life)continue;
-    const p=along(path,k*5);
+    const p=point(k*5);
     // Bombs have no motor, so they leave cooling light and no smoke.
     if(BOMBS[w.row]){if(age<.7)sprite(true,p,1.2+age*2,2,[.6,.27,.62],.5*(1-age/.7),0);continue}
     sprite(false,[p[0]+age*3,p[1]-age*2,p[2]+age*5],1.1+age*3.4,2,[.78,.77,.75],.45*(1-age/life),2,0,k%61,k);
@@ -835,7 +851,8 @@ function shotParticles(t,lights){
 // The state of a craft's equipment, worked out from the moment alone, because
 // the battle can be scrubbed and two craft can share one model.
 function equipmentAt(craft,t){
- const last=id=>scene.shots.reduce((a,s)=>s.source===craft&&s.w.id===id&&s.t0<=t?Math.min(a,t-s.t0):a,Infinity);
+ const latest=id=>scene.shots.reduce((a,s)=>s.source===craft&&s.w.id===id&&s.t0<=t&&(!a||a.t0<s.t0)?s:a,null);
+ const last=id=>t-(latest(id)?.t0??-Infinity),barrel=id=>latest(id)?.barrel??0;
  // The weapons playground runs one item: an engine through its throttle, or a
  // device from the moment it is switched on.
  const shielded=craft===(scene.scout??scene.crafts[0]);
@@ -843,7 +860,7 @@ function equipmentAt(craft,t){
  if(scene.trial&&craft===scene.crafts[0])return {...scene.trial(t,last),strikes};
  // The weapons playground has one hovering craft, no Scout and no pursuit.
  const chase=scene.scout&&t<scene.doom;
- return {throttle:scene.scout?.7:.25,burner:chase&&craft!==scene.scout?1:0,shot:last,strikes,active:!(t>=scene.doom)};
+ return {throttle:scene.scout?.7:.25,burner:chase&&craft!==scene.scout?1:0,shot:last,barrel,strikes,active:!(t>=scene.doom)};
 }
 // Called after the city draws, with the same camera.
 function drawBattle(a,b,tilt,c,w,h,width,height){

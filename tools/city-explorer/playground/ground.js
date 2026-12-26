@@ -1,8 +1,9 @@
-import {world,trace,spans,random,impactAt,floorUnder,stageFalls,suits,sample,RISE} from '../ground/battle.js';
+import {world,trace,spans,random,impactAt,floorUnder,stageFalls,suits,sample,unitAt,RISE} from '../ground/battle.js';
 import {firing,waiting,working} from '../ground/looks.js';
 import {arsenal,alienItems} from '../ground/arsenal.js';
 import {mix,projection} from './shot.js';
 import {controls} from './controls.js';
+import {payloads} from './ordnance.js';
 
 const clear = (w,x,y,z) => w.alive(x,y,z,0)!==undefined && w.alive(x,y,z,3)===undefined;
 
@@ -11,13 +12,10 @@ export function groundShot(map,vertices,alien,id,at,aim,muzzle) {
     if (!clear(w,x,y,z) || at[2]!==z*20+2) throw Error('Place feet on an open floor tile.');
     if (aim.some((n,i)=>n<0 || n>=map.size[i]*(i===2?20:24))) throw Error('Aim inside the map.');
     const gun=arsenal[id], eye=[at[0],at[1],at[2]+9], fire=gun.throw?.6:.45;
-    const unit={at:eye,suit:suits[1],weapon:id,item:gun,aims:[{t:0,until:Infinity,to:aim,weapon:id}],falls:[]};
+    const unit={at:eye,alien,suit:suits[1],weapon:id,item:gun,aims:[{t:0,until:Infinity,to:aim,weapon:id}],falls:[]};
     const tl={units:[unit],shots:[],blasts:[],debris:[],removals:[],particles:[],lights:[],scorch:[],hits:[],acts:[]};
-    const frame=(t,cut)=>{
-        const fx=sample(tl,t,cut);
-        fx.units[0].alien=alien;
-        return fx;
-    };
+    const measure=typeof muzzle==='function' ? muzzle : undefined;
+    const frame=(t,cut)=>sample(tl,t,cut,measure);
     if (gun.work) {
         let to=eye;
         if (gun.work==='teleport') {
@@ -31,13 +29,17 @@ export function groundShot(map,vertices,alien,id,at,aim,muzzle) {
             hit:gun.name,result:gun.says,device:true,frame};
     }
     const yaw=Math.atan2(aim[1]-eye[1],aim[0]-eye[0]), c=Math.cos(yaw), s=Math.sin(yaw);
-    const [ahead,right,height]=muzzle ?? [9,0,9];
-    const from=[at[0]+ahead*c-right*s,at[1]+ahead*s+right*c,at[2]+height];
-    if (trace(w,eye,from).part!==null) throw Error('No room for the barrel. Move back from cover.');
+    const [ahead,right,height]=Array.isArray(muzzle) ? muzzle : [9,0,9];
     const metres=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],(a[2]-b[2])*RISE);
     const rng=random(7), looks=random(11), standing=spans(w), fallen=new Set(), rounds=[];
+    const [speed,delay]=payloads[id] ?? [];
+    const gap=delay ? delay/144 : gun.gap;
     let first;
     for (let i=0;i<gun.burst;i++) {
+        const shot=fire+i*gap, launch={unit:0,weapon:id,gun,fire:shot};
+        tl.shots.push(launch);
+        const from=measure?.(unitAt(tl,0,shot)) ?? [at[0]+ahead*c-right*s,at[1]+ahead*s+right*c,at[2]+height];
+        if (trace(w,eye,from).part!==null) throw Error('No room for the barrel. Move back from cover.');
         // The first round goes where the user points. The rest of a burst climbs
         // and wanders a little, the same way every time.
         const far=metres(from,aim), stray=i ? Math.min(5,far*.035) : 0;
@@ -47,7 +49,7 @@ export function groundShot(map,vertices,alien,id,at,aim,muzzle) {
         // Extend just past a picked plane: trace detects a wall on a cell transition.
         const hit=trace(w,from,mix(from,end,1.000001));
         if (hit.part===null) hit.point=end;
-        const shot=fire+i*gun.gap, launch={unit:0,weapon:id,gun,fire:shot,from,to:hit.point};
+        Object.assign(launch,{from,to:hit.point});
         first ??= {hit:hit.part===null ? (gun.reach && gun.reach<far ? 'Out of reach' : 'Point') : ['Floor','Wall','Wall','Feature'][w.parts[hit.part].kind],to:hit.point};
         if (gun.throw) {
             // It falls to the floor in front of whatever stopped it.
@@ -60,8 +62,8 @@ export function groundShot(map,vertices,alien,id,at,aim,muzzle) {
         const distance=metres(from,launch.to);
         // Stay under the ceiling: a floor is only 20 high.
         if (gun.throw || gun.lob) launch.lob=Math.min(gun.lob ?? 7,distance*.12);
-        launch.impact=shot+(gun.throw ? .35+distance/260 : gun.speed ? distance/gun.speed : .02);
-        tl.shots.push(launch);
+        const flight=speed ? Math.hypot(...launch.to.map((v,k)=>v-from[k]))/(speed*16) : distance/gun.speed;
+        launch.impact=shot+(gun.throw ? .35+distance/260 : gun.speed ? flight : .02);
         firing(tl,gun,{fire:shot,impact:launch.impact,from,to:launch.to,feet:at[2],rand:looks});
         const impact=launch.impact+(gun.fuse ?? 0);
         if (gun.fuse) waiting(tl,gun,{t:launch.impact,at:launch.to,rand:looks});
@@ -69,15 +71,16 @@ export function groundShot(map,vertices,alien,id,at,aim,muzzle) {
         if (gun.kind!=='slash' || hit.part!==null) impactAt(tl,w,gun,id,impact,hit,rng,()=>[.5,.48,.44],standing,fallen,{z});
         // Light from the surface itself would be stopped by it.
         if (gun.kind==='slash' && hit.part===null) continue;
-        rounds.push({fire:shot,impact,to:launch.to,glow:launch.to.map((n,k)=>n+hit.normal[k]*5)});
+        const hops=gun.hops && Array.from({length:gun.hops},(_,j)=>launch.impact+j*gun.fuse/(1.15*gun.hops));
+        rounds.push({fire:shot,impact,from,to:launch.to,hops,glow:launch.to.map((n,k)=>n+hit.normal[k]*5)});
     }
     tl.removals.sort((a,b)=>a.t-b.t);
     tl.particles.sort((a,b)=>a.t-b.t);
     unit.falls=stageFalls(unit,w,map.batches,vertices,new Map(tl.removals.map(r=>[r.part,r.t])));
     const last=tl.shots.at(-1).impact+(gun.fuse ?? 0);
     const end=Math.max(last+(gun.soft || !rounds.length ? 1 : 5.5),...tl.acts.map(a=>a.t+a.life+.2));
-    return {from,to:first.to,glow:rounds[0]?.glow,rounds,quiet:gun.throw,beam:gun.kind==='laser',fire,impact:rounds[0]?.impact ?? last,color:gun.color,
-        radius:gun.radius || (gun.spread ?? 0)*.4,duration:end,hit:first.hit,
+    return {from:tl.shots[0].from,to:first.to,glow:rounds[0]?.glow,rounds,quiet:gun.throw,beam:gun.kind==='laser',fire,impact:rounds[0]?.impact ?? last,color:gun.color,
+        tracer:gun.tracer,soft:gun.soft,radius:gun.radius ?? 0,duration:end,hit:first.hit,
         result:gun.soft ? '' : `${tl.removals.length} ${tl.removals.length===1?'part':'parts'} lost`,frame};
 }
 
@@ -124,7 +127,7 @@ export function mountGround({canvas,camera,getMap,getUnits,getVertices,draw,ente
             if (at[2]!==feet()) throw Error(`Floor ${camera.level} has feet at Z ${feet()}.`);
             const units=getUnits();
             if (!units) throw Object.assign(Error('The models have not loaded yet.'),{waiting:true});
-            const muzzle=units.equip(id,arsenal[id]);
+            const muzzle=units.equip(id,arsenal[id],kind==='alien');
             if (!muzzle) throw Object.assign(Error(`${arsenal[id].name} is loading.`),{waiting:true});
             const shot=groundShot(getMap(),getVertices(),kind==='alien',id,at,aim,muzzle);
             return {...shot,render(t) {

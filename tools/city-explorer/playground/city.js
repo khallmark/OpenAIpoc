@@ -1,5 +1,6 @@
 import {mix, projection} from './shot.js';
 import {controls} from './controls.js';
+import {cityGuns} from './ordnance.js';
 
 // Intersect the actual triangles, not the skyline height field. A shot can
 // pass under a bridge or through the open space between two supports.
@@ -55,10 +56,10 @@ const CRAFT = {
     tank:{name:'Griffon AFV', weapons:GROUND, engines:METRO, devices:SHIPS.slice(0,3).concat(BOTH), engine:'Metro Multipower Plus'}
 };
 const idOf = name => `VEQUIPMENTTYPE_${name.toUpperCase().replaceAll(' ','_')}`;
-// Rounds in one press of Fire, and the seconds between them.
-const BURSTS = {'40mm Auto Cannon':[4,.12],'40mm Auto Cannon Turret':[4,.12],'Airguard Anti-Air Cannon':[3,.2],'Rumble Cannon':[3,.22],
-    'Plasma Multi-System':[4,.1],'Light Disruptor Beam':[2,.18],'Medium Disruptor Beam':[2,.22],
-    'Janitor Missile Array':[3,.15],'Prophet Missile Array':[4,.13],'GLM Array':[3,.15],'GLM Air defense':[3,.2]};
+// Number of releases shown per demonstration, independent of reload time.
+const BURSTS = {'40mm Auto Cannon':4,'40mm Auto Cannon Turret':4,'Airguard Anti-Air Cannon':2,'Rumble Cannon':3,
+    'Plasma Multi-System':4,'Light Disruptor Beam':2,'Medium Disruptor Beam':2,
+    'Janitor Missile Array':3,'Prophet Missile Array':4,'GLM Array':3,'GLM Air defense':3};
 const SAYS = {'Small Disruption Shield':'Two hits absorbed','Large Disruption Shield':'Two hits absorbed','Cloaking Field':'Cloaked','Teleporter':'Moved to target',
     'Dimension Shifter':'Shifted out and back','Missile Evasion Matrix':'Missile misled','Light Weapons Control':'Target locked','Medium Weapons Control':'Target locked','Heavy Weapons Control':'Target locked',
     'Advanced Control System':'Four contacts tracked','Cargo Module':'Cargo aboard','Passenger Module':'Passengers aboard','Bio-Transport Module':'Specimens contained'};
@@ -83,7 +84,8 @@ export function mountCity(host) {
     function round(scene,w,points,t0,source,rest) {
         const path=host.trace(points.flat()), shot={w,t0,path,end:path.length,t1:t0+path.length/w.speed,muzzle:points[0],source,...rest};
         scene.shots.push(shot);
-        return {...shot, fire:t0, impact:shot.t1, from:points[0], to:points.at(-1), color:w.runs.at(-1).rgb, radius:0, quiet:!source};
+        return {...shot, fire:t0, impact:shot.t1, from:points[0], to:points.at(-1), color:w.runs.at(-1).rgb, radius:0, quiet:!source || rest?.quiet,
+            tracer:w.explosion===1 || w.explosion===2 ? 4 : 44};
     }
     function use(name,craft,effects,radius,scene,at,aim) {
         const engine=/^(SD|Metro)/.test(name), rounds=[], away=at.map((v,i)=>(aim[i]-v)/far(at,aim));
@@ -226,8 +228,8 @@ export function mountCity(host) {
             if (at[2]<=roof(...at)) throw Error('Raise the ship above the roof.');
             let loan;
             if (host.library()) loan=host.lend(model,kit.name,[name,...kit.engine && !kit.engines.includes(name) ? [kit.engine] : []],()=>panel.retry());
-            if (!loan && (host.library() || !weapon || model==='tank')) throw Object.assign(Error(`${name} is loading.`),{waiting:true});
-            const craft = {model,from:0,to:Infinity,track:[...at,...at],facing:Math.atan2(at[1]-aim[1],at[0]-aim[0])};
+            if (!loan) throw Object.assign(Error(`${name} is loading.`),{waiting:true});
+            const craft = {model,from:0,to:Infinity,track:[...at,...at],facing:model==='tank' ? 0 : Math.atan2(at[1]-aim[1],at[0]-aim[0])};
             const scene = host.damageScene(seeded());
             Object.assign(scene,{crafts:[craft],doom:Infinity,crash:Infinity});
             const finish = shot => {
@@ -238,26 +240,39 @@ export function mountCity(host) {
                 const {rounds,impact,duration,to,says}=use(name,craft,loan.effects,(loan.radius/.56)*.62,scene,at,aim);
                 return finish({from:at,to,fire:.5,impact,rounds,color:[1,1,1],radius:0,duration,hit:name,result:says,device:true});
             }
-            const w=host.weapon(idOf(name)), from=host.mount(host.pose(craft,0),loan?.muzzle ?? fittings(model)[0].muzzles[0]);
-            if (surface(at,from).id>=0) throw Error('The muzzle is obstructed. Move the ship.');
-            const fire=.35, rounds=[];
+            const w=host.weapon(idOf(name));
+            if (model==='tank') loan.effects.aim(host.bearing(host.pose(craft,0),aim));
+            // The Scout has integral weapons, not a GLB equipment slot.
+            const integral=model==='scout' && fittings(model)[0].muzzles;
+            const origin=(index,t)=>{
+                const tip=integral ? integral[index%integral.length] : loan.muzzle(w.id,index);
+                if (!tip) throw Error(`${name} has no fitted muzzle.`);
+                const from=host.mount(host.pose(craft,t),tip);
+                if (surface(at,from).id>=0) throw Error('The muzzle is obstructed. Move the ship.');
+                return from;
+            };
+            const fire=.35, rounds=[], gap=cityGuns[w.row][0]/18;
+            const from=origin(0,fire);
             if (/Defense Array/.test(name)) {
                 // Point defence: it shoots down a missile on its way in.
                 const missile=host.weapon(idOf('Janitor Missile Array')), start=approach(at,aim,230), stop=mix(at,start,w.range*.72/far(at,start));
                 const threat=round(scene,missile,[start,stop],fire,null,{quiet:true}), caught=threat.impact;
                 rounds.push(threat);
-                for (let i=6;i>=0;i--) {
+                const releases=Math.floor((caught-fire-far(from,stop)/w.speed)/gap);
+                for (let i=releases;i>=0;i--) {
                     const miss=i ? stop.map((v,k)=>v+(start[k]-v)*i*.09+Math.sin(i*2.4+k*2)*5) : stop;
-                    rounds.push(round(scene,w,[from,miss],caught-i*.11-far(from,miss)/w.speed,craft));
+                    const t=caught-i*gap-far(from,stop)/w.speed, barrel=releases-i;
+                    const tip=origin(barrel,t);
+                    rounds.push(round(scene,w,[tip,miss],t,craft,{barrel}));
                 }
                 scene.impact(caught,stop,missile,{craft});
                 const blast=scene.effects[0].blast;
                 rounds.push({...threat,fire:-9,impact:caught,from,to:stop,color:blast.light,radius:blast.r*3,quiet:true});
-                return finish({from,to:stop,fire:caught-.9,impact:caught,rounds,color:blast.light,radius:0,duration:caught+3,hit:'Missile',result:'shot down'});
+                return finish({from,to:stop,fire:rounds[1].fire,impact:caught,rounds,color:blast.light,radius:0,duration:caught+3,hit:'Missile',result:'shot down'});
             }
             const {point:to,id}=surface(from,aim);
             if (far(from,to)>w.range) throw Error(`Out of range · ${w.range} units maximum`);
-            const [count,gap]=BURSTS[name] ?? [1,0], solid=k=>k>=0 && instances[k].high-instances[k].low>=6;
+            const count=BURSTS[name] ?? 1, solid=k=>k>=0 && instances[k].high-instances[k].low>=6;
             const land=(shot,w,k)=>{
                 scene.impact(shot.impact,shot.to,w,{id:solid(k)?k:-1});
                 const blast=scene.effects.at(-1).blast;
@@ -274,6 +289,7 @@ export function mountCity(host) {
                     land(round(scene,shard,[split,point],shell.impact+i*.03,craft,{quiet:true}),shard,struck);
                 }
             } else for (let i=0;i<count;i++) {
+                const from=origin(i,fire+i*gap);
                 let points=[from,to], struck=id;
                 if (i && w.guided) {
                     // The rest of a salvo fans out and closes in again.
@@ -285,7 +301,7 @@ export function mountCity(host) {
                     points=[from,next.point];
                     struck=next.id;
                 }
-                land(round(scene,w,points,fire+i*gap,craft),w,struck);
+                land(round(scene,w,points,fire+i*gap,craft,{barrel:i}),w,struck);
             }
             rounds.sort((a,b)=>a.impact-b.impact);
             const first=rounds.find(r=>r.w!==w || name!=='Disruptor Multi-Bomb Launcher') ?? rounds[0];

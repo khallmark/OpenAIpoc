@@ -29,7 +29,7 @@ export function lightsAt({rounds, ...shot}, t) {
     return (rounds ?? [{}]).flatMap(round => roundLights({...shot, ...round}, t)).sort((a,b) => b.intensity-a.intensity);
 }
 
-function roundLights({fire, impact, from, to, glow = to, color, radius, beam, quiet}, t) {
+function roundLights({fire, impact, from, to, glow = to, color, radius, beam, quiet, tracer=44, soft}, t) {
     const lights = [], pale = mix(color,[1,.97,.9],.7), ember = mix(color,[1,.36,.08],.75);
     function flash(position, start, life, size, power, tint, rest) {
         const age = (t-start)/life;
@@ -39,9 +39,11 @@ function roundLights({fire, impact, from, to, glow = to, color, radius, beam, qu
     if (beam) flash(to, fire, .22, 52, 2.4, color, {tail:from.map((x,i) => x-to[i])});
     else if (!quiet && t >= fire && t < impact) {
         const position = mix(from,to,(t-fire)/(impact-fire));
-        const back = Math.min(1,44/Math.hypot(...position.map((x,i) => x-from[i])));
+        const back = Math.min(1,tracer/Math.hypot(...position.map((x,i) => x-from[i])));
         lights.push({position, color, radius:56, intensity:1.7, tail:from.map((x,i) => (x-position[i])*back)});
     }
+    // Gas, fire and psychic effects supply their own light in ground/looks.js.
+    if (soft) return lights;
     flash(glow, impact, .14, 60+radius*1.4, radius ? 5 : 2, pale);
     flash(glow, impact, radius ? .9 : .32, 48+radius*1.3, radius ? 3.4 : 1.4, color);
     // Two slow beats keep the embers alive without wall time or randomness.

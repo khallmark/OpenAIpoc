@@ -1,7 +1,7 @@
 // The model library in the battlescape: remastered soldiers and weapons for
 // the firefight, and a line-up of the finished people or aliens. The page
 // keeps its older figures when the library is missing.
-import {RISE, RELEASE, suits, weapons, openFloor} from './battle.js';
+import {RISE, suits, weapons, openFloor} from './battle.js';
 import {project, LIGHT_WALLS} from './effects.js';
 import {groundLight} from '../scene-light.js';
 import {SEEN} from '../fields.js';
@@ -68,7 +68,7 @@ vec3 finish(vec3 rgb, vec3 n, vec3 world) {
 
 // `redraw` is called when a unit that was left out has loaded.
 export async function openUnits(gl, redraw) {
-    const [{T, load, bounds, steady}, {createPen}, rows] = await Promise.all([import('../models/stage.js'), import('../models/live.js'),
+    const [{T, load, bounds, steady, indexBarrel}, {createPen}, rows] = await Promise.all([import('../models/stage.js'), import('../models/live.js'),
         fetch(`${LIBRARY}checklist.json`).then(r => r.ok ? r.json() : Promise.reject(Error(`Model checklist: ${r.status}`)))]);
     const finished = rows.filter(r => r.model && !['missing','blockout','no model needed'].includes(r.state));
     const aliens = new Set(finished.filter(r => r.group==='aliens').flatMap(r => r.looks ?? [r.model]));
@@ -179,25 +179,25 @@ export async function openUnits(gl, redraw) {
         }
         return alien;
     }
-    // Where each weapon ends in the firing pose.
-    const muzzles = {}, grip = people[0].root.getObjectByName('grip_r').matrixWorld;
-    function measure(key, item) {
-        const swung = item.throw || item.kind==='slash';
-        pose(people[0], [swung ? ['throw', RELEASE, 1] : [clip(item, 'fire'), .04, 1]]);
-        const tip = swung ? new T.Vector3() : stock.get(item.icon)?.root.getObjectByName('muzzle')?.getWorldPosition(new T.Vector3()) ?? new T.Vector3(0, 0, 2);
-        const {x, y, z} = tip.applyMatrix4(grip);
-        muzzles[key] = [z, -x, y/RISE];
+    // Sample exactly the same skeleton, grip and placement that fight draws.
+    function muzzles(u) {
+        const person = u.alien ? enemy() : people[suits.indexOf(u.suit)];
+        if (!person) return;
+        const place = stance(person, u), grip = person.root.getObjectByName('grip_r');
+        const tip = stock.get(u.item.icon)?.root.getObjectByName('muzzle');
+        const at = tip && u.swing===null ? tip.getWorldPosition(new T.Vector3()) : new T.Vector3();
+        return at.applyMatrix4(grip.matrixWorld).applyMatrix4(place).toArray();
     }
-    for (const key in weapons) measure(key, weapons[key]);
     // Fetch an item the firefight does not use. Returns its muzzle, or nothing
     // until it has loaded; `redraw` tells when to ask again.
-    const ordered = new Set();
-    function equip(key, item) {
-        if (!muzzles[key] && !ordered.has(key)) {
+    const ordered = new Set(Object.keys(weapons)), loaded = new Set(ordered);
+    function equip(key, item, isAlien) {
+        if (!ordered.has(key)) {
             ordered.add(key);
-            fetchItems([item]).catch(e => console.warn('An item is not drawn.', e)).then(() => { measure(key, item); redraw(); });
+            fetchItems([item]).catch(e => console.warn('An item is not drawn.', e)).then(() => { loaded.add(key); redraw(); });
         }
-        return muzzles[key];
+        if (isAlien && !enemy()) return;
+        if (loaded.has(key)) return muzzles;
     }
     // Thin out a figure and what it holds, as a teleporter does; 1 is solid again.
     function veil(model, see) {
@@ -220,6 +220,20 @@ export async function openUnits(gl, redraw) {
             sceneLight, ortho: true, eye: [cos*rise, sin*rise, tilt]});
     }
 
+    function stance(person, u) {
+        const toward = to => Math.atan2(to[1]-u.at[1], to[0]-u.at[0]);
+        const from = toward(u.turn.from ?? u.aim), swing = toward(u.aim)-from;
+        const yaw = from + Math.atan2(Math.sin(swing), Math.cos(swing))*u.turn.done;
+        const firing = u.since < person.clips.find(c => c.name===clip(u.item, 'fire')).duration;
+        const idle = u.empty ? 'idle' : `idle_${twoHanded(u.item) ? 'two' : 'one'}_handed`;
+        const ready = u.item.throw || u.item.worn ? 0 : u.ready;
+        if (u.swing!==null) pose(person, [['throw', u.swing, 1]]);
+        else pose(person, [[idle, u.time, 1-ready], firing && !u.item.work ? [clip(u.item, 'fire'), u.since, ready] : [clip(u.item, 'aim'), u.time, ready]]);
+        const run = Math.hypot(u.aim[0]-u.at[0], u.aim[1]-u.at[1]);
+        lean(person, (u.swing!==null || u.item.work ? 0 : ready)*Math.max(-.6, Math.min(.6, Math.atan2((u.aim[2]-u.at[2])*RISE, run))));
+        return stand([u.at[0], u.at[1], u.at[2]-9], yaw);
+    }
+
     function fight({units: soldiers, items}, view) {
         light(view);
         for (const {icon, at, dir, roll} of items) {
@@ -235,28 +249,22 @@ export async function openUnits(gl, redraw) {
             if (!u.visible || see<.01) continue;
             const person = u.alien ? enemy() : people[suits.indexOf(u.suit)], gun = !u.empty && stock.get(u.item.icon);
             if (!person) continue; // still loading
-            const toward = to => Math.atan2(to[1]-u.at[1], to[0]-u.at[0]);
-            const from = toward(u.turn.from ?? u.aim), swing = toward(u.aim)-from;
-            const yaw = from + Math.atan2(Math.sin(swing), Math.cos(swing))*u.turn.done;
-            const firing = u.since < person.clips.find(c => c.name===clip(u.item, 'fire')).duration;
-            const idle = u.empty ? 'idle' : `idle_${twoHanded(u.item) ? 'two' : 'one'}_handed`;
-            // What is thrown or worn is not aimed.
-            const ready = u.item.throw || u.item.worn ? 0 : u.ready;
-            if (u.swing!==null) pose(person, [['throw', u.swing, 1]]);
-            else pose(person, [[idle, u.time, 1-ready], firing && !u.item.work ? [clip(u.item, 'fire'), u.since, ready] : [clip(u.item, 'aim'), u.time, ready]]);
-            const run = Math.hypot(u.aim[0]-u.at[0], u.aim[1]-u.at[1]);
-            lean(person, (u.swing!==null || u.item.work ? 0 : ready)*Math.max(-.6, Math.min(.6, Math.atan2((u.aim[2]-u.at[2])*RISE, run))));
+            const place = stance(person, u);
             const hold = twoHanded(u.item) && gun?.root?.getObjectByName('support');
             person.twoHanded = Boolean(hold);
             if (hold) { hold.getWorldPosition(person.support.position); steady(person); }
-            const feet = [u.at[0], u.at[1], u.at[2]-9], place = stand(feet, yaw);
+            const feet = [u.at[0], u.at[1], u.at[2]-9];
             if (view.lampLit) pen.use({sceneLight: view.lampLit(u.at)});
             veil(person, see);
             draw(person, place, u.cloak);
             // Its shadow thins with it.
             view.spots.push([...feet, 9, 1-(1-SEEN)*(u.cloak?.veil ?? 0)]);
             // A weapon's origin is its grip.
-            if (gun) { veil(gun, see); draw(gun, place.multiply(person.root.getObjectByName('grip_r').matrixWorld), u.cloak); }
+            if (gun) {
+                indexBarrel(gun.root, u.since);
+                veil(gun, see);
+                draw(gun, place.multiply(person.root.getObjectByName('grip_r').matrixWorld), u.cloak);
+            }
         }
     }
 

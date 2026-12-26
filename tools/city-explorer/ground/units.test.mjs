@@ -87,6 +87,43 @@ async function scenario() {
     open();
     await loaded(() => redrawn);
     result.alien = shoot(units, true, 'm4000');
+    // The last placement matrix sent to the GPU is the held gun's. Compare its
+    // actual muzzle to the shot and flash, including pitch and recoil on seek.
+    const {T, load, indexBarrel} = await import('/models/stage.js');
+    const {arsenal, alienItems} = await import('/ground/arsenal.js');
+    const rows = await (await fetch('/models/checklist.json')).json();
+    const program = gl.getParameter(gl.CURRENT_PROGRAM), place = gl.getUniformLocation(program, 'place');
+    result.distances = {};
+    for (const [id,item] of Object.entries(arsenal)) {
+        if (item.throw || item.work || item.kind==='slash') continue;
+        await loaded(() => units.equip(id,item));
+        const model = rows.find(r=>r.art===`item${item.icon}`).model;
+        const gun = await load(model,'/models/glb/');
+        const socket = gun.root.getObjectByName('muzzle');
+        if (!socket) throw Error(`Missing muzzle on ${model}`);
+        const tip = socket.getWorldPosition(new T.Vector3());
+        if (id==='autocannon') {
+            const rotor = gun.root.getObjectByName('rotor');
+            result.cycle = [0, .145, 34/144, 0].map(age => {
+                indexBarrel(gun.root, age);
+                return [rotor.rotation.z, socket.getWorldPosition(new T.Vector3()).distanceTo(tip)];
+            });
+        }
+        for (const alien of alienItems.includes(id) ? [false,true] : [false]) {
+            const distances = result.distances[alien ? `alien/${id}` : id] = [];
+            const shot = groundShot(map,null,alien,id,[12,12,2],[104,17,18],units.muzzles);
+            for (const r of shot.rounds.reverse()) for (const age of [.035,0]) {
+                const frame = shot.frame(r.fire+age);
+                units.fight(frame,{rig:rigs.interior, hazy:false, front:0, angle:[.7,.7,.5,.866], scale:[.01,.01], pan:[0,0], center:[60,12,10], spots:[]});
+                const actual = tip.clone().applyMatrix4(new T.Matrix4().fromArray(gl.getUniform(program,place)));
+                // Older rounds can still be in flight. Check the new round itself, not its glow.
+                const points = age ? frame.sprites.filter(s=>s.shape==='star').map(s=>s.at) :
+                    item.ammo ? frame.items.map(i=>i.at) : item.kind==='enzyme' ? frame.sprites.filter(s=>s.shape==='orb').map(s=>s.at) :
+                    frame.beams.map(b=>b.from);
+                distances.push(Math.min(...points.map(p=>actual.distanceTo(new T.Vector3(...p)))));
+            }
+        }
+    }
     return result;
 }
 
@@ -105,6 +142,13 @@ test('only loaded library models are drawn', async () => {
         assert(r.alien[1] > 0);
         assert.deepEqual(r.missingAlien, nothing, 'nobody stands in for a missing alien');
         assert.match(r.said.join(), /item 25 could not be loaded.*Anthropod could not be loaded/);
+        const [start, middle, ready, replay] = r.cycle;
+        assert.deepEqual(start, [0, 0]);
+        assert.ok(middle[0]>0 && middle[0]<ready[0] && middle[1]===0);
+        assert.deepEqual(ready, [Math.PI/4, 0]);
+        assert.deepEqual(replay, start);
+        for (const [gun, distances] of Object.entries(r.distances))
+            assert.ok(distances.length && distances.every(d=>d!==null && d<.0001), `${gun} muzzle distances: ${distances}`);
         assert.deepEqual(page.errors, []);
     } finally {
         await page?.close();

@@ -79,8 +79,8 @@ export const flying = {
     // A heavy shell: pale blue at the nose, burning yellow to red behind it.
     shell(out, {w, head, tail, s}) {
         beam(out, head, tail(w.tracer), w.width, w.color, 1, 3);
-        beam(out, head, tail(9), w.width*.8, w.tip, 1, 0);
-        if (w.hit === 'fire') for (let j = 1; j < 5; j++) sprite(out, tail(j*7), 3.4-j*.45, FIRE, .8-.12*j, 'fire', {seed: s.fire*31+j});
+        beam(out, head, tail(w.tracer*.3), w.width*.8, w.tip, 1, 0);
+        if (w.hit === 'fire') for (let j = 1; j < 5; j++) sprite(out, tail(j*w.tracer/4), 3.4-j*.45, FIRE, .8-.12*j, 'fire', {seed: s.fire*31+j});
     },
     plasma(out, {w, head, tail, s}) {
         beam(out, head, tail(44), 2.2, w.color, 1, 3);
@@ -153,13 +153,13 @@ export const flying = {
 };
 
 // What the weapon does as it goes off. `c` has the shooter's feet and yaw.
-export function firing(tl, w, {fire, impact, from, to, feet, rand}) {
+export function firing(tl, w, {fire, impact, from, to, feet, rand, offsets}) {
     const way = to.map((v, i) => v-from[i]), far = length(way) || 1, step = way.map(v => v/far), [side] = sides(step);
     const puff = (count, back, size, life, alpha) => {
         for (let i = 0; i < count; i++) tl.particles.push({t: fire+rand()*.04, life: life*(.7+rand()*.6), at: from,
             v: step.map((v, k) => v*back*(.4+rand()) + (rand()-.5)*14 + (k===2 ? 5 : 0)), g: -6, drag: 3, size: [size*.4, size], color: [.62,.6,.57], alpha, shape: 'smoke'});
     };
-    const charge = (before, size, color) => act(tl, fire-before, before+.05, from, (age, out) => {
+    const charge = (before, size, color) => act(tl, fire-before, before+.05, from, (age, out, from) => {
         const k = clamp(age/before);
         sprite(out, from, size*(1.5-k), color, k*k, 'orb');
         for (let j = 0; j < 6; j++) {
@@ -171,6 +171,7 @@ export function firing(tl, w, {fire, impact, from, to, feet, rand}) {
     if (w.casing) {
         // A spent case spins out to the right and stays where it lands.
         const at = add(from, step, -6), v = add(add([0,0,0], side, -(26+rand()*16)), [rand()*8-4, rand()*8-4, 34+rand()*14]), g = 260;
+        offsets?.push(at);
         const land = (v[2]+Math.sqrt(v[2]**2+2*g*Math.max(0, at[2]-feet)))/g;
         tl.debris.push({t: fire+.02, land, at, v, rest: feet, g, size: [.85*w.casing, .28*w.casing, .28*w.casing], spin: [0, rand()*20, 12+rand()*16], color: BRASS});
         puff(1+Math.round(w.casing), 30, 3+3*w.casing, .5, .28);
@@ -178,7 +179,7 @@ export function firing(tl, w, {fire, impact, from, to, feet, rand}) {
     if (w.kind === 'laser') {
         charge(.22, 5, w.color);
         // The air along the beam glows on after the shot.
-        act(tl, impact, .55, from, (age, out) => {
+        act(tl, impact, .55, from, (age, out, from) => {
             const k = 1-age/.55;
             beam(out, from, to, .5+1.7*k**4, k > .7 ? w.color : mix(FIRE, w.color, k), k*k*.8);
         });
@@ -186,7 +187,9 @@ export function firing(tl, w, {fire, impact, from, to, feet, rand}) {
     if (w.charge) charge(w.charge, w.radius ? 7 : 5, w.color);
     if (w.kind === 'missile') {
         // The blast behind the tube, then the smoke of the launch.
-        for (let i = 0; i < 16*w.size; i++) tl.particles.push({t: fire+rand()*.05, life: .8+rand()*.9, at: add(from, step, -16), v: step.map((v, k) => -v*(60+rand()*90)+(rand()-.5)*34+(k===2 ? 6 : 0)),
+        const exhaust = add(from, step, -16);
+        offsets?.push(exhaust);
+        for (let i = 0; i < 16*w.size; i++) tl.particles.push({t: fire+rand()*.05, life: .8+rand()*.9, at: exhaust, v: step.map((v, k) => -v*(60+rand()*90)+(rand()-.5)*34+(k===2 ? 6 : 0)),
             g: -8, drag: 3.4, size: [3*w.size, 13*w.size], color: [.66,.65,.62], alpha: .5, shape: 'smoke'});
         act(tl, fire, .16, from, (age, out) => {
             const k = 1-age/.16;
@@ -194,7 +197,7 @@ export function firing(tl, w, {fire, impact, from, to, feet, rand}) {
             sprite(out, add(from, step, -15), 12*w.size, [1,.7,.35], k, 'glow');
         });
     }
-    if (w.kind === 'arc') act(tl, impact, .4, from, (age, out) => {
+    if (w.kind === 'arc') act(tl, impact, .4, from, (age, out, from) => {
         // The current holds for a moment before it lets go.
         const n = Math.floor(age*30);
         if (n%5 !== 3) for (let j = 0; j < 2; j++) lightning(out, from, to, j ? w.color : [.8,.92,1], {width: 1-j*.4, reach: 3+j*2, seed: n+j*31, alpha: 1-age/.45});

@@ -211,7 +211,7 @@ function createEffects(shapes, model, fitted = []) {
       // Twin guns share one muzzle point between their barrels.
       const barrels = called(/^(tube|gun)_/), tip = at("muzzle");
       const across = barrels.length ? barrels.map((o) => o.position.x) : [tip.position.x];
-      const moving = launcher || beam ? [] : nodes.filter((o) => o.name === "gun" || (o.name === id && called(/^saddle$/).length));
+      const moving = launcher || beam ? [] : nodes.filter((o) => o.name === "gun" || o.name === "rotor" || (o.name === id && called(/^saddle$/).length));
       const size = 0.5 + 0.055 * Math.abs(tip.position.z) + (launcher ? 0.25 : 0);
       const flashes = across.map((x) => {
         const f = { ball: light(tip.parent, shapes.flash, "spot", spark), jet: light(tip.parent, shapes.flame, "plume", spark) };
@@ -221,7 +221,7 @@ function createEffects(shapes, model, fitted = []) {
       });
       const l = lamp(tip.parent, spark, size * 16);
       l.position.copy(tip.position).z += size;
-      guns.push({ covers: gun, size, launcher, beam, flashes, lamp: l, recoil: moving.map((node) => ({ node, from: node.position.z })) });
+      guns.push({ covers: gun, size, launcher, beam, flashes, lamp: l, tip, root: item.root, recoil: moving.map((node) => ({ node, from: node.position.clone() })) });
     } else {
       const d = DEVICES[id];
       if (!d) continue;
@@ -284,7 +284,41 @@ function createEffects(shapes, model, fitted = []) {
     }
     return out.filter((a) => a.power > 0.01);
   }
-  function pose(time, { throttle = 0.3, burner = 0, shot = Infinity, active = 1, hit = 0, strikes } = {}) {
+  // A large turret pitches on the gun's trunnion; a one-piece turret only turns.
+  function aim(way) {
+    for (const gun of guns) {
+      const target = gun.root.parent.worldToLocal(new T.Vector3(...way).applyMatrix4(root.matrixWorld));
+      gun.root.rotation.y = Math.atan2(target.x, target.z);
+      const barrel = gun.tip.parent;
+      if (barrel.name === "gun") {
+        target.applyQuaternion(gun.root.quaternion.clone().invert());
+        const pivot = gun.recoil.find(r => r.node === barrel)?.from ?? barrel.position;
+        target.sub(pivot);
+        barrel.rotation.x = -Math.atan2(target.y, Math.hypot(target.x, target.z));
+      }
+    }
+  }
+  function kick(gun, age) {
+    const back = age < 0.5 ? Math.min(age / 0.03, 1) * (1 - smooth(0.05, 0.5, age)) * gun.size * 0.45 : 0;
+    for (const { node, from } of gun.recoil) {
+      // The six tubes turn together, independently of the fixed feed and sleeve.
+      if (node.name === "rotor") node.rotation.z = Math.PI / 3 * smooth(0.12, 0.30, age);
+      node.position.copy(from);
+      node.translateZ(-back);
+    }
+    // On saddle-mounted guns the socket is a sibling, not a child of the barrel.
+    if (gun.recoil.length && gun.tip.parent === gun.root) {
+      for (const { ball, jet } of gun.flashes) ball.position.z = jet.position.z = gun.tip.position.z - back;
+    }
+  }
+  function muzzle(id, index, age = 0) {
+    const gun = guns.find(g => g.covers === id);
+    if (!gun) return;
+    kick(gun, age);
+    const { ball } = gun.flashes[index % gun.flashes.length];
+    return root.worldToLocal(gun.tip.parent.localToWorld(ball.position.clone())).toArray();
+  }
+  function pose(time, { throttle = 0.3, burner = 0, shot = Infinity, barrel, active = 1, hit = 0, strikes } = {}) {
     const since = sinceShot(shot), power = Number(active);
     throttle = Math.max(throttle, burner);
     // One speed for every throttle: an angle worked out from the time alone
@@ -322,17 +356,20 @@ function createEffects(shapes, model, fitted = []) {
       else g.m.emissiveIntensity = g.rest * (0.15 + power * (0.65 + 0.7 * breath)) + (g.power ?? 0) * power * (0.45 + 0.55 * breath);
     }
     for (const { halo, gun } of halos) halo.show(0.3 * charge(since(gun)), 1);
-    for (const { covers, size, launcher, beam, flashes, lamp, recoil } of guns) {
+    for (const gun of guns) {
+      const { covers, size, launcher, beam, flashes, lamp } = gun;
       const shot = since(covers), life = launcher ? 0.45 : beam ? 0.22 : 0.12, a = shot < life ? (1 - shot / life) ** 1.4 : 0;
-      for (const { ball, jet } of flashes) {
+      kick(gun, shot);
+      const selected = barrel?.(covers) % flashes.length;
+      for (const [i, { ball, jet }] of flashes.entries()) {
+        const on = !barrel || i === selected ? a : 0;
         ball.scale.setScalar(size * (launcher ? 1.6 - 0.7 * a : 0.7 + 0.6 * a));
-        ball.show(a, 1.3);
+        ball.show(on, 1.3);
         jet.scale.set(size * 0.7, size * 0.7, size * (beam ? 7 : 3.2));
-        jet.show(a, 1.3);
+        jet.show(on, 1.3);
+        if (on) lamp.position.copy(ball.position).z += size;
       }
       lamp.intensity = a * size * size * 90;
-      const back = shot < 0.5 ? Math.min(shot / 0.03, 1) * (1 - smooth(0.05, 0.5, shot)) * size * 0.45 : 0;
-      for (const { node, from } of recoil) node.position.z = from - back;
     }
 
     let hidden = 0, bright = 0, tint;
@@ -398,5 +435,5 @@ function createEffects(shapes, model, fitted = []) {
   const reach = (way) => 1 / new T.Vector3(...way).divide(cover).length();
   /** The shells that the last pose() shows: fields without a place, their middle and half their size. */
   const shells = () => working.filter((d) => d.shell?.visible).map((d) => ({ ...d.shell.userData.field, at: middle.toArray(), size: cover.toArray() }));
-  return { pose, auras, shells, reach, cloak, has: { engine: jets.length > 0 || fans.length > 0, weapon: guns.length > 0, device: working.length > 0 } };
+  return { pose, aim, muzzle, auras, shells, reach, cloak, has: { engine: jets.length > 0 || fans.length > 0, weapon: guns.length > 0, device: working.length > 0 } };
 }

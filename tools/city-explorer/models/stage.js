@@ -178,8 +178,12 @@ export function play(model, name, over) {
   const find = (n) => T.AnimationClip.findByName(model.clips, n);
   const cut = (clip, high) => new T.AnimationClip(`${clip.name}|${high ? "upper" : "lower"}`, clip.duration, clip.tracks.filter((t) => model.upper.has(t.name.split(".")[0]) === high));
   const base = find(name), top = over && over !== name && model.upper.size && find(over);
+  model.firing = null;
   if (!base) return 0;
-  for (const clip of top ? [cut(base, false), cut(top, true)] : [base]) model.mixer.clipAction(clip).play();
+  for (const clip of top ? [cut(base, false), cut(top, true)] : [base]) {
+    const action = model.mixer.clipAction(clip).play();
+    if (clip.name.startsWith("fire")) model.firing = action;
+  }
   model.mixer.update(0);
   return base.duration;
 }
@@ -212,10 +216,18 @@ function edges(root, upper, fore, hand) {
   });
 }
 
+// The eight barrels advance one bore after the flash. The feed stays on the receiver.
+export function indexBarrel(weapon, age) {
+  const rotor = weapon.getObjectByName("rotor");
+  if (rotor) rotor.rotation.z = Math.PI / 4 * T.MathUtils.smoothstep(age, 0.07, 0.22);
+}
+
 /** Bring the left hand to the support point of the weapon in the right hand.
  *  The clips place it for the M4000. Call after every step of the mixer. */
 export function steady(model) {
-  const support = model.twoHanded && model.root.getObjectByName("grip_r")?.getObjectByName("support");
+  const right = model.twoHanded && model.root.getObjectByName("grip_r");
+  if (right) indexBarrel(right, model.firing?.time ?? 0);
+  const support = right && right.getObjectByName("support");
   if (!support) return;
   model.root.updateMatrixWorld(true);
   const [upper, fore, hand, grip] = ["upperarm_l", "forearm_l", "hand_l", "grip_l"].map((n) => model.root.getObjectByName(n));
