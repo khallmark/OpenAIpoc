@@ -17,8 +17,8 @@ State on 26 December, 12:48 UTC.
 - **Second PR:** branch `alien-city/more-models` exists only in the lead's orb, on top of the tubes. To rebuild it, run
   `take.sh` for every group marked "passed". Commit each group without `scenes/city-alien.bin`, then add one last commit
   with the freshly baked scene, so Git history does not grow by 9 MB per group.
-- **In the second PR so far:** megapod, ground, pillars-craters, flora, and a fix that makes that flaky test wait for the clock
-  to redraw (`fightloop.sh WORKTREE COUNT LOAD` repeats it).
+- **In the second PR so far:** megapod, ground, pillars-craters, flora.
+  The release thread T-01a2b1d6-17bc-733d-8f93-b5b3b0a7bd95 fixes the flaky test; do not edit it here.
 - **Later groups:** put them into one or two PRs. The release thread asked for as few as possible.
 - `take.sh WORKTREE GROUP...` does steps 3, 4, 6 and 7 below. `viewertests.sh WORKTREE` runs the viewer tests.
   `pair.py` takes before and after pictures. Publish those with
