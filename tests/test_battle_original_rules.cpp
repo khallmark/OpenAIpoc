@@ -36,7 +36,9 @@
 #include "game/state/shared/organisation.h"
 #include "library/strings_format.h"
 #include "tests/test_helpers.h"
+#include <algorithm>
 #include <stdexcept>
+#include <tuple>
 #ifdef _WIN32
 #include <process.h>
 #else
@@ -857,6 +859,87 @@ static bool test_blasts()
 	return true;
 }
 
+// A real UFO recovery against one alien, with the map and everything else a save holds
+static sp<BattleUnit> startUfoBattle(GameState &state, StateRef<AgentType> alien)
+{
+	const auto craft = std::find_if(state.vehicle_types.begin(), state.vehicle_types.end(),
+	                                [](const auto &t) { return (bool)t.second->battle_map; });
+	if (craft == state.vehicle_types.end())
+	{
+		return nullptr;
+	}
+	auto ufo = mksp<Vehicle>();
+	const auto id = Vehicle::generateObjectID(state);
+	ufo->type = {&state, craft->first};
+	ufo->owner = state.getAliens();
+	state.vehicles[id] = ufo;
+	const std::map<StateRef<AgentType>, int> aliens = {{alien, 1}};
+	std::list<StateRef<Agent>> noAgents;
+	// Earlier tests left stand-in map parts behind, and loadTilesets skips any non-empty set.
+	state.battleMapTiles.clear();
+	Battle::beginBattle(state, false, state.getAliens(), noAgents, &aliens, {},
+	                    StateRef<Vehicle>{&state, id});
+	if (!state.current_battle)
+	{
+		return nullptr;
+	}
+	Battle::enterBattle(state);
+	return state.current_battle->units.begin()->second;
+}
+
+// Saves carry their own agent types, and those made before hitLayout had head and legs swapped
+static bool test_older_saves_get_the_right_parts()
+{
+	auto &state = *g_state;
+	const auto path = fs::temp_directory_path() / format("openapoc-old-layout-{0}", getpid());
+	auto alien = startUfoBattle(state, {&state, "AGENTTYPE_MEGASPAWN"});
+	TEST_REQUIRE((bool)alien, "no battle to save");
+	// An old build kept wear to the head under the legs' key
+	alien->remainingNaturalArmour = {{BodyPart::Legs, 5}};
+	std::map<UString, std::pair<HitLayout, std::map<BodyPart, int>>> want;
+	for (auto &[id, type] : state.agent_types)
+	{
+		want[id] = {type->hitLayout, type->armor};
+		if (type->hitLayout != HitLayout::Person)
+		{
+			type->hitLayout = HitLayout::Person;
+			std::swap(type->armor[BodyPart::Helmet], type->armor[BodyPart::Legs]);
+		}
+	}
+	const bool saved = state.saveGame(path.string(), true);
+	for (auto &[id, type] : state.agent_types)
+	{
+		std::tie(type->hitLayout, type->armor) = want[id];
+	}
+	const auto alienId = alien->id;
+	state.current_battle = nullptr;
+	TEST_REQUIRE(saved, "could not write the old save");
+
+	// Repairing twice must not swap the parts back
+	for (int pass = 0; pass < 2; pass++)
+	{
+		auto loaded = mksp<GameState>();
+		TEST_REQUIRE(loaded->loadGame(path.string()), "could not load the old save");
+		loaded->initState();
+		const std::map<BodyPart, int> worn = {{BodyPart::Helmet, 5}};
+		const bool moved =
+		    loaded->current_battle->units.at(alienId)->remainingNaturalArmour == worn;
+		const bool savedAgain = loaded->saveGame(path.string(), true);
+		loaded->current_battle = nullptr;
+		TEST_CHECK(moved, "pass {0}: wear is on the wrong part", pass);
+		TEST_REQUIRE(savedAgain, "could not save again");
+		for (auto &[id, type] : loaded->agent_types)
+		{
+			TEST_CHECK(type->hitLayout == want[id].first, "pass {0}: {1} has layout {2}, want {3}",
+			           pass, id, (int)type->hitLayout, (int)want[id].first);
+			TEST_CHECK(type->armor == want[id].second, "pass {0}: {1} has head {2} legs {3}", pass,
+			           id, type->armor[BodyPart::Helmet], type->armor[BodyPart::Legs]);
+		}
+	}
+	fs::remove(path);
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -899,6 +982,7 @@ int main(int argc, char **argv)
 	    {"a_part_is_wounded_once_by_the_whole_hit", test_a_part_is_wounded_once_by_the_whole_hit},
 	    {"hit_location", test_hit_location},
 	    {"blasts", test_blasts},
+	    {"older_saves_get_the_right_parts", test_older_saves_get_the_right_parts},
 	});
 	// The synthetic battles carry no mission location; ~GameState() would exit them.
 	g_state->current_battle = nullptr;
