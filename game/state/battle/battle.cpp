@@ -2689,7 +2689,7 @@ void Battle::queuePathfindingRefresh(Vec3<int> tile)
 }
 
 void Battle::accuracyAlgorithmBattle(GameState &state, Vec3<float> firePosition,
-                                     Vec3<float> &target, int accuracy, bool cloaked, bool thrown)
+                                     Vec3<float> &target, int accuracy, bool cloaked)
 {
 	float dispersion = 100 - accuracy;
 	// Introduce minimal dispersion?
@@ -2707,14 +2707,14 @@ void Battle::accuracyAlgorithmBattle(GameState &state, Vec3<float> firePosition,
 		dispersion = sqrtf(dispersion);
 	}
 
-	auto delta = (target - firePosition) * dispersion / 1000.0f;
-	if (delta.x == 0.0f && delta.y == 0.0f && delta.z == 0.0f)
+	// TACP 0x64A84 has 40 steps to a level, and the engine 20
+	const Vec3<float> toOriginal = {1.0f, 1.0f, 2.0f};
+	const auto delta = (target - firePosition) * toOriginal * dispersion / 1000.0f;
+	const float length = glm::length(delta);
+	if (length == 0.0f)
 	{
 		return;
 	}
-
-	float length_vector =
-	    1.0f / std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
 
 	std::vector<float> rnd(3);
 	while (true)
@@ -2733,14 +2733,13 @@ void Battle::accuracyAlgorithmBattle(GameState &state, Vec3<float> firePosition,
 	float k2 = (2 * randBoundsInclusive(state.rng, 0, 1) - 1) * rnd[2] *
 	           std::sqrt(-2 * std::log(rnd[0]) / rnd[0]);
 
-	// Vertical misses only go down
-	auto diffVertical =
-	    Vec3<float>{length_vector * delta.x * delta.z, length_vector * delta.y * delta.z,
-	                std::min(0.0f, -length_vector * (delta.x * delta.x + delta.y * delta.y))} *
-	    k1;
-	auto diffHorizontal = Vec3<float>{-delta.y, delta.x, 0.0f} * k2;
-	auto diff = (diffVertical + diffHorizontal) *
-	            (thrown ? Vec3<float>{3.0f, 3.0f, 0.0f} : Vec3<float>{1.0f, 1.0f, 0.33f});
+	// Two directions across the line of fire: one level, one upright. Upright misses count a third.
+	const auto level = delta.x == 0.0f && delta.y == 0.0f
+	                       ? Vec3<float>{1.0f, 0.0f, 0.0f}
+	                       : glm::normalize(Vec3<float>{delta.y, -delta.x, 0.0f});
+	const auto upright = glm::cross(level, delta / length);
+	auto diff = (upright * k1 + level * k2) * length / toOriginal;
+	diff.z /= 3.0f;
 	target += diff;
 }
 

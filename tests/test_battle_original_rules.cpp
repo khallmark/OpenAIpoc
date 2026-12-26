@@ -38,6 +38,7 @@
 #include "library/strings_format.h"
 #include "tests/test_helpers.h"
 #include <algorithm>
+#include <glm/glm.hpp>
 #include <stdexcept>
 #include <tuple>
 #ifdef _WIN32
@@ -1646,6 +1647,23 @@ static bool test_what_spoils_a_shot()
 	auto sucker = makeUnit(state, battle, state.getAliens(), {&state, "AGENTTYPE_BRAINSUCKER"});
 	unit->brainSucker = {&state, sucker->id};
 	check("brainsucker", standing, still, -900);
+
+	// 0x8100C: throws have twice the unit's own miss, a tenth more from the left hand, no weapon
+	// part, and suffer both arms' wounds from the pack
+	unit->brainSucker.clear();
+	auto checkThrow = [&](const UString &name, EquipmentSlotType slot, int want)
+	{
+		weapon->equippedSlotType = slot;
+		const int got =
+		    weapon->getAccuracy(BodyState::Throwing, still, WeaponAimingMode::Aimed, true);
+		TEST_CHECK(got == want, "throw from {0}: accuracy {1}, want {2}", name, got, want);
+	};
+	checkThrow("the right hand", EquipmentSlotType::RightHand, 28);
+	checkThrow("the left hand", EquipmentSlotType::LeftHand, 20);
+	unit->fatalWounds[BodyPart::LeftArm] = 1;
+	checkThrow("the right hand, left arm wounded", EquipmentSlotType::RightHand, 28);
+	checkThrow("the left hand, left arm wounded", EquipmentSlotType::LeftHand, -69);
+	checkThrow("the pack, left arm wounded", EquipmentSlotType::General, -66);
 	state.agent_equipment.erase(gun->id);
 	state.current_battle = nullptr;
 	return true;
@@ -1685,6 +1703,36 @@ static bool test_cloaking_field()
 	const double spread = std::sqrt(sum / shots);
 	TEST_CHECK(spread > 0.82 && spread < 0.92, "shots stray {0} tiles, want 0.87", spread);
 	state.current_battle = nullptr;
+	return true;
+}
+
+// TACP 0x64A84: a shot strays by its length times its spread, level and upright, and upright counts
+// a third. Steps are 24 to a tile and 40 to a level.
+static bool test_shots_stray_both_ways()
+{
+	auto &state = *g_state;
+	struct Case
+	{
+		Vec3<float> line, stray;
+	};
+	const std::vector<Case> cases = {{{10, 0, 0}, {0, 1.0f, 0.2f}}, {{0, 0, 3}, {0.5f, 0.5f, 0}}};
+	for (const auto &c : cases)
+	{
+		const auto from = Vec3<float>{20, 20, 5} * VELOCITY_SCALE_BATTLE;
+		const auto aim = from + c.line * VELOCITY_SCALE_BATTLE;
+		const int shots = 4000;
+		Vec3<float> sum = {0, 0, 0};
+		for (int i = 0; i < shots; i++)
+		{
+			auto target = aim;
+			Battle::accuracyAlgorithmBattle(state, from, target, 0, false);
+			const auto miss = (target - aim) / VELOCITY_SCALE_BATTLE;
+			sum += miss * miss;
+		}
+		const auto stray = glm::sqrt(sum / (float)shots);
+		TEST_CHECK(glm::length(stray - c.stray) < 0.06f, "shot along {0} strays {1}, want {2}",
+		           c.line, stray, c.stray);
+	}
 	return true;
 }
 
@@ -1747,6 +1795,7 @@ int main(int argc, char **argv)
 	    {"ai_does_not_reuse_a_thrown_grenade", test_ai_does_not_reuse_a_thrown_grenade},
 	    {"what_spoils_a_shot", test_what_spoils_a_shot},
 	    {"cloaking_field", test_cloaking_field},
+	    {"shots_stray_both_ways", test_shots_stray_both_ways},
 	});
 	// The synthetic battles carry no mission location; ~GameState() would exit them.
 	g_state->current_battle = nullptr;

@@ -15,6 +15,7 @@
 #include "game/state/rules/battle/battlemapparttype.h"
 #include "game/state/rules/battle/battleunitimagepack.h"
 #include "game/state/rules/battle/damage.h"
+#include "game/state/shared/aequipment.h"
 #include "game/state/shared/agent.h"
 #include "game/state/tilemap/tilemap.h"
 #include "library/strings_format.h"
@@ -37,8 +38,8 @@ const Vec3<int> CENTRE{2, 2, 1};
 const std::vector<Vec3<int>> NEIGHBOURS = {{3, 2, 1}, {1, 2, 1}, {2, 3, 1},
                                            {2, 1, 1}, {2, 2, 2}, {2, 2, 0}};
 
-// An empty space on 4 levels
-sp<Battle> makeRoom(GameState &state, int width = 5)
+// An empty space
+sp<Battle> makeRoom(GameState &state, int width = 5, int levels = 4)
 {
 	auto battle = mksp<Battle>();
 	battle->mode = Battle::Mode::RealTime;
@@ -46,8 +47,8 @@ sp<Battle> makeRoom(GameState &state, int width = 5)
 	battle->currentActiveOrganisation = battle->currentPlayer = state.getPlayer();
 	battle->locationOwner = state.getAliens();
 	battle->participants = {state.getPlayer(), state.getAliens()};
-	battle->size = {width, width, 4};
-	battle->tileToLosBlock.assign(width * width * 4, 0);
+	battle->size = {width, width, levels};
+	battle->tileToLosBlock.assign(width * width * levels, 0);
 	battle->blockNeedsUpdate.assign(1, false);
 	state.current_battle = battle;
 	battle->initMap();
@@ -545,9 +546,12 @@ static bool test_sight_range_and_width()
 	                                 {human, {-1, 1}, {5, -8}, false, false},
 	                                 {egg, {0, 1}, {3, 5}, false, true},
 	                                 {egg, {0, 1}, {3, -5}, false, false}};
-	// The images of a Psimorph's shadow are only loaded for a real battle
-	const auto shadow = state.agent_types.at(psimorph)->shadow_pack.id;
-	state.battle_unit_image_packs[shadow] = mksp<BattleUnitImagePack>();
+	// The images of these shadows are only loaded for a real battle
+	for (const auto &type : {psimorph, spitter})
+	{
+		state.battle_unit_image_packs[state.agent_types.at(type)->shadow_pack.id] =
+		    mksp<BattleUnitImagePack>();
+	}
 	for (const auto &c : cases)
 	{
 		auto battle = makeRoom(state, 80);
@@ -575,7 +579,88 @@ static bool test_sight_range_and_width()
 		           "{0} facing {1},{2}, target at {3},{4}, cloaked {5}: want seen {6}", c.viewer,
 		           c.facing.x, c.facing.y, c.offset.x, c.offset.y, c.cloaked, c.seen);
 	}
-	state.battle_unit_image_packs.erase(shadow);
+	for (const auto &type : {psimorph, spitter})
+	{
+		state.battle_unit_image_packs.erase(state.agent_types.at(type)->shadow_pack.id);
+	}
+	return true;
+}
+
+// TACP 0x7F110: strength S and load L give a speed of (7S/160 + 16)(M - L x L) / (128 L x L + M),
+// with M = 49 x S x S / 25. 0x7F230 throws at that speed under a gravity of 0.242 t x t.
+static bool test_how_far_units_throw()
+{
+	auto &state = *g_state;
+	auto battle = makeRoom(state, 80, 10);
+	auto type = mksp<AEquipmentType>();
+	type->id = "AEQUIPMENTTYPE_TEST_THROWN";
+	state.agent_equipment[type->id] = type;
+	auto item = mksp<AEquipment>();
+	item->type = {&state, type->id};
+	struct Case
+	{
+		int strength, weight, levelsDown, tiles;
+	};
+	// Speeds of 4, 10, 13, 9 and 18 are 1.4, 8.6, 14.5, 7.0 and 27.9 tiles
+	for (const auto &c : std::vector<Case>{{20, 4, 0, 1},
+	                                       {40, 4, 0, 8},
+	                                       {60, 4, 0, 14},
+	                                       {60, 4, 1, 16},
+	                                       {60, 4, -1, 12},
+	                                       {80, 10, 0, 6},
+	                                       {80, 1, 0, 27},
+	                                       {10, 20, 0, 0}})
+	{
+		type->weight = c.weight;
+		const Vec3<float> from = {10.5f, 40.5f, 2.0f};
+		int tiles = 0;
+		while (
+		    item->getCanThrow(*battle->map, c.strength, from, {11 + tiles, 40, 2 - c.levelsDown}))
+		{
+			tiles++;
+		}
+		TEST_CHECK(tiles == c.tiles,
+		           "strength {0}, weight {1}, {2} levels down: {3} tiles, want {4}", c.strength,
+		           c.weight, c.levelsDown, tiles, c.tiles);
+	}
+
+	type->weight = 4;
+	auto unit = mksp<BattleUnit>();
+	unit->id = BattleUnit::generateObjectID(state);
+	unit->agent = state.agent_generator.createAgent(state, state.getPlayer(),
+	                                                {&state, "AGENTTYPE_X-COM_AGENT_HUMAN"});
+	unit->owner = state.getPlayer();
+	unit->position = {10.5f, 40.5f, 1.0f};
+	battle->units[unit->id] = unit;
+	battle->map->addObjectToMap(unit);
+	unit->agent->modified_stats.strength = 40;
+	struct Hold
+	{
+		EquipmentSlotType slot;
+		int left, right;
+		int strength;
+	};
+	for (const auto &h : std::vector<Hold>{{EquipmentSlotType::RightHand, 1, 0, 40},
+	                                       {EquipmentSlotType::RightHand, 0, 1, 10},
+	                                       {EquipmentSlotType::LeftHand, 0, 1, 36},
+	                                       {EquipmentSlotType::LeftHand, 1, 0, 9},
+	                                       {EquipmentSlotType::General, 1, 0, 40},
+	                                       {EquipmentSlotType::General, 1, 1, 10}})
+	{
+		item->equippedSlotType = h.slot;
+		unit->fatalWounds[BodyPart::LeftArm] = h.left;
+		unit->fatalWounds[BodyPart::RightArm] = h.right;
+		for (int x = 11; x < 40; x++)
+		{
+			const Vec3<int> target = {x, 40, 1};
+			TEST_REQUIRE(item->getCanThrow(*unit, target) ==
+			                 item->getCanThrow(*battle->map, h.strength,
+			                                   unit->getThrownItemLocation(), target),
+			             "slot {0}, wounds {1} and {2}: not a throw of strength {3} at {4} tiles",
+			             (int)h.slot, h.left, h.right, h.strength, x - 10);
+		}
+	}
+	state.agent_equipment.erase(type->id);
 	return true;
 }
 
@@ -699,6 +784,7 @@ int main(int argc, char **argv)
 	    {"blasts_leave_hazards", test_blasts_leave_hazards},
 	    {"smoke_shortens_sight", test_smoke_shortens_sight},
 	    {"sight_range_and_width", test_sight_range_and_width},
+	    {"how_far_units_throw", test_how_far_units_throw},
 	});
 	g_state->current_battle = nullptr;
 	g_state.reset();
