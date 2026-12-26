@@ -322,6 +322,8 @@ The cross-check feeds web vertices to the native reader without any original art
 - `port-wing-498` and `port-wing-509` reach 3.4 into the next tile, because the tower is narrower than its tile.
 - `shaft-177` also needs the picture `ground`, the original part 171. Its lip is a piece of that waste ground.
 - `scaffold-211` has braces that end 2.4 above its storey, as in the sprite. Its posts go on in the storey above.
+- `catwalk-209` runs along X and `catwalk-210` along Y. Their floor and parapets take their paint only from places
+  where the sprite shows them. Outside its outline the picture is empty, which comes out black.
 - `grove-98` has the trees that fit into one storey. `grove-98-tall` adds those that reach into the
   storey above, and `grove-98-low` has their low form, for a grove with something above it. Parks
   are the same. All of it still belongs to the one tile.
