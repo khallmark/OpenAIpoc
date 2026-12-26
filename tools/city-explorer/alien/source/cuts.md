@@ -19,6 +19,19 @@ damage.
 - Falling parts are the scene's own shapes. They needed develop's fix for vanishing buildings, which is merged here.
 - The human city's shaders come out of the baker byte for byte as on develop.
 
+## What was checked in the native game
+
+- The same damage before and after on a Sleeping pod, a gate, rock, a pillar with a tube, and plants.
+- A cut pod while it fell: every one of its parts was drawn as a shape in each frame, and none as a sprite.
+- The intact city with time stopped, in four views from far to near. Old against old and new against new are the same to
+  the pixel. Old against new differs by 1 of 255 up close, and from afar by more than 8 in about 30 of 655,360 pixels,
+  18 at most. The sprite rows used to push all paint down the sheet, and the smaller copies of a texture round off
+  differently in another place. With 1920 empty rows on top instead of the sprites, not one pixel differs.
+- Only `AlienCity::build()` calls `expose()`, and its mesh goes to `CityGL::render()`. `CityMesh::render()`, which draws
+  on the CPU and reads `Face::tile` as a tile, belongs to the voxel module and the inspection camera. Both have cities of
+  their own.
+- `alien.test.mjs` with the new scene, and the city tests.
+
 Good to know:
 
 - The game needs a new `city-alien.bin`. The committed one has no `cuts`, so the module refuses it and the game shows
