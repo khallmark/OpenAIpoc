@@ -261,7 +261,9 @@ class Farm(Outline):
         turn, lift = np.meshgrid(np.arange(2 * cols + 1) * TAU / (2 * cols), self.lifts(rows)[::-1])
         r = self.hide(turn, lift)
         r[0] = r[0].mean()
-        m.grid(self.point(r, turn, lift), FARM_SKIN, cols, self.center)
+        p = self.point(r, turn, lift)
+        p[-1, :, 2] = 0  # the wall stands on the ground
+        m.grid(p, FARM_SKIN, cols, self.center)
         for k, eye in enumerate(SKIRT + DOME):
             self.eye(m, eye, k == 0)
         m.body = len(m.quads)
@@ -356,7 +358,8 @@ class Plant(Outline):
         turn, lift = np.meshgrid(np.arange(2 * cols + 1) * TAU / (2 * cols), self.lifts(rows)[::-1])
         r = self.hide(turn, lift)
         r[0], r[-1] = r[0].mean(), r[-1].mean()
-        m.grid(self.point(r, turn, lift), PLANT_SKIN, cols, self.center)
+        self.skin = self.point(r, turn, lift)
+        m.grid(self.skin, PLANT_SKIN, cols, self.center)
         m.body = len(m.quads)
         seen = set()
         for k, limb in enumerate(self.limbs):
@@ -365,6 +368,26 @@ class Plant(Outline):
             seen.add(kind)
         self.vessels(m)
         return m
+
+    def on_skin(self, p, height):
+        """Points p moved along their rays from the middle to `height` above the
+        body's flat quads, which lie up to a unit off the surface of hide()."""
+        d = p - self.center
+        d /= np.linalg.norm(d, axis=-1, keepdims=True)
+        n = self.skin.shape[1] - 1
+        i = np.floor(np.arctan2(d[..., 1], d[..., 0]) / TAU * n).astype(int) % n
+        a, b, c, e = (q - self.center for q in (self.skin[:-1, i], self.skin[:-1, i + 1], self.skin[1:, i + 1], self.skin[1:, i]))
+        # Each quad is cut at its shorter diagonal, as in Model.object.
+        cut = (np.linalg.norm(a - c, axis=-1) <= np.linalg.norm(b - e, axis=-1))[..., None]
+        far = 0
+        for t in ((a, b, np.where(cut, c, e)), (np.where(cut, a, b), c, e)):
+            side = np.stack([(np.cross(t[k], t[k - 2]) * d).sum(-1) for k in range(3)])
+            hit = (side > -1e-6).all(0) | (side < 1e-6).all(0)
+            normal = np.cross(t[1] - t[0], t[2] - t[0])
+            slant = (normal * d).sum(-1)
+            hit &= np.abs(slant) > 1e-9
+            far = np.maximum(far, np.where(hit, (normal * t[0]).sum(-1) / np.where(hit, slant, 1), 0).max(0))
+        return self.center + d * (far + height)[..., None]
 
     @staticmethod
     def spread(line, rows, end=1.0):
@@ -447,17 +470,15 @@ class Plant(Outline):
                     break
                 if size > 0.5 and i in (4, 8):
                     starts.append((turn, lift, head + (0.9 if i == 4 else -0.9), size * 0.6))
-            t, e, w = np.array(line).T
-            if len(t) < 3:
+            if len(line) < 3:
                 continue
+            # Short pieces, so that they bend with the quads below them.
+            at = np.linspace(0, len(line) - 1, 2 * len(line) - 1)
+            t, e, w = (np.interp(at, np.arange(len(line)), v) for v in np.array(line).T)
             c = self.point(self.hide(t, e), t, e)
-            out = c - self.center
-            out /= np.linalg.norm(out, axis=1, keepdims=True)
-            d = np.gradient(c, axis=0)
-            side = np.cross(d, out)
-            side /= np.linalg.norm(side, axis=1, keepdims=True)
-            w = w[:, None]
-            rows = np.stack([c + side * w * 2 - out * 0.1, c + out * np.minimum(w, 0.2), c - side * w * 2 - out * 0.1])
+            side = np.cross(np.gradient(c, axis=0), c - self.center)
+            side *= 2 * w[:, None] / np.linalg.norm(side, axis=1, keepdims=True)
+            rows = self.on_skin(np.stack([c + side, c, c - side]), 0.05 + np.stack([0 * w, np.minimum(w, 0.2), 0 * w]))
             for j in range(2):
                 m.grid(rows[j : j + 2], (VEIN[0], VEIN[1] + j * CELL), VEIN_GRID[0], self.center, first)
                 first = first and j == 0
