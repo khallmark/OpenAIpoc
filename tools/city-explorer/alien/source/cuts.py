@@ -79,26 +79,27 @@ def tissue(dark, body, pale, vein, count, stretch):
 
 
 def stone():
-    """Broken faces of dark basalt, each turned another way, with cracks between them."""
-    paint = np.zeros((H, W, 3))
-    own, edge, (dx, dy) = cells(70, 1.3)
-    small, chip, (sx, sy) = cells(420, 1.2)
-    lean, tilt = rng.normal(0, 0.012, (2, 70)), rng.normal(0, 0.02, (2, 420))
-    tone = 0.45 + rng.normal(0, 0.13, 70)[own] + lean[0][own] * dx + lean[1][own] * dy
-    tone += 0.6 * rng.normal(0, 0.12, 420)[small] + tilt[0][small] * sx + tilt[1][small] * sy
-    tone += 0.05 * noise(2) + 0.05 * noise(14)
-    paint = mix((38, 40, 46), (128, 136, 148), tone)
-    paint = mix(paint, (150, 160, 174), 0.45 * np.exp(-(((edge - 3) / 1.1) ** 2)) * (noise(9) > 0))
-    paint = mix(paint, (44, 46, 52), 0.35 * np.exp(-((chip / 1.0) ** 2)))
-    return mix(paint, (20, 21, 26), 0.9 * np.exp(-((edge / 1.3) ** 2)))
+    """Broken blocks of basalt: slabs split into flakes, each turned another way, with few open cracks."""
+    tone = np.full((H, W), 0.42)
+    for count, stretch, bend, spread, lean in ((34, 1.5, 0, 0.13, 0.011), (150, 0.8, 1.5, 0.1, 0.02), (620, 1.4, 1, 0.06, 0.03)):
+        own, edge, (dx, dy) = cells(count, stretch, bend)
+        tilt = rng.normal(0, lean, (2, count))
+        tone += rng.normal(0, spread, count)[own] + tilt[0][own] * dx + tilt[1][own] * dy
+        # The upper side of an edge catches the light, the lower one is in shade.
+        lip = np.exp(-((edge / 1.4) ** 2)) * np.clip(-dy / 6, -1, 1)
+        tone += (0.16 if count < 600 else 0.06) * lip
+        if count == 34:
+            crack = np.exp(-((edge / 1.2) ** 2)) * np.clip(noise(30) + 0.6, 0, 1)
+    tone += 0.045 * noise(2) + 0.05 * noise(20)
+    return mix(mix((34, 36, 42), (134, 142, 154), tone), (16, 17, 21), 0.85 * crack)
 
 
 # Name, material of shapes.mjs and paint. cutOf() in terrain.mjs says which tile shows which.
 KINDS = [
     ("stone", "rock", stone()),
-    ("flesh", "flesh", tissue((84, 20, 24), (164, 56, 50), (214, 146, 122), (196, 108, 96), 46, 2.0)),
-    ("pulp", "flesh", tissue((48, 50, 24), (112, 116, 58), (180, 178, 120), (156, 84, 62), 46, 2.0)),
-    ("tube", "flesh", tissue((14, 40, 38), (46, 104, 86), (142, 178, 122), (176, 166, 84), 46, 2.0)),
+    ("flesh", "flesh", tissue((84, 20, 24), (164, 56, 50), (214, 146, 122), (196, 108, 96), 80, 1.8)),
+    ("pulp", "flesh", tissue((48, 50, 24), (118, 122, 58), (188, 186, 122), (156, 84, 62), 80, 1.8)),
+    ("tube", "flesh", tissue((18, 52, 48), (62, 132, 108), (170, 204, 142), (190, 172, 84), 80, 1.8)),
 ]
 
 
