@@ -203,8 +203,31 @@ vec3 ruin(vec3 n,float pixel){
   float edge=smoothstep(street?1.5:2.6,street?3.:4.3,d+1.4*(drift(world.xy/3.)-.5));
   return mix(bed,wasteland(world.xy,length(fwidth(world.xy))*.7),edge);
  }
- float window=step(.45,fract(high/9.))*step(fract(high/9.),.7);
- return mix(vec3(.22,.30,.255),vec3(.30,.175,.115),.45+.5*drift(world.xy/7.+high/4.))*(.8+.3*grit)*(1.-.45*window);
+ // Railway cars. Across is how far along the car, 64 for each paint. Along is ten times how high up its
+ // side, 12 on the roof, 14 at the ends and 16 on the wheels.
+ float paint=floor(uv.x/64.),at=uv.x-64.*paint,up=uv.y,rot=drift(world.xy/6.+high/3.),sharp=clamp(1.5-pixel/1.6,0.,1.);
+ vec3 rust=mix(vec3(.27,.145,.085),vec3(.16,.095,.065),grit);
+ if(up>15.)return vec3(.085,.075,.065)+.05*rust;
+ vec3 body;
+ if(paint<.5){
+  // GO Transit's coaches: white, with green at the foot and the end, and two rows of windows.
+  body=mix(vec3(.11,.33,.18),vec3(.60,.61,.57),step(3.1,up));
+  body=mix(body,vec3(.11,.33,.18),step(abs(at-39.),2.2)*step(up,11.));
+  float row=max(step(abs(up-4.3),.75),step(abs(up-7.2),.75))*step(3.,at)*step(at,36.)*step(.16,fract(at/3.3));
+  vec3 pane=mix(vec3(.035,.035,.037),vec3(.10,.13,.14),step(.8,wild(ivec2(int(at/3.3),int(world.x/40.)))));
+  body=mix(body,pane,row*sharp);
+  if(up>11.)body=up<13.?vec3(.53,.54,.51):vec3(.42,.46,.42);
+ }else{
+  // Freight, with the ribs of its sides and a door in the middle.
+  body=paint<1.5?vec3(.42,.175,.115):paint<2.5?vec3(.36,.37,.355):vec3(.14,.245,.35);
+  float rib=step(up,11.)*step(.72,fract(at/2.))*sharp;
+  body*=1.-.35*rib;
+  body*=1.-.4*step(up,11.)*step(abs(abs(at-14.)-3.),.3)*sharp;
+ }
+ // Rust runs down from the roof, and fire has blackened some.
+ float gone=smoothstep(.52,.86,rot+.12*(1.-up/14.));
+ body=mix(body*(.78+.3*grit),rust,.85*gone);
+ return body*mix(1.,.38,smoothstep(.68,.84,drift(world.xy/46.+17.)));
 }
 // The city's shadow map covers little more than the city. The ruins have one of their own.
 float sunlit(vec3 p,float visible){
