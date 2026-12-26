@@ -50,6 +50,9 @@ class MapScene
 	std::map<std::weak_ptr<Projectile>, int, std::owner_less<>> shots;
 	int lastShot = 0;
 
+	static void put(float (&to)[3], Vec3<float> from);
+	static void put(int32_t (&to)[3], Vec3<int> from);
+	static const uint8_t *bytes(const Palette &palette);
 	void begin();
 	void finish(OAMapFrame &frame, const Palette &palette);
 	OAMapSprite sprite(const sp<Image> &image, Vec2<float> origin);
@@ -60,8 +63,4 @@ class MapScene
 	void addShot(const sp<Projectile> &shot, const char *firer,
 	             const std::function<bool(Vec3<float>)> &visible);
 };
-
-void put(float (&to)[3], Vec3<float> from);
-void put(int32_t (&to)[3], Vec3<int> from);
-const uint8_t *bytes(const Palette &palette);
 } // namespace OpenApoc
