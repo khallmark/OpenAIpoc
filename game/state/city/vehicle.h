@@ -376,6 +376,8 @@ class Vehicle : public StateObject<Vehicle>,
 	// This is the 'sum' of all armors?
 	int getArmor() const;
 	int getAccuracy() const;
+	// How far a shot may stray, in thousandths of the distance to its target
+	int getShotDispersion(const VEquipmentType &weapon, StateRef<Vehicle> target) const;
 	int getTopSpeed() const;
 	int getAcceleration() const;
 	int getWeight() const;
