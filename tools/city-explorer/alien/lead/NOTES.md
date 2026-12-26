@@ -38,14 +38,14 @@ State on 26 December, 13:16 UTC.
 
 The Space asked for this on 26 December. The `food` model at fea7b394 differs from the city sprite:
 
-- It has red veins, a crease and a dark line down the front. The sprite has none.
-- Its crown is matte. The sprite's is smooth and shiny.
-- Its pores are a patch on the left. The sprite's dark pitted band runs right across the crown.
-- In flat light its hide is paler than the sprite's brown-grey.
+- Its crown is matte. The sprite's is smooth and shiny. Change it.
+- Its pores are a patch on the left. The sprite's dark pitted band runs right across the crown. Change it.
+- In flat light its hide is paler than the sprite's brown-grey. Change it.
+- It has red veins and a crease, which is also the dark line down the front. The sprite shows neither, but the UFOpaedia
+  picture (`XCOM3/UFOPAEDI/02FDCHMB.PCX`) clearly shows both. Keep them, quieter, and say so on the PR.
 
-Start from the old model's shiny crown and full band (`food` in `organisms.glb`). Check the UFOpaedia picture first: if it shows the
-veins or the crease, keep them and say so on the PR. The author is T-01a2b1f3-2d8f-7218-b491-38aed31a6959, the checker
-T-01a2b1f3-8e3f-70c7-9d7c-e9d3c8f7c91a.
+For the crown and band, look at the old model (`food` in `organisms.glb`). The author, T-01a2b1f3-2d8f-7218-b491-38aed31a6959, has
+this list, and T-01a2b1f3-8e3f-70c7-9d7c-e9d3c8f7c91a checks the result.
 
 Do not hold the later PR for it. If the gate passes first, ship without the new Food pod: remove the node `food` from
 `food-sleeping.glb` with `drop.py`, and keep the old `food` in `organisms.glb`. Remove only `sleeping/*` there. `take.sh` removes both,
