@@ -191,6 +191,16 @@ int main(int argc, char **argv)
 	const auto zoomed = plan->project({52, 21, 5});
 	check(zoomed && near(*zoomed, 140, 45), "the next image is zoomed");
 
+	const OAShot shot{{30, 60, 4}, 0, 0, 0, {5, 5}};
+	f.shot = &shot;
+	plan->render(f);
+	const auto asked = plan->project({31, 60, 4});
+	check(asked && near(*asked, 100 + 20 * 100 / 70.f, 50 + 6 * 100 / 70.f), "the game's own shot");
+	f.shot = nullptr;
+	plan->render(f);
+	const auto back = plan->project({52, 21, 5});
+	check(back && near(*back, 140, 45), "the player's camera returns");
+
 	auto toggle = zoom;
 	toggle.code = 0x40000055;
 	plan->input(toggle);

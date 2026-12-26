@@ -162,10 +162,14 @@ static int render(void *instance, const OAMapFrame *frame, OAMapImage *image, ch
 	}
 	Camera *c = &plan->shown;
 	c->id = frame->id;
-	memcpy(c->center, frame->view.center, sizeof(c->center));
+	const OAShot *shot = frame->shot;
+	memcpy(c->center, shot ? shot->target : frame->view.center, sizeof(c->center));
 	c->middle[0] = frame->width * .5f;
 	c->middle[1] = frame->height * .5f;
 	c->zoom = plan->zoom;
+	if (shot) // This plan cannot turn, so it only fits the size, by its longest tiles.
+		c->zoom = fminf(frame->width / (shot->size[0] * EAST[0]),
+		                frame->height / (shot->size[1] * SOUTH[1]));
 	c->height = frame->mapSize[2];
 
 	uint8_t *p = plan->rgba;

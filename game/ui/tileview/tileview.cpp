@@ -79,6 +79,7 @@ bool TileView::drawMap(Renderer &r, uint64_t ticks, int floorFrom, int floorTo,
 		using namespace std::chrono;
 		OAMapFrame frame{};
 		frame.view = frameView();
+		frame.shot = mapShot ? &*mapShot : nullptr;
 		frame.width = dpySize.x;
 		frame.height = dpySize.y;
 		for (int i = 0; i < 3; i++)

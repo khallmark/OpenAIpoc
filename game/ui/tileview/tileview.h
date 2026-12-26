@@ -94,6 +94,8 @@ class TileView : public Stage, public TileTransform
   public:
 	int maxZDraw;
 	Vec3<float> centerPos;
+	// The picture that a map module should show instead of the player's own.
+	std::optional<OAShot> mapShot;
 
 	sp<Palette> pal;
 	bool debugVisible = false;
