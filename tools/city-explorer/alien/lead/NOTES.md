@@ -31,7 +31,7 @@ State on 26 December, 13:16 UTC.
 | control | bce143f3 passed; in #565 | nothing |
 | incubator-spawning | 304c7739 passed; in #565 | optional: turn the faces outward, invisible in both games |
 | gate-mushrooms | c3623121; mushrooms passed | flora orb rechecks the gate's fingers and tube |
-| food-sleeping | 52c96b56 | stones orb rechecks pores, bulbs, colors and flight; look at it in native 3D and fog |
+| food-sleeping | fea7b394 (paint only since 52c96b56) | stones orb owes its verdict; pores, bulbs and leg color measured as fixed. Look at it in native 3D and fog |
 | farm-maintenance | 3ff24b55, same model as d090030e, which passed | later PR; unseen in native live 3D and fog |
 
 ## Gate: decided by the Space, open to Kevin's veto
