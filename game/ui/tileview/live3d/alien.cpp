@@ -163,8 +163,12 @@ void AlienCity::wrap()
 		for (const auto &quad : item.model->quads)
 			for (const auto &p : quad.points)
 			{
-				skin.low = glm::min(skin.low, item.world(p));
-				skin.high = glm::max(skin.high, item.world(p));
+				const auto at = item.world(p);
+				for (int axis : {0, 1, 2})
+				{
+					skin.low[axis] = std::min(skin.low[axis], at[axis]);
+					skin.high[axis] = std::max(skin.high[axis], at[axis]);
+				}
 			}
 		skins.push_back(skin);
 	}
