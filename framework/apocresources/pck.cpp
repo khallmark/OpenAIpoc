@@ -382,9 +382,8 @@ sp<ImageSet> PCKLoader::loadStrat(Data &data, UString PckFilename, UString TabFi
 
 struct ShadowHeader
 {
-	uint8_t h1;
-	uint8_t h2;
-	uint16_t unknown1;
+	// Of the first pixel, in rows of 640
+	uint32_t start;
 	uint16_t width;
 	uint16_t height;
 };
@@ -396,7 +395,7 @@ static const std::vector<std::vector<int>> ditherLut = {
     {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1},
 };
 
-static sp<PaletteImage> loadShadowImage(IFile &file, uint8_t shadedIdx)
+static sp<PaletteImage> loadShadowImage(IFile &file, uint8_t shadedIdx, bool atStart)
 {
 	struct ShadowHeader header;
 	file.read(reinterpret_cast<char *>(&header), sizeof(header));
@@ -410,7 +409,7 @@ static sp<PaletteImage> loadShadowImage(IFile &file, uint8_t shadedIdx)
 
 	uint8_t b = 0;
 	file.read(reinterpret_cast<char *>(&b), 1);
-	int pos = 0;
+	int pos = atStart ? header.start : 0;
 	while (b != 0xff)
 	{
 		uint8_t count = b;
@@ -457,7 +456,7 @@ static sp<PaletteImage> loadShadowImage(IFile &file, uint8_t shadedIdx)
 }
 
 sp<ImageSet> PCKLoader::loadShadow(Data &data, UString PckFilename, UString TabFilename,
-                                   unsigned shadedIdx)
+                                   bool atStart, unsigned shadedIdx)
 {
 	auto imageSet = mksp<ImageSet>();
 	auto tabFile = data.fs.open(TabFilename);
@@ -485,7 +484,7 @@ sp<ImageSet> PCKLoader::loadShadow(Data &data, UString PckFilename, UString TabF
 			LogError("Failed to seek to offset {0}", offset);
 			return nullptr;
 		}
-		auto img = loadShadowImage(pckFile, shadedIdx);
+		auto img = loadShadowImage(pckFile, shadedIdx, atStart);
 		if (!img)
 		{
 			LogError("Failed to load image");

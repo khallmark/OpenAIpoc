@@ -1327,6 +1327,20 @@ void launchUfo(GameState &state, Vehicle &ufo, StateRef<City> city, int withdraw
 	ufo.setMission(state, VehicleMission::arriveFromDimensionGate(state, ufo, 1));
 }
 
+// UFO2P role 10. A craft that finds no open ground has no orders and goes home.
+void bringOverspawn(GameState &state, Vehicle &ufo)
+{
+	const auto ground = VehicleMission::findOverspawnDropPoint(state, *ufo.city);
+	// Games saved by older versions do not know the Overspawn
+	if (ground.z >= 0 && state.vehicle_types.count("VEHICLETYPE_OVERSPAWN"))
+	{
+		// 0x71131: three tiles and its own height above the ground
+		auto above = ground;
+		above.z = std::min(ground.z + 3 + ufo.type->size.begin()->second.z, ufo.city->size.z - 1);
+		ufo.addMission(state, VehicleMission::dropOverspawnAt(above), true);
+	}
+}
+
 sp<Vehicle> placeInDimension(GameState &state, StateRef<VehicleType> type)
 {
 	auto &city = state.cities["CITYMAP_ALIEN"];
@@ -1395,7 +1409,13 @@ bool GameState::launchMassAssault()
 			// The original counts the stock but does not take the wave out of it.
 			auto ufo = placeInDimension(*this, {this, type.first});
 			launchUfo(*this, *ufo, city, WITHDRAW_PERCENT);
-			if (const auto target = city->pickAlienTarget(*this))
+			// FUN_0006da88 at 0x6db76: half of the Motherships bring an Overspawn instead.
+			if (type.first == "VEHICLETYPE_ALIEN_MOTHERSHIP" &&
+			    randBoundsInclusive(rng, 0, 100) > 50)
+			{
+				bringOverspawn(*this, *ufo);
+			}
+			else if (const auto target = city->pickAlienTarget(*this))
 			{
 				ufo->addMission(
 				    *this, VehicleMission::attackBuilding(*this, *ufo, target, ATTACK_COUNT), true);
@@ -1613,7 +1633,7 @@ void GameState::invasion()
 					break;
 				}
 				case UFOIncursion::PrimaryMission::Overspawn:
-					infiltrate(*invader, slot);
+					bringOverspawn(*this, *invader);
 					break;
 			}
 			escorted.emplace(this, invader);

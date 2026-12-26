@@ -44,6 +44,7 @@ set (GAMESTATE_SOURCE_FILES
 	city/scenery.cpp
 	city/startingbaselayout.cpp
 	city/vehicle.cpp
+	city/rampage.cpp
 	city/vehiclemission.cpp
 	city/vequipment.cpp
 

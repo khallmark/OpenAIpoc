@@ -1516,6 +1516,8 @@
     <member>shadow_offset</member>
     <member>directional_shadow_sprites</member>
     <member>animation_sprites</member>
+    <member>walk_sprites</member>
+    <member>attack_sprites</member>
     <member>crashed_sprite</member>
     <member>height</member>
     <member>size</member>
@@ -1689,6 +1691,8 @@
     <value>DepartToSpace</value>
     <value>ArriveFromDimensionGate</value>
     <value>InvestigateBuilding</value>
+    <value>DropOverspawn</value>
+    <value>Rampage</value>
   </enum>
   <enum>
     <name>AgentMission::MissionType</name>

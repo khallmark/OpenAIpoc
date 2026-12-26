@@ -447,6 +447,14 @@ VehicleMission VehicleMission::infiltrateOrSubvertBuilding(GameState &, Vehicle 
 	return mission;
 }
 
+VehicleMission VehicleMission::dropOverspawnAt(Vec3<int> target)
+{
+	VehicleMission mission;
+	mission.type = MissionType::DropOverspawn;
+	mission.targetLocation = target;
+	return mission;
+}
+
 VehicleMission VehicleMission::attackVehicle(GameState &, Vehicle &, StateRef<Vehicle> target)
 {
 	VehicleMission mission;
@@ -1332,6 +1340,8 @@ bool VehicleMission::getNextDestination(GameState &state, Vehicle &v, Vec3<float
 		case MissionType::GotoPortal:
 		case MissionType::DepartToSpace:
 		case MissionType::OfferService:
+		case MissionType::DropOverspawn:
+		case MissionType::Rampage:
 		case MissionType::InfiltrateSubvert:
 		case MissionType::RecoverVehicle:
 		case MissionType::Teleport:
@@ -1520,6 +1530,8 @@ void VehicleMission::update(GameState &state, Vehicle &v, unsigned int ticks, bo
 			}
 			return;
 		}
+		case MissionType::DropOverspawn:
+		case MissionType::Rampage:
 		case MissionType::InfiltrateSubvert:
 		case MissionType::GotoBuilding:
 		case MissionType::OfferService:
@@ -1640,6 +1652,10 @@ bool VehicleMission::isFinishedInternal(GameState &state, Vehicle &v)
 			return missionCounter > 1;
 		case MissionType::InfiltrateSubvert:
 			return missionCounter > 1;
+		case MissionType::DropOverspawn:
+			return missionCounter > 2;
+		case MissionType::Rampage:
+			return false;
 		case MissionType::OfferService:
 			return missionCounter > 1;
 		case MissionType::ArriveFromDimensionGate:
@@ -2688,6 +2704,29 @@ void VehicleMission::start(GameState &state, Vehicle &v)
 					LogError("Unhandled missionCounter in {0}", getName());
 					return;
 				}
+			}
+		}
+		case MissionType::Rampage:
+			return;
+		case MissionType::DropOverspawn:
+		{
+			switch (missionCounter++)
+			{
+				case 0:
+					v.addMission(state, gotoLocation(state, v, targetLocation, false, true));
+					return;
+				case 1:
+				{
+					// UFO2P FUN_000635f0, then FUN_00070cc0 once the beam is over
+					auto beam = v.city->placeDoodad(
+					    StateRef<DoodadType>{&state, "DOODAD_14_INFILTRATION_BIG"},
+					    v.tileObject->getPosition() - Vec3<float>{0, 0, 0.5f});
+					v.addMission(state, snooze(state, v, beam->lifetime));
+					return;
+				}
+				default:
+					dropOverspawn(state, v);
+					return;
 			}
 		}
 		case MissionType::ArriveFromDimensionGate:
@@ -4211,6 +4250,8 @@ UString VehicleMission::getName()
 	    {MissionType::OfferService, "OfferServices"},
 	    {MissionType::Teleport, "Teleport"},
 	    {MissionType::InvestigateBuilding, "InvestigateBuilding"},
+	    {MissionType::DropOverspawn, "DropOverspawn at"},
+	    {MissionType::Rampage, "Rampage in"},
 	};
 	UString name = "UNKNOWN";
 	const auto it = TypeMap.find(this->type);
@@ -4224,6 +4265,7 @@ UString VehicleMission::getName()
 		case MissionType::DepartToSpace:
 		case MissionType::Crash:
 		case MissionType::Teleport:
+		case MissionType::DropOverspawn:
 			name += format(" {0}", this->targetLocation);
 			break;
 		case MissionType::FollowVehicle:
@@ -4236,6 +4278,7 @@ UString VehicleMission::getName()
 		case MissionType::TakeOff:
 		case MissionType::Land:
 		case MissionType::InvestigateBuilding:
+		case MissionType::Rampage:
 			name += " " + this->targetBuilding.id;
 			break;
 		case MissionType::ArriveFromDimensionGate:

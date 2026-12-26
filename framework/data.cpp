@@ -313,6 +313,11 @@ sp<ImageSet> DataImpl::loadImageSet(const UString &path)
 		auto splitString = split(path, ":");
 		imgSet = PCKLoader::loadShadow(*this, splitString[1], splitString[2]);
 	}
+	else if (path.substr(0, 12) == "PCKSHADOWAT:")
+	{
+		auto splitString = split(path, ":");
+		imgSet = PCKLoader::loadShadow(*this, splitString[1], splitString[2], true);
+	}
 	else
 	{
 		LogError("Unknown image set format \"{0}\"", path);
@@ -570,7 +575,7 @@ sp<Image> DataImpl::loadImage(const UString &path, bool lazy)
 				return nullptr;
 		}
 	}
-	else if (path.substr(0, 10) == "PCKSHADOW:")
+	else if (path.substr(0, 10) == "PCKSHADOW:" || path.substr(0, 12) == "PCKSHADOWAT:")
 	{
 		auto splitString = split(path, ":");
 		if (splitString.size() != 3 && splitString.size() != 4 && splitString.size() != 5)
