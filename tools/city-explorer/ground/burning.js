@@ -6,29 +6,45 @@ export function draft(t, seed) {
 }
 
 // The fractional part of a ground sprite's seed carries the distance risen.
-// Wrap the noise lattice itself so crossing the clock boundary is continuous.
+// Wrap the noise lattice itself so crossing the clock boundary is continuous:
+// `rise` may only be multiplied by whole numbers.
+//
+// The colour is what the gas gives off for each part of `a` it hides, so thin
+// red edges shine well above 1 and add light instead of drawing an outline.
 export const flameGLSL = `
-float fireHash(vec2 p) {
-    vec3 v=fract(vec3(p.x,mod(p.y,256.),p.x)*vec3(.1031,.103,.0973));
-    v+=dot(v,v.yzx+33.33);
-    return fract((v.x+v.y)*v.z);
-}
 float billow(vec2 p) {
-    vec2 i=floor(p), f=fract(p);
+    vec2 i=floor(p), f=p-i;
     f=f*f*(3.-2.*f);
-    return mix(mix(fireHash(i),fireHash(i+vec2(1,0)),f.x),
-               mix(fireHash(i+vec2(0,1)),fireHash(i+1.),f.x),f.y)-.5;
+    // The hashes of all four corners at once.
+    vec4 x=i.x+vec4(0,1,0,1), a=fract(x*.1031), b=fract(mod(i.y+vec4(0,0,1,1),256.)*.103), c=fract(x*.0973);
+    vec4 d=a*(b+33.33)+b*(c+33.33)+c*(a+33.33), h=fract((a+b+2.*d)*(c+d));
+    vec2 k=mix(h.xy,h.zw,f.y);
+    return mix(k.x,k.y,f.x)-.5;
 }
 vec4 burningGas(vec2 q,float seed,float rise) {
-    float y=q.y*.5+.5;
-    vec2 flow=vec2(seed*5.7,y*3.6-rise);
-    float curl=billow(flow+vec2(q.x,0.));
-    float x=q.x+curl*(.23+y*.93);
-    vec2 p=flow+vec2(x*3.2,curl*.7);
-    float eddy=billow(p), fringe=billow(p*2.+eddy*1.8);
-    float field=.78-y-abs(x)*.96+(.55*eddy+.28*fringe+.12*billow(p*4.+fringe))*(.55+y);
-    float edge=smoothstep(0.,.16,y)*(1.-smoothstep(.78,1.,max(abs(q.x),y)));
-    float a=(smoothstep(-.16,.14,field)*.32+smoothstep(-.03,.065,field)*.68)*edge;
-    vec3 rgb=mix(vec3(.88,.105,.015),vec3(1.,.52,.055),smoothstep(-.08,.22,field));
-    return vec4(mix(rgb,vec3(1.,.97,.68),smoothstep(.19,.62,field)),a);
+    float y=q.y*.5+.5, side=abs(q.x);
+    // Outside the widest reach of a lick there is nothing to work out.
+    if (side>1.05-.35*y) return vec4(0.);
+    // Hot gas speeds up as it climbs, which draws its pattern out.
+    float root=seed*5.7, up=y*(4.1-1.6*y);
+    float sway=billow(vec2(root+3.+q.x*.8,up*.6-rise));
+    float x=q.x+sway*y*(.4+.6*y);
+    // Three scales. Each is folded by the one before and climbs faster.
+    float big=billow(vec2(root+x*2.3,up-rise));
+    float curl=billow(vec2(root+x*4.9+big*2.4,up*1.6-rise*2.));
+    float fine=billow(vec2(root+x*10.+curl*3.,up*2.7-rise*4.));
+    // How much burning gas the eye looks through. Turbulence bites deeper with
+    // height, until the tips tear off and burn out on their own.
+    float gas=.97-1.02*y-x*x*(1.05+1.5*y)+(1.6*big+.85*curl+.45*fine)*(.2+1.25*y);
+    float room=smoothstep(0.,.14,y+.12*curl)*smoothstep(1.05-.35*y,.8-.35*y,side);
+    // Lower the gas towards the top, so that a lick ends in a point there.
+    gas=gas*room-1.1*smoothstep(.68,1.,y);
+    if (gas<=0.) return vec4(0.);
+    // Heat is lost on the way up and at the edge. Folded sheets burn hottest.
+    float t=clamp(gas*(1.3-.68*y)+.17*(1.-abs(curl+.5*fine)*5.)*min(1.,gas*3.),.02,1.12), s=sqrt(t);
+    // Cool gas glows but hides little. Tongues in a crowd therefore shine through
+    // each other, and only the outline of the whole fire shows deep red.
+    float glow=.9*smoothstep(0.,.62,gas), a=glow*(.42+.58*min(1.,t*1.25));
+    // Black body: green and then blue join the red as the gas gets hotter.
+    return vec4(vec3(1.32*s,1.02*t*s,.54*t*t*t*s)*(1.5-.55*glow)*glow/max(a,.001),a);
 }`;

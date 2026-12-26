@@ -204,8 +204,8 @@ void main() {
     gl_Position=project(place.xyz);
     heart=vec2(gl_Position.z*6000.,floor(place.z/20.)*20.+2.5);
     if (info.x==13.) {
-        // A flame stands on its base.
-        gl_Position.xy+=vec2(corner.x*1.15,corner.y+.8)*place.w*1.41421356*scale;
+        // A sheet of flame stands on its base.
+        gl_Position.xy+=vec2(corner.x*1.35,corner.y*1.3+1.21)*place.w*1.41421356*scale;
         gl_Position.z-=.6*place.w/6000.;
         return;
     }
@@ -254,30 +254,40 @@ float clear() {
     float shown=min(open.x,min(open.y,open.z));
     return at.z<heart.y ? shown : shown*(1.-smoothstep(3.,12.,z+heart.x));
 }
-float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p) {
     vec2 i=floor(p), f=fract(p);
     f=f*f*(3.-2.*f);
-    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+    // The hashes of all four corners at once.
+    vec4 h=fract(sin(dot(i,vec2(127.1,311.7))+vec4(0.,127.1,311.7,438.8))*43758.5453);
+    vec2 k=mix(h.xz,h.yw,f.x);
+    return mix(k.x,k.y,f.y);
 }
 ${flameGLSL}
 void main() {
     float r=length(q), s=kind.y, a=0.;
     if (kind.x==13.) {
         vec4 gas=burningGas(q,floor(s),fract(s)*256.);
-        a=gas.a*col.a*clear();
-        result=vec4(gas.rgb*a,a*.94);
+        a=gas.a*col.a;
+        if (a>.002) a*=clear();
+        result=vec4(gas.rgb*col.rgb*a,a*.94);
         return;
     }
+    // Every shape has faded out by here, so skip the noise and the walls.
+    if (r>=1. || q.y<=ground) { result=vec4(0.); return; }
     vec3 rgb=col.rgb;
-    float n=noise(q*2.6+s)*.6+noise(q*5.3-s)*.4;
+    // Glows, sparks and the light on the floor are smooth.
+    float n=kind.x==0. || kind.x==4. || kind.x==6. && s==0. ? 0. : noise(q*2.6+s)*.6+noise(q*5.3-s)*.4;
     if (kind.x==0.) a=exp(-r*r*4.);
     else if (kind.x==1.) { a=smoothstep(1.,.25,r+.45*(n-.5)); rgb*=1.+1.4*(1.-r)*(1.-r); }
     else if (kind.x==2.) a=smoothstep(1.,.15,r+.55*(n-.45))*.9;
     else if (kind.x==3.) a=exp(-r*r*14.)+.9*(max(0.,1.-abs(q.y)*12.)+max(0.,1.-abs(q.x)*12.))*(1.-r);
     else if (kind.x==4.) { a=exp(-r*r*9.)+.45*exp(-r*r*2.); rgb=mix(rgb,vec3(1.),exp(-r*r*30.)); }
     else if (kind.x==5.) a=exp(-pow((r-.82)*8.,2.))*(.7+.3*n);
-    else if (kind.x==6.) a=max(0.,exp(-r*r*3.)-.05);
+    else if (kind.x==6.) {
+        a=max(0.,exp(-r*r*3.)-.05);
+        // Coals: dark crust with the heat showing through the cracks.
+        if (s!=0.) { float crack=pow(1.-min(1.,abs(n-.5)*5.),2.); a*=.35+1.1*crack; rgb+=vec3(.3,.42,.12)*crack*a; }
+    }
     else if (kind.x==7. || kind.x==8.) {
         // Scanners draw on the floor: rings, then a turning hand or a fan.
         float turn=atan(q.y,q.x)/6.2831853, line=0.;
@@ -307,8 +317,14 @@ void main() {
         a=smoothstep(.06,.0,(.5-spoke)*r)+smoothstep(.1,.02,abs(fract(sag*4.2)-.5))*.85;
         a*=step(r,.98);
     }
+    if (kind.z<-1.) {
+        // Fire below shines into the underside of its smoke, deepest in the thin parts.
+        float under=smoothstep(.75,-.85,q.y+(n-.5)*1.1);
+        rgb+=(-1.-kind.z)*under*under*mix(vec3(1.,.36,.07),vec3(.75,.12,.02),smoothstep(-.6,.5,q.y));
+    }
     // Fade every shape out before the edge of its square.
-    a=clamp(a,0.,1.)*smoothstep(1.,kind.x>6.5 ? .97 : .7,r)*smoothstep(ground,ground+.35,q.y)*col.a*clear();
+    a=clamp(a,0.,1.)*smoothstep(1.,kind.x>6.5 ? .97 : .7,r)*smoothstep(ground,ground+.35,q.y)*col.a;
+    if (a>.002) a*=clear();
     // Overlapping fire hides some of what is behind it. Purely added light
     // would pile up to flat white.
     result=vec4(rgb*a,kind.z<.5 ? a : kind.x==1. ? a*.85 : a*.4);
@@ -579,7 +595,7 @@ export function effects(gl) {
     }
 
     function translucent(frame, view) {
-        const sprites = [], coverage = new Map();
+        const sprites = [], flames = [], coverage = new Map();
         for (const s of [...frame.sprites].sort((a, b) => a.add - b.add)) {
             let alpha = s.alpha;
             if (s.burnCell) {
@@ -591,8 +607,13 @@ export function effects(gl) {
                 coverage.set(key, free-s.cover);
                 alpha *= free;
             }
-            sprites.push(...s.at, s.size, ...s.color, alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1 : 0, ...near(view, s));
+            const values = [...s.at, s.size, ...s.color, alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1-(s.lit ?? 0) : 0, ...near(view, s)];
+            if (s.shape === 'flame') flames.push({depth: s.at[0]*view.angle[0]+s.at[1]*view.angle[1], values});
+            else sprites.push(...values);
         }
+        // Nearer flames cover the hot roots of those behind, so many tongues make
+        // one body: white along its foot, red at its top.
+        for (const {values} of flames.sort((a, b) => a.depth-b.depth)) sprites.push(...values);
         const beams = [];
         for (const b of frame.beams) beams.push(...b.from, b.width, ...b.to, b.style, ...b.color, b.alpha);
         gl.depthMask(false);
