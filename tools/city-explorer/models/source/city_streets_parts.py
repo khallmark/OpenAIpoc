@@ -77,6 +77,10 @@ def street(tile):
         for x in (-12, 12):
             for y in (-9, 9):
                 leg(part, x, y)
+    if tile == 18:
+        for i in (-1, 1):
+            for j in (-1, 1):
+                strut(part, i, j)
     return part
 
 
@@ -86,6 +90,33 @@ def leg(part, x, y):
     for i, (ink, light) in enumerate(((84, .86), (85, .83), (81, 1), (79, .97))):
         a, b = ring[i], ring[(i + 1) % 4]
         part.quad((*a, TOP), (*b, TOP), (*b, 16), (*a, 16), ink, light)
+
+
+
+def strut(part, i, j):
+    """A ribbed leg that leans outwards along y. Its top is the foot of crosshead 949 in
+    city_supports_parts.py. The painted leg leans further, but the voxels stand upright."""
+    low, high, r, s, rib = 7.7, 11.7, 9, 10.4, 12.6
+    ring = [(low, low), (high, low), (high, r), (rib, r), (rib, s), (high, s),
+            (high, high), (s, high), (s, rib), (r, rib), (r, high), (low, high)]
+    if i * j < 0:
+        ring.reverse()
+    for (x, y), (X, Y) in zip(ring, ring[1:] + ring[:1]):
+        a, b = (i * x, j * y), (i * X, j * Y)
+        foot = [(p, q + j * (.8 if abs(q) == rib else 1.3)) for p, q in (a, b)]
+        across, along = b[1] - a[1], a[0] - b[0]    # Where the face looks
+        bright = along > 0 or across < 0
+        light = (1 if along > 0 else .86) if along else (.87 if across > 0 else .97)
+        if rib in (x, y) and rib in (X, Y):
+            ink = 78 if bright else 85
+        elif rib in (x, y, X, Y):
+            ink = 80 if bright else 84
+        else:
+            ink = 80 if bright else 83
+        part.quad((*foot[0], TOP), (*foot[1], TOP), (*b, 16), (*a, 16), ink, light)
+    for x, X, y, Y in ((low, high, low, high), (high, rib, r, s), (r, s, high, rib)):
+        corners = [(i * x, j * y, 16), (i * X, j * y, 16), (i * X, j * Y, 16), (i * x, j * Y, 16)]
+        part.quad(*corners[::i * j], 77)
 
 
 export("city-streets.glb", [street(tile) for tile in (*range(14, 31), *range(43, 52))])
