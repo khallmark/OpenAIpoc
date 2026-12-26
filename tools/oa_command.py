@@ -408,7 +408,7 @@ class Commander:
                     wanted, key=lambda t: (t in taken, distance(unit["at"], t))))
                 self.d.say(f"  [command] {unit['id']} takes the objective at {job['tile'][:3]}; "
                            f"{len(tiles)} seen")
-            tile, near = job["tile"], 3 if job["tile"] in soft else 8
+            tile, near = job["tile"], 8 if unit["gun"] in LAUNCHERS else 3
             here = (tile, cell(unit["at"]))
             if job["shots"] >= SHOTS_PER_STAND:
                 self.no_shot.add(here)
