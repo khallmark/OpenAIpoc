@@ -270,7 +270,7 @@ void Builder::architecture(Model &m, const Rows &rows, int t)
 	else if (t == 244)
 		sunBeds(m, rows);
 	else if (t == 232)
-		m = *authored("concourse");
+		m = *authored("white-lab-halls");
 	else if (t == 401)
 		works(m, 16 * (int(rows.size()) - 7));
 	else if (t == 319)

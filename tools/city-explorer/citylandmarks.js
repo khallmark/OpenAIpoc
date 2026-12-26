@@ -122,7 +122,7 @@ function sunBeds(n,m,posts){
  if(posts)for(const x of [7-w,w-7])addLandmark(shape,authored('bed-post'),x,18-d);
  return shape;
 }
-function concourse(){return authored('concourse')}
+function concourse(){return authored('white-lab-halls')}
 // Assemble in model space before clad() projects the finishes, without
 // adding a placement for each part or claiming any extra map cells.
 function addLandmark(shape,part,x=0,y=0,z=0,scaleX=1){
