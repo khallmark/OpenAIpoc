@@ -169,7 +169,7 @@ class TileMap
 	Collision findCollision(Vec3<float> lineSegmentStart, Vec3<float> lineSegmentEnd,
 	                        const std::set<TileObject::Type> validTypes = {},
 	                        sp<TileObject> ignoredObject = nullptr, bool useLOS = false,
-	                        bool check_full_path = false, unsigned maxRange = 0,
+	                        bool check_full_path = false, float maxRange = 0.0f,
 	                        bool recordPassedTiles = false,
 	                        StateRef<Organisation> ignoreOwnedProjectiles = nullptr) const;
 

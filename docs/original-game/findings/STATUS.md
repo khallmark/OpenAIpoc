@@ -43,7 +43,7 @@ FILE.
 | Pass-2 "open" | Resolved by | Outcome |
 |---|---|---|
 | B5 type 1-vs-3 | `B5-enzyme-pass3.md` | The question was malformed. Types 1 and 3 are treated identically by all 11 consumers across 17 call sites. Closed negative. |
-| K1 (20 functions unexamined) | `K1-cloak.md` | All 19 readers of the type field examined. Three recognise `0x0a`; none implements concealment. Closed negative. |
+| K1 (20 functions unexamined) | `K1-cloak.md` | Bound: `FUN_00076ec8` halves the range at which a unit holding a cloaking field is seen, and spreads shots at it. |
 | U1(b) field semantics | `U1b-gate-consumer.md`, `U1-arrived-flag-and-0x168.md` | Overturned, then implemented. |
 | B2 | `unitaihelper.cpp:255` | Implemented, and labelled PRIOR-ART at the code rather than presented as recovered. |
 | B4 | depends on B3 | B3 is a closed negative (no recovered heal threshold). Blocked on an absence, which effort cannot lift. |

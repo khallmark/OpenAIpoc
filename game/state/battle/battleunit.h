@@ -29,7 +29,12 @@
 // How far should unit spread information about seeing an enemy
 #define DISTANCE_TO_RELAY_VISIBLE_ENEMY_INFORMATION 5
 // How far does unit see
-#define VIEW_DISTANCE 20
+// TACP 0x73224: sight reaches 1200 at 48 to a tile, a Psimorph's 1800, and cloaking hides 600 of
+// it. See TileMap::findCollision for how it counts distance.
+#define VIEW_DISTANCE 25
+static const float VIEW_DISTANCE_PSIMORPH = 37.5f;
+static const float VIEW_DISTANCE_LOST_TO_CLOAK = 12.5f;
+static const int SPITTER_SENSE_DISTANCE = 32;
 // Base movement ticks consumption rate, this allows us to divide by 2,3,4,5,6,8,9,10,12,15,18,20..
 #define BASE_MOVETICKS_CONSUMPTION_RATE 360
 // Movement cost in TUs for walking movement to adjacent (non-diagonal) tile
@@ -64,19 +69,6 @@ static const unsigned TICKS_TO_BRAINSUCK = TICKS_PER_SECOND * 2;
 // Chance out of 100 to be brainsucked
 static const int BRAINSUCK_CHANCE = 66;
 static const unsigned TICKS_SUPPRESS_SPOTTED_MESSAGES = TICKS_PER_TURN;
-// As per Yataka Shimaoka on forums, cloaking effect returns after 2 seconds of inaction.
-//
-// This is forum prior art with NO original-game basis, and that is now a searched-for negative
-// rather than an untested assumption: docs/original-game/findings/K1-cloak.md enumerated all 19
-// functions in TACP.EXE that read agent_general_data's type field and found three that merely
-// recognize type 0x0a (a UI icon picker, an AI scoring case, an AI order-preference check), none
-// of which implements concealment. Decisively, FUN_00066474 -- the per-unit tick dispatcher that
-// hosts Mind Shield's +30/cap 200 and the Disruptor Shield's charge regen -- has no case for
-// 0x0a at either hand slot. There is no tick site in the original that could carry a cloak
-// threshold, so there is no recovered value for this constant to be wrong about. Keep it, but do
-// not present it as recovered, and do not "correct" it toward the binary -- there is nothing
-// there to correct it toward.
-static const unsigned CLOAK_TICKS_REQUIRED_UNIT = TICKS_PER_SECOND * 2;
 // docs/original-game/findings/B3-G1-wounds-gadgets.md "Disruptor Shield", FUN_00057A04
 // (bound-file 0xB24A8): while worn, grants unit+0x256 (capacity) a flat +100.
 static const int DISRUPTOR_SHIELD_CAPACITY_BONUS = 100;
@@ -289,9 +281,8 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	int initialTU = 0;
 	// TU to reserve for shot
 	int reserveShotCost = 0;
-	// Stealth, increases each turn, set to 0 when taking action or no stealth in hand
-	// Unit is cloaked when this is >= CLOAK_TICKS_REQUIRED_UNIT
-	unsigned int cloakTicksAccumulated = 0;
+	// Whether the unit holds a cloaking field it can use
+	bool cloaked = false;
 	// Ticks until sound is emitted
 	int ticksUntillNextCry = 0;
 	// Disruptor Shield damage-absorption buffer (TACP unit+0x256, "capacity"). 0 when no shield
@@ -730,7 +721,9 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	// Whether unit is AI controlled
 	bool isAIControlled(GameState &state) const;
 	// Cloaked status
-	bool isCloaked() const;
+	bool isCloaked() const { return cloaked; }
+	// Return if unit sees unit
+	bool calculateVisionToUnit(GameState &state, BattleUnit &u);
 	// Unit's current AI type (can be modified by panic etc.)
 	AIType getAIType() const;
 
@@ -821,7 +814,7 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	// Update function for TB (called once every side has had its turn)
 	void updateTB(GameState &state);
 	// Updates unit's cloak status
-	void updateCloak(GameState &state, unsigned int ticks);
+	void updateCloak(GameState &state);
 	// Updates the Disruptor Shield's unit-level capacity/current buffer: grants/clears the
 	// worn-shield capacity bonus and regenerates current at TICKS_PER_DISRUPTOR_SHIELD_REGEN
 	void updateDisruptorShield(GameState &state, unsigned int ticks);
@@ -918,14 +911,14 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	void calculateVisionToLosBlocks(GameState &state, std::set<int> &discoveredBlocks,
 	                                std::set<int> &blocksToCheck);
 	// Calculate unit's vision to LBs using "shotgun" approach:
-	// Shoot 25 beams and include everything that was passed through into list of visible blocks
+	// Shoot 81 beams and include everything that was passed through into list of visible blocks
 	void calculateVisionToLosBlocksLazy(GameState &state, std::set<int> &discoveredBlocks);
 	// Calculate vision to every other unit
 	void calculateVisionToUnits(GameState &state);
-	// Return if unit sees unit
-	bool calculateVisionToUnit(GameState &state, BattleUnit &u);
 	// Return if target is within vision cone
 	bool isWithinVision(Vec3<int> pos);
+	// How many tiles away the unit can see other units
+	float getSightRange() const;
 
 	// Update unit's vision of other units and terrain
 	void refreshUnitVisibility(GameState &state);
