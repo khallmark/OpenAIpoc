@@ -2,6 +2,7 @@
 
 namespace OpenApoc
 {
+bool iosIsPad();
 // The orientations to give SDL, in SDL_HINT_ORIENTATIONS form.
 const char *iosOrientations();
 void attachIosGameWindow();
