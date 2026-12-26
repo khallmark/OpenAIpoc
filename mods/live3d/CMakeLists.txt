@@ -4,7 +4,8 @@ project(Live3D LANGUAGES C CXX)
 
 set(OPENAPOC_SDK "${CMAKE_CURRENT_SOURCE_DIR}/../.." CACHE PATH
 	"Checkout of the game, for its C headers and its copies of glm and miniz")
-# The models and shaders live on develop. Build from one known state of them.
+# The models, their shaders and the code that builds and lights them live on develop. Build from
+# one known state of them.
 set(LIVE3D_LIBRARY_REVISION a9a5975c9e7fb02589380d195f954fd9e8b2e218 CACHE STRING
 	"Commit of the model library")
 
@@ -37,7 +38,13 @@ else()
 endif()
 
 set(library "${CMAKE_BINARY_DIR}/library-${LIVE3D_LIBRARY_REVISION}")
-if(NOT EXISTS "${library}/done")
+set(view game/ui/tileview)
+set(shared cityarchitecture.cpp citybaked.cpp citybuildings.cpp citydistricts.cpp citymodel.cpp
+	citymodules.cpp cityplant.cpp cityroads.cpp citytransit.cpp cityvegetation.cpp groundfx.cpp
+	groundlighting.cpp groundmesh.cpp groundmotion.cpp live3d/toronto.cpp burning.h citylight.h
+	citymodel.h cityraster.h explorergl.h groundfx.h groundlighting.h live3d/levels.h
+	live3d/toronto.h)
+if(NOT EXISTS "${library}/src")
 	set(archive "${CMAKE_BINARY_DIR}/library.tar")
 	set(git "${GIT_EXECUTABLE}" -C "${CMAKE_CURRENT_SOURCE_DIR}")
 	execute_process(COMMAND ${git} cat-file -e "${LIVE3D_LIBRARY_REVISION}^{commit}"
@@ -52,11 +59,18 @@ if(NOT EXISTS "${library}/done")
 	execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${top}" archive -o "${archive}"
 		"${LIVE3D_LIBRARY_REVISION}" cmake/CityModels.cmake tools/bake_viewer_shaders.mjs
 		tools/bake_ground_fx.mjs tools/bake_battle_shaders.mjs tools/bake_live3d.py
-		tools/bake_battle3d.py tools/bake_battle_models.py tools/city-explorer
+		tools/bake_battle3d.py tools/bake_battle_models.py tools/city-explorer ${view}
 		COMMAND_ERROR_IS_FATAL ANY)
 	file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${library}")
 	file(REMOVE "${archive}")
-	file(TOUCH "${library}/done")
+	# These files must find this module's camera and tiles, not the ones of the game.
+	foreach(name IN LISTS shared)
+		file(READ "${library}/${view}/${name}" code)
+		string(REGEX REPLACE "#include \"${view}/(live3d/)?" "#include \"" code "${code}")
+		get_filename_component(name "${name}" NAME)
+		file(WRITE "${library}/src.part/${name}" "${code}")
+	endforeach()
+	file(RENAME "${library}/src.part" "${library}/src")
 endif()
 set(explorer "${library}/tools/city-explorer")
 
@@ -88,7 +102,7 @@ add_custom_command(OUTPUT "${baked}/battlestamps.h"
 	COMMAND "${NODE}" "${explorer}/ground/stamps.mjs" header "${baked}/battlestamps.h"
 	DEPENDS "${explorer}/ground/stamps.mjs" VERBATIM)
 
-file(GLOB sources CONFIGURE_DEPENDS src/*.cpp)
+file(GLOB sources CONFIGURE_DEPENDS src/*.cpp "${library}/src/*.cpp")
 set(miniz "${OPENAPOC_SDK}/dependencies/miniz")
 file(GLOB miniz_sources "${miniz}/miniz*.c")
 add_library(OpenApoc_Live3d MODULE ${sources} ${miniz_sources}
@@ -96,8 +110,8 @@ add_library(OpenApoc_Live3d MODULE ${sources} ${miniz_sources}
 	"${baked}/groundshaders.h" "${baked}/groundart.h" "${baked}/unitshaders.h"
 	"${baked}/battlestamps.h")
 set_source_files_properties(src/groundgl.cpp PROPERTIES COMPILE_DEFINITIONS GROUND_FX)
-target_include_directories(OpenApoc_Live3d PRIVATE src "${baked}" "${OPENAPOC_SDK}"
-	"${OPENAPOC_SDK}/dependencies/glm" "${miniz}")
+target_include_directories(OpenApoc_Live3d PRIVATE src "${library}/src" "${baked}"
+	"${OPENAPOC_SDK}" "${OPENAPOC_SDK}/dependencies/glm" "${miniz}")
 target_compile_definitions(OpenApoc_Live3d PRIVATE _USE_MATH_DEFINES GLM_ENABLE_EXPERIMENTAL)
 target_link_libraries(OpenApoc_Live3d PRIVATE OpenGL::GLES3 OpenGL::EGL SDL2::SDL2 Boost::headers
 	Threads::Threads)

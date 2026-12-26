@@ -18,9 +18,9 @@ point `-DANGLE_DIR` at a folder with ANGLE's `include` and `lib`.
 `LIVE3D_CD` is your own game CD, from which the build makes the Battlescape maps. Keep the
 resulting `battle` folder private. Without it, battles stay Classic.
 
-The models and shaders stay in `tools/city-explorer` on `develop`. The build takes them from
-the commit in `LIVE3D_LIBRARY_REVISION` and bakes them into the build folder, so this folder
-holds no copy.
+The models, their shaders and the code that builds and lights them stay in `tools/city-explorer`
+and `game/ui/tileview` on `develop`. The build takes them from the commit in
+`LIVE3D_LIBRARY_REVISION`, so this folder holds no copy of a model.
 
 | Key | Action |
 | --- | --- |
