@@ -97,7 +97,7 @@ STREETS = {"Expressway": 17, "Major Arterial": 13, "Minor Arterial": 11, "Collec
 SQUARE = 1024  # the land is baked in squares of this size
 NEAR = 3200  # squares this close to the middle have cells of 5 units, the others of 10
 CHUNK = 32
-TOWER, STADIUM = (647, 3485), (290, 3595)
+TOWER, STADIUM, UNION = (647, 3485), (290, 3595), (1640, 3400)
 # What stands of the CN Tower, and where its mast lies.
 STUMP, FALL = 690, (.42, .907)
 THRESHOLD = 1.53984375
@@ -733,9 +733,10 @@ class Wrecks:
                                for i, k in ((-1, -1), (1, -1), (1, 1), (-1, 1))],
                               TRAIN, ((start, 16),) * 4)
 
-    def trains(self, tracks, stands):
+    def trains(self, tracks, stands, in_shed):
         """The trains of the last day. `tracks` has the points of each track, whether GO Transit
-        runs on it and a number. `stands` tells whether a ruin stands at a place."""
+        runs on it and a number. `stands` tells whether a ruin stands at a place. Those at the
+        platforms of Union Station stayed on the rails."""
         taken = collections.defaultdict(list)
 
         def body(p, way, long):
@@ -780,7 +781,7 @@ class Wrecks:
                         break
                     p, way = spot(s)
                     s += long / 2 + .8
-                    near = max(0, 1 - abs(i + .5 - torn) / 4.5) if wreck else 0
+                    near = max(0, 1 - abs(i + .5 - torn) / 4.5) if wreck and not in_shed(p) else 0
                     if near > .5 and luck(name, train * 64 + i, 42) < .3:
                         continue
                     paint = PAINTS[kind][int(luck(name, train * 64 + i, 36) * len(PAINTS[kind]))]
@@ -955,6 +956,96 @@ class Wrecks:
                 self.quad([fork - half * .6, fork + twig - half * .15, fork + twig + half * .15,
                            fork + half * .6], TREE, ((paint, 1),) * 4)
 
+    def beam(self, start, end, wide, tall, paint):
+        """Between two points. `wide` and `tall` are half of its size. See car() for `paint`."""
+        start, end = np.array(start, float), np.array(end, float)
+        ahead = end - start
+        flat = np.hypot(*ahead[:2]) > .3 * abs(ahead[2])
+        right = np.cross(ahead, (0, 0, 1) if flat else (0, 1, 0))
+        right /= np.linalg.norm(right)
+        up = np.cross(right, ahead)
+        up *= tall / np.linalg.norm(up)
+        right *= wide
+        ring = [right + up, up - right, -right - up, right - up]
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            self.quad([start + a, start + b, end + b, end + a], TRAIN, ((64 * paint, 0),) * 4)
+
+    def shed(self, platforms, in_shed):
+        """Union Station's train shed: its platforms, a row of columns on each, and what is left of
+        the roof, which was open above every track. The numbers of a surface are as in car(), with
+        two more paints: 10 for the roof, across and along it, and 11 for steel."""
+        high, step, wide = 13., 15., 4.3
+        first = UNION[0] - 40 * step
+        rows = []
+        for n, (line, roof) in enumerate(platforms):
+            ahead = spaced(line, 30)
+            for a, b in zip(ahead, ahead[1:]):
+                self.box([*(a + b) / 2, .8], [*(b - a) / 2, 0], [0, 2.3, 0], [0, 0, .8], CONCRETE)
+            if not roof:
+                continue
+            row = {}
+            for i in range(81):
+                x = first + i * step
+                if line[0, 0] <= x <= line[-1, 0]:
+                    at = np.array([x, np.interp(x, line[:, 0], line[:, 1])])
+                    if in_shed(at):
+                        row[i] = at
+            rows.append((n, row))
+
+        def left(n, i):
+            """How much is left of the roof from column i on: 0 stands, 1 sags, 2 fell, 3 is gone."""
+            # What fell took its neighbours with it.
+            a, b, u, v = i // 8, n // 4, i % 8 / 8, n % 4 / 4
+            fate = sum(luck(a + j, b + k, 91) * (u if j else 1 - u) * (v if k else 1 - v)
+                       for j in (0, 1) for k in (0, 1))
+            return int(np.searchsorted((.49, .54, .62), .8 * fate + .2 * luck(i, n, 93)))
+
+        count = 0
+        for k, (n, row) in enumerate(rows):
+            for i, at in row.items():
+                self.things += 1
+                holds = [left(n, i - j) for j in (0, 1)]
+                up = high - .3
+                if min(holds) > 1 and luck(i, n, 94) < .45:
+                    up *= .2 + .6 * luck(i, n, 95)
+                lean = (0, 0) if up > 9 else (np.array([luck(i, n, 96), luck(i, n, 97)]) - .5) * 5
+                self.beam([*at, 1.5], [*(at + lean), up], .5, .5, 11)
+                # A girder to the next row, over the track.
+                if k + 1 < len(rows) and up > 9 and i in rows[k + 1][1] \
+                        and (min(holds) < 2 or luck(i, n, 98) < .5):
+                    to = rows[k + 1][1][i]
+                    down = min(holds) > 1 and luck(i, n, 99) < .4
+                    self.beam([*at, high - .9], [*to, 2 if down else high - .9], .3, .6, 11)
+                if i + 1 not in row:
+                    continue
+                to, state = row[i + 1], holds[0]
+                count += state < 3
+                if state > 1 and up > 9 and luck(i, n, 100) < .6:
+                    self.beam([*at, high - .5], [*to, high - .5], .3, .4, 11)
+                if state > 2:
+                    continue
+                self.things += 1
+                # The height of its corners: at both ends, on both sides.
+                z = np.full((2, 2), high)
+                if state == 1:
+                    z[int(luck(i, n, 101) < .5)] -= 3 + 5 * luck(i, n, 102)
+                elif state == 2:
+                    # One side lies on the platform, and the other on a train or a track.
+                    z[:] = 2.2 + luck(i, n, 103)
+                    z[:, int(luck(i, n, 104) < .5)] += 5 * luck(i, n, 105)
+                    z += (np.array([[luck(i, n, 106)], [luck(i, n, 107)]]) - .5) * 1.4
+                p = [[np.array([*(e + (0, wide * j)), z[m, (j + 1) // 2]]) for j in (-1, 1)]
+                     for m, e in enumerate((at, to))]
+                start, thick = 640, np.array([0, 0, 1.])
+                self.quad([p[0][0], p[1][0], p[1][1], p[0][1]], TRAIN,
+                          ((start, 0), (start + step, 0), (start + step, 8), (start, 8)))
+                self.quad([q - thick for q in (p[0][0], p[0][1], p[1][1], p[1][0])], TRAIN,
+                          ((start + 64, 16),) * 4)
+                for a, b in ((p[0][0], p[1][0]), (p[1][1], p[0][1]), (p[0][1], p[0][0]),
+                             (p[1][0], p[1][1])):
+                    self.quad([a - thick, b - thick, b, a], TRAIN, ((start, 14),) * 4)
+        print(count, "bays of the train shed", flush=True)
+
     def mast(self):
         """The top of the CN Tower, in pieces beside it."""
         reach, f = 74, FALL
@@ -1015,9 +1106,47 @@ def standing(levels):
     return stands
 
 
-def transport(answer, scans, levels, streets, trees):
+def train_shed(answer, levels):
+    """The City's mesh of Union Station's train shed is one solid block. Take it out of the cells,
+    which leaves the tracks open to the sky, and give its platforms and the cells that it had."""
+    to, platforms = from_crs(4326), []
+    for element in json.loads(answer.read_text())["elements"]:
+        tags = element.get("tags", {})
+        if tags.get("railway") != "platform" or tags.get("location") == "underground" \
+                or tags.get("layer", "0") < "0":
+            continue
+        line = [p for p in element["geometry"] if p]
+        line = place(np.stack(to.transform([p["lon"] for p in line], [p["lat"] for p in line]), -1))
+        if (np.abs(line - UNION) < (700, 100)).all():
+            platforms.append((line[np.argsort(line[:, 0])], tags.get("covered") == "yes"))
+    platforms.sort(key=lambda p: p[0][:, 1].mean())
+    across = np.arange(-HALF, HALF)
+    rows = np.array([np.interp(across, *line.T, np.nan, np.nan) for line, roof in platforms if roof])
+    # Where no platform is, no place is between them.
+    first, last = np.fmin.reduce(rows) - 5, np.fmax.reduce(rows) + 18
+    shed, cell = set(), 5
+    for (cx, cy), (state, _, heap) in levels[cell].items():
+        x, y = np.meshgrid(np.arange(CHUNK) + cx * CHUNK, np.arange(CHUNK) + cy * CHUNK,
+                           indexing="ij")
+        at, up = x * cell + cell // 2 + HALF, y * cell + cell / 2
+        # Two platforms go on to the west, below the walkway to the CN Tower.
+        near = (up > first[at]) & (up < last[at]) & (np.abs(x * cell - UNION[0]) < 360)
+        # The station's own halls are higher than the shed.
+        here = near & state[:, :, :1].any(2) & ~(state[:, :, 8:] > 0).any(2)
+        state[here] = 0
+        heap[here] //= 4
+        shed |= set(zip(x[here].tolist(), y[here].tolist()))
+    # The walls that stood against it keep no bends from it.
+    for x, y in {(x + i, y + j) for x, y in shed for i in (0, 1) for j in (0, 1)}:
+        if (x // CHUNK, y // CHUNK) in levels[cell]:
+            levels[cell][x // CHUNK, y // CHUNK][1][x % CHUNK, y % CHUNK] = 0
+    return platforms, lambda p: (int(p[0] // cell), int(p[1] // cell)) in shed
+
+
+def transport(answer, scans, levels, streets, trees, station):
     """Tracks, roads and what stands on them, as the file has them."""
     wrecks = Wrecks(scans)
+    platforms, in_shed = station
     to = from_crs(4326)
     ways = []
     for element in json.loads(answer.read_text())["elements"]:
@@ -1041,10 +1170,13 @@ def transport(answer, scans, levels, streets, trees):
         elif tags.get("highway") in ("motorway", "motorway_link"):
             lanes = int(re.match(r"\d+", tags.get("lanes", "1") or "1")[0])
             wrecks.road(points, name, lanes, tags.get("bridge", "no") != "no")
-    wrecks.trains(joined(ways), standing(levels))
+    stands = standing(levels)
+    wrecks.trains(joined(ways), stands, in_shed)
     wrecks.mast()
-    wrecks.traffic(streets, standing(levels))
-    wrecks.trees(trees, standing(levels))
+    wrecks.shed(platforms, in_shed)
+    # The streets here run below the tracks.
+    wrecks.traffic(streets, lambda p: in_shed(p) or stands(p))
+    wrecks.trees(trees, stands)
     corners = np.array([p for _, p, _ in wrecks.surfaces])
     corners[..., :2] -= MIDDLE
     along = np.array([u for _, _, u in wrecks.surfaces])
@@ -1081,6 +1213,7 @@ def main(sources, out):
     with tempfile.TemporaryDirectory() as folder:
         extract(meshes, folder)
         levels = cells(folder)
+    station = train_shed(answer, levels)
     head = [b"TOR2", struct.pack("<2i", SIDE, HALF)]
     states, codes, heaps = [], [], []
     for cell, chunks in levels.items():
@@ -1092,7 +1225,8 @@ def main(sources, out):
             codes.append(code.transpose(2, 1, 0).tobytes())
             heaps.append(heap.T.tobytes())
     packed = zlib.compress(b"".join([*head, ground, *states, *codes, *heaps,
-                                     transport(answer, scans, levels, streets(centreline), trees)]), 9)
+                                     transport(answer, scans, levels, streets(centreline), trees,
+                                               station)]), 9)
     Path(out).write_bytes(packed)
     print(f"{len(packed) / 1e6:.2f} MB")
 
