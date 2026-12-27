@@ -2146,7 +2146,7 @@ export function renderer(canvas) {
         gl.enable(gl.POLYGON_OFFSET_FILL);
         gl.polygonOffset(1, 2);
         gl.bindBuffer(gl.ARRAY_BUFFER, instances);
-        drawParts(caster, map.size[2], false, drawn.concat(glass));
+        drawParts(caster, map.size[2], false, grouped.concat(glass));
         gl.disable(gl.POLYGON_OFFSET_FILL);
         gl.uniform1i(caster.overhead, false);
         gl.bindTexture(gl.TEXTURE_2D, skyTexture);
@@ -2349,7 +2349,7 @@ export function renderer(canvas) {
         }
         upload(paneCells, data);
     }
-    let map, shadowKey, built, solid, drawn, repeats, nearFirst, glass, framedGlass, lifts, fans, parts, cells, savedView, tops, hull, skyReady, hidden;
+    let map, shadowKey, built, solid, grouped, repeats, nearFirst, glass, framedGlass, lifts, fans, parts, cells, savedView, tops, hull, skyReady, hidden;
     const intact = new Set(), unharmed = [];
     // Light from a storm reaches a room only near glazing in an outside wall:
     // on the map edge or facing a column open to the sky.
@@ -2521,7 +2521,7 @@ export function renderer(canvas) {
         });
         solid = built.concat(rubble);
         gather(first+found.length);
-        nearFirst = [...drawn].reverse();
+        nearFirst = [...grouped].reverse();
         parts = solid.concat(glass);
         upload(rears, repeated(padded(rearSprites, found.length, 65535), 1));
         trial?.tracer.load(model, traceable(), coated);
@@ -2537,7 +2537,7 @@ export function renderer(canvas) {
             else alike.set(key, [batch]);
         }
         repeats = [];
-        drawn = [...alike.values()].map(runs => {
+        grouped = [...alike.values()].map(runs => {
             if (runs.length===1) return runs[0];
             const offset = 8*(slots+repeats.length);
             for (const run of runs) for (let i=0; i<run.copies; i++) repeats.push(run.offset/8+i);
@@ -2625,7 +2625,7 @@ export function renderer(canvas) {
         }
     }
     // `size` is device pixels per map unit. Shadows leave it out and keep full detail.
-    function drawParts(pass, level, solo, batches=drawn, size=Infinity) {
+    function drawParts(pass, level, solo, batches=grouped, size=Infinity) {
         for (const batch of batches) {
             const {z, offset, copies, effect, shell, held} = batch;
             if (z >= level || (solo && z !== level-1)) continue;
@@ -3015,7 +3015,7 @@ export function renderer(canvas) {
                 // the one listed first still wins. Copies of one part may swap, so
                 // Vanilla keeps its order.
                 gl.depthFunc(named ? gl.LEQUAL : gl.LESS);
-                drawParts(still, level, solo, named ? nearFirst : drawn, size);
+                drawParts(still, level, solo, named ? nearFirst : solid, size);
                 gl.depthFunc(gl.LESS);
                 if (mode!=='mesh') drawFrames(still, level, solo);
             }
