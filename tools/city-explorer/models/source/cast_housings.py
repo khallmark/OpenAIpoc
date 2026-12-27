@@ -19,21 +19,40 @@ UP = 19.999
 
 
 def cast(f, color):
-    """Smooth painted metal, a little cloudy. It is dull, because the viewer starts its
-    mirror again in every storey, which would show on a shining wall. The clouds fade out toward the edges of
-    the tile, so they never break off at a joint."""
+    """Dull painted metal. Keep the pigment continuous across turned and stacked tiles."""
     def clouds(n, c, r):
-        at = n.new("SeparateXYZ", {"Vector": n.pos}).outputs
-        fade = 1
+        geometry = n.new("NewGeometry").outputs
+        pos = geometry["Position"]
+        at = n.new("SeparateXYZ", {"Vector": pos}).outputs
+        normal = n.new("SeparateXYZ", {"Vector": geometry["Normal"]}).outputs
+        offsets = []
+        fade = interior = 1
         for axis, middle, half in ((0, 0, HALF), (1, 0, HALF), (2, UP * TALL / 2, UP * TALL / 2)):
             off = n.math("ABSOLUTE", n.math("SUBTRACT", at[axis], middle))
-            # What lies on the side itself has no joint across that axis.
+            offsets.append(off)
+            distance = n.ramp(n.math("SUBTRACT", half, off), 0, 4)
+            # Keep the original roughness. For pigment, follow the roll smoothly:
+            # only a surface running across a tile boundary has a joint there.
             side = n.math("GREATER_THAN", off, half - 0.01)
-            fade = n.math("MULTIPLY", fade, n.math("MAXIMUM", side, n.ramp(n.math("SUBTRACT", half, off), 0, 4)))
+            fade = n.math("MULTIPLY", fade, n.math("MAXIMUM", side, distance))
+            facing = n.ramp(n.math("ABSOLUTE", normal[axis]), 0.15, 0.65)
+            interior = n.math("MULTIPLY", interior, n.math("MAXIMUM", facing, distance))
         cloud = n.math("MULTIPLY", n.math("SUBTRACT", n.noise(0.3, 5, distort=1.2), 0.5), fade)
-        tone = n.math("MULTIPLY", n.ramp(cloud, 0.0, 0.16), 0.5)
-        cool = n.math("MULTIPLY", n.ramp(n.math("MULTIPLY", cloud, -1), 0.0, 0.16), 0.5)
-        c = n.mix(cool, n.mix(tone, c, rgb(0x7E7F88)), rgb(0x8F9FA8))
+
+        # At a joint the two tiles can disagree on the signs and order of x and y.
+        # Fold just the border into a common frame, leaving the interior asymmetric.
+        x, y, z = offsets
+        border = n.new("CombineXYZ", {0: n.math("MINIMUM", x, y), 1: n.math("MAXIMUM", x, y), 2: z}).outputs[0]
+
+        def patches(point):
+            return n.new("TexNoise", {"Vector": point, "Scale": 0.19, "Detail": 3,
+                                      "Distortion": 0.3}).outputs["Color"]
+
+        pattern = n.mix(interior, patches(border), patches(pos))
+        violet, blue, earth = n.new("SeparateColor", {"Color": pattern}).outputs[:3]
+        c = n.mix(n.ramp(violet, 0.49, 0.59), rgb(0x86938C), rgb(0x807D8F))
+        c = n.mix(n.ramp(blue, 0.56, 0.67), c, rgb(0x8192A4))
+        c = n.mix(n.ramp(earth, 0.61, 0.71), c, rgb(0x847B6C))
         return c, n.math("ADD", r, n.math("MULTIPLY", cloud, 0.3)), None
     return f.paint("cast", color, 0.68, custom=clouds)
 
