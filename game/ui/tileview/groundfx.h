@@ -24,6 +24,7 @@ struct GroundFx
 	std::vector<std::pair<uint32_t, float>> falling;
 	std::vector<std::vector<float>> suits;
 	std::vector<float> boxes, sprites, beams, lights, tints, tails, scorch, burn;
+	std::vector<float> hitGlows; // Soft sprites behind the battle's impact meshes
 	Vec2<double> shake{};
 	float cloakOpacity = 0;
 	size_t debrisCount = 0;

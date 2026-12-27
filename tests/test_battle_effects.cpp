@@ -900,6 +900,10 @@ bool test_hit_shapes()
 		                 fx.sprites.size() == (kind == OA_DEVASTATOR ? SPRITE : 0) &&
 		                 sprites(fx, 5).size() == size_t(kind == OA_DEVASTATOR),
 		             "wrong burst for {0}", int(kind));
+		TEST_REQUIRE(fx.hitGlows.size() == (kind == OA_DEVASTATOR ? 0 : SPRITE) &&
+		                 (fx.hitGlows.empty() || (fx.hitGlows[8] == GLOW && fx.hitGlows[7] > 0 &&
+		                                          fx.hitGlows[4] == hit.color[0])),
+		             "wrong backdrop for {0}", int(kind));
 	}
 	const auto dust = effects({cloud(OA_DUST, 50)});
 	TEST_REQUIRE(sprites(dust, SMOKE).size() == 3 && dust.sprites.size() == 3 * SPRITE,

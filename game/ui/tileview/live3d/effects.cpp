@@ -146,6 +146,17 @@ const char *impactShape(int kind)
 	}
 }
 
+float impactScale(const OACloud &hit)
+{
+	// The equal-area radius still sizes the light. It collapses a sparse outline, so
+	// fit these meshes to the peak painted bounds of TACDATA/PTANG at sqrt(2) px/unit.
+	if (hit.kind == OA_STUN)
+		return 10; // 170-180: 2.19 x 1.84 units -> 31 x 26 pixels
+	if (hit.kind == OA_ENZYME)
+		return 9;             // 186-191: 1.71 x 1.78 units -> 22 x 23 pixels
+	return hit.radius * .55f; // Devastator core
+}
+
 GroundFx battleEffects(const OABattleFrame &frame, const GroundCamera &camera, EffectCost cost,
                        const std::function<bool(const OACloud &)> &hasImpact)
 {
@@ -159,12 +170,12 @@ GroundFx battleEffects(const OABattleFrame &frame, const GroundCamera &camera, E
 	bool rolling = false;
 	int smoke = 0;
 	auto sprite = [&](const float *at, float up, float size, const float *color, float alpha,
-	                  Shape shape, float seed)
+	                  Shape shape, float seed, bool behind = false)
 	{
 		if (alpha <= 0)
 			return;
 		const bool add = shape != Smoke;
-		auto &to = add ? added : fx.sprites;
+		auto &to = behind ? fx.hitGlows : add ? added : fx.sprites;
 		if (!add && sparse && !rolling && smoke++ % 3)
 			return;
 		const auto point = room.hold({at[0], at[1], at[2] + up});
@@ -261,6 +272,9 @@ GroundFx battleEffects(const OABattleFrame &frame, const GroundCamera &camera, E
 			if (c.kind == OA_DEVASTATOR && c.radius > 0)
 				sprite(c.position, 0, c.radius * (1 + c.age), c.color, c.alpha * (1 - c.age), Ring,
 				       c.seed);
+			else if (c.kind == OA_STUN || c.kind == OA_ENZYME)
+				sprite(c.position, 0, impactScale(c) * 1.35f, c.color,
+				       .55f * c.alpha * std::min(1.f, (1 - c.age) * 8), Glow, c.seed, true);
 			continue;
 		}
 		if (c.kind == OA_DUST)

@@ -777,6 +777,7 @@ struct GroundGL::State : ExplorerGL
 
 	enum class Overlay
 	{
+		HitGlows,
 		Opaque,
 		BehindCloaks,
 		Effects
@@ -808,7 +809,9 @@ struct GroundGL::State : ExplorerGL
 			glDepthMask(GL_FALSE);
 			glEnable(GL_BLEND);
 			glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-			if (layer == Overlay::Effects)
+			if (layer == Overlay::HitGlows)
+				run(particles, fx.hitGlows, GL_TRIANGLE_STRIP);
+			else if (layer == Overlay::Effects)
 				run(particles, fx.sprites, GL_TRIANGLE_STRIP);
 			if (layer == Overlay::Effects && fx.cloakOpacity)
 			{
@@ -821,7 +824,7 @@ struct GroundGL::State : ExplorerGL
 				run(beams, fx.beams, GL_TRIANGLE_STRIP);
 				glDisable(GL_STENCIL_TEST);
 			}
-			else
+			else if (layer != Overlay::HitGlows)
 				run(beams, fx.beams, GL_TRIANGLE_STRIP);
 			glDisable(GL_BLEND);
 			glDepthMask(GL_TRUE);
@@ -1308,6 +1311,10 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 			return;
 		if (camera.actors)
 		{
+#ifdef GROUND_FX
+			if (!fx.hitGlows.empty())
+				overlay(map, camera, fx, Overlay::HitGlows);
+#endif
 			(*camera.actors)(stage());
 			glBindVertexArray(0);
 			glBindBuffer(GL_ARRAY_BUFFER, instances);

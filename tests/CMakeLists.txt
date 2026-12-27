@@ -90,6 +90,13 @@ if(TARGET OpenApoc_Voxel)
 		"${CMAKE_CURRENT_BINARY_DIR}/tile-fixture" ${scene_module})
 	add_dependencies(test_tile_renderer OpenApoc_Voxel)
 	if(scene_module)
+		set(hits "${CMAKE_CURRENT_BINARY_DIR}/tile-fixture/battle-hits.dat")
+		set(models "${CMAKE_SOURCE_DIR}/tools/city-explorer/models")
+		add_custom_command(OUTPUT "${hits}"
+			COMMAND "${CITY_NODE}" "${CMAKE_CURRENT_SOURCE_DIR}/battle_hits.mjs"
+				"${models}/glb/battle-hits.glb" "${hits}"
+			DEPENDS battle_hits.mjs "${models}/validate.mjs" "${models}/glb/battle-hits.glb" VERBATIM)
+		target_sources(test_tile_renderer PRIVATE "${hits}")
 		add_dependencies(test_tile_renderer OpenApoc_Live3d)
 		add_dependencies(test_city_explorer OpenApoc_Live3d)
 		target_sources(test_city_explorer PRIVATE
