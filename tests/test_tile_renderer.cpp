@@ -163,8 +163,8 @@ static void writeModels(const std::filesystem::path &directory)
 		out.write(reinterpret_cast<const char *>(vertex), sizeof(vertex));
 	}
 	out.write(reinterpret_cast<const char *>(indices), sizeof(indices));
-	const float bones[] = {1, 0, 0, 0, 0, 1, 0, 0, 0,  0, 1, 0, 0, 0,  0,
-	                       1, 0, 2, 0, 0, 0, 0, 0, 14, 0, 0, 0, 0, -3, 0, 0};
+	const float bones[] = {1, 0, 0, 0, 0, 1, 0, 0,  0, 0, 1, 0, 0,  0, 0, 1,
+	                       0, 2, 0, 0, 0, 0, 0, 14, 0, 0, 0, 0, -3, 0, 0};
 	out.write(reinterpret_cast<const char *>(bones), sizeof(bones));
 }
 
