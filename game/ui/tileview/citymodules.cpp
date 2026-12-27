@@ -56,7 +56,8 @@ void Builder::modules()
 		if (!m)
 		{
 			m = authored(std::string("wall-") + (bend ? "bent" : "straight") +
-			             (inside ? "-inner" : "-outer") + (top ? "-top" : "-lower"));
+			                 (inside ? "-inner" : "-outer") + (top ? "-top" : "-lower"),
+			             {{"steel", sheen}});
 			if (top)
 				m->wall = bend ? Model::Wall::Bent : Model::Wall::Straight;
 			steel(*m);

@@ -203,7 +203,7 @@ for(let p=10000;p<layout.length;p++){
  const bend=t<118,inside=t<114,top=!(layout[p+10000]>=110&&layout[p+10000]<=133);
  const k=bend?[2,3,1,0][(t-110)%4]:[2,3,1,0][t-118];
  const key=4*Number(bend)+2*Number(inside)+Number(top);
- if(!walls.has(key))walls.set(key,clad(steel(authored(`wall-${bend?'bent':'straight'}-${inside?'inner':'outer'}-${top?'top':'lower'}`))));
+ if(!walls.has(key))walls.set(key,clad(steel(authored(`wall-${bend?'bent':'straight'}-${inside?'inner':'outer'}-${top?'top':'lower'}`,{steel:steelSheet}))));
  if(top)walls.get(key).wall=bend?'bent':'straight';
  place(walls.get(key),p,k);
 }

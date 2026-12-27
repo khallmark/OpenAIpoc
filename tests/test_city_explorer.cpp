@@ -654,7 +654,8 @@ static bool wallEnds()
 			{
 				const auto name = "wall-" + shape + "-" + side + "-" + level;
 				double first = 0, second = 0;
-				const auto model = City3D::authored(name);
+				const auto model = City3D::authored(
+				    name, {{"steel", [](double u, double v) { return City3D::UV(u, v); }}});
 				for (const auto &q : model->quads)
 				{
 					const auto &p = q.points;
@@ -671,7 +672,15 @@ static bool wallEnds()
 				}
 				// 32 wide and 16 high, less the slanted corners and a groove of 2.5 by .5. The
 				// foot, 28 wide, reaches .1 into the storey below.
-				const double outline = (level == "top" ? 495.25 : 496.5) + 2.8;
+				double outline = (level == "top" ? 495.25 : 496.5) + 2.8;
+				if (shape == "bent" && side == "outer")
+				{
+					// Tower quarters have a 2.25-deep recess between projecting rims, a
+					// 30-wide foot and a raised roof with a narrower red groove.
+					outline = 32 * 16 - 8 - 2.25 * 12 + 30 * .1;
+					if (level == "top")
+						outline += 30 * 1.35 - 1.6 * .35;
+				}
 				for (double area : {first, second})
 					TEST_REQUIRE(area > outline - 4 && area < outline - 1,
 					             "The ends of " + name + " do not fit its outline");
