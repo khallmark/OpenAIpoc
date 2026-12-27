@@ -1,6 +1,8 @@
+#include "game/state/city/vehicle.h"
 #include "game/ui/tileview/cityfade.h"
 #include "game/ui/tileview/cityinput.h"
 #include "game/ui/tileview/citymesh.h"
+#include "game/ui/tileview/live3d/toronto.h"
 #ifdef CITY_FLIGHT
 #include "game/ui/tileview/cityflight.h"
 #endif
@@ -10,16 +12,110 @@
 #ifdef GROUND_GLES
 #include "game/ui/tileview/groundgl.h"
 #endif
+#include "game/ui/tileview/groundlighting.h"
+#include "game/ui/tileview/tileplugin.h"
 #include "tests/test_helpers.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <iostream>
+#include <iterator>
+#include <set>
 #include <thread>
 
 using namespace OpenApoc;
 using namespace OpenApoc::TestHelpers;
+
+static bool overspawnPose()
+{
+	Vehicle v;
+	auto &mission = v.missions.emplace_back();
+	mission.type = VehicleMission::MissionType::Rampage;
+	v.animationDelay = 145;
+	TEST_REQUIRE(TilePlugin::walkerPose(v).action == OA_WALKER_IDLE,
+	             "Waiting for a path must leave the Overspawn standing");
+	mission.currentPlannedPath.push_back({1, 2, 3});
+	for (int tick : {0, 29, 145, 289, 290, 319})
+	{
+		v.animationDelay = tick;
+		const auto pose = TilePlugin::walkerPose(v);
+		TEST_REQUIRE(pose.action == OA_WALKER_WALK &&
+		                 std::abs(pose.phase * 10 - tick % 290 / 29.f) < .0001f,
+		             "Stride out of step with the sprite at tick {0}", tick);
+	}
+	mission.timeToSnooze = VehicleMission::RAMPAGE_TICKS_PER_TILE / 2;
+	const auto hit = TilePlugin::walkerPose(v);
+	TEST_REQUIRE(hit.action == OA_WALKER_SLAM && hit.phase == .5f,
+	             "Breaking an obstacle must interrupt the stride");
+	return true;
+}
+
+#ifdef TEST_GROUND_LIGHTING
+static bool floodlightLens()
+{
+	// The west-facing floodlight has a lens but no cone.
+	GroundMesh room;
+	room.size = {3, 3, 1};
+	room.tileset = "08";
+	room.instances.push_back({1, 1, 0, (334 << 3) | 3});
+	const GroundLighting lighting(room, room.instances);
+	TEST_REQUIRE(lighting.halos.size() == 7 && std::abs(lighting.halos[0] - 30.44f) < .001f &&
+	                 std::abs(lighting.halos[1] - 35.15f) < .001f,
+	             "The floodlight must shine from its lens");
+	return true;
+}
+
+static bool lampRoomsEndAtWalls()
+{
+	// A lamp stands in the west room. A roof covers it, and a wall parts it from the east room.
+	GroundMesh map;
+	map.size = {8, 3, 2};
+	map.tileset = "37";
+	map.instances.push_back({1, 1, 0, (119 << 3) | 3});
+	for (uint16_t y = 0; y < 3; y++)
+	{
+		map.instances.push_back({3, y, 0, (1 << 3) | 1});
+		for (uint16_t x = 0; x < 8; x++)
+			map.instances.push_back({x, y, 1, 2 << 3});
+	}
+	auto dimmed = [&](const GroundLighting &lighting, int x, int y, int z)
+	{ return int(lighting.light[x * 2 + 16 * (y * 2 + 6 * (z * 2))][3]); };
+	const GroundLighting whole(map, map.instances);
+	TEST_REQUIRE(dimmed(whole, 1, 1, 0) == 255, "The lamp must rule its own room");
+	TEST_REQUIRE(!dimmed(whole, 1, 1, 1), "The lamp must not darken the roof above it");
+	TEST_REQUIRE(!dimmed(whole, 4, 1, 0), "The lamp must not darken the room behind the wall");
+	auto roof = map.instances;
+	map.instances.erase(std::find_if(map.instances.begin(), map.instances.end(), [](auto &part)
+	                                 { return part[0] == 1 && part[1] == 1 && part[2] == 1; }));
+	const GroundLighting shaft(map, map.instances);
+	TEST_REQUIRE(dimmed(shaft, 1, 1, 1) == 255 && !dimmed(shaft, 2, 1, 1),
+	             "A shaft over the lamp must not darken the roof beside it");
+	map.instances = roof;
+	// Without the wall both sides are one room, but damage does not change the even light.
+	auto broken = map.instances;
+	for (size_t i = 1; i < broken.size(); i++)
+		if ((broken[i][3] & 3) == 1)
+			broken[i][2] = 2;
+	TEST_REQUIRE(!dimmed({map, broken}, 4, 1, 0), "Damage must not darken the next room");
+	map.instances = broken;
+	TEST_REQUIRE(dimmed({map, broken}, 4, 1, 0) == 255, "An open hall is one room");
+	return true;
+}
+#endif
+
+static bool fallingCraftBlasts()
+{
+	CityCamera camera;
+	camera.pitch = 9;
+	const auto craft = camera.center;
+	const auto blast = craft - Vec3<double>{9.6, 9.6, 3.2};
+	TEST_REQUIRE(camera.effectDepth(blast) > camera.depth(craft),
+	             "The falling craft covers its blast at depth {0}", camera.effectDepth(blast));
+	return true;
+}
 
 static bool cameraProjection()
 {
@@ -112,6 +208,11 @@ static bool followFade()
 		             "All of that tower must fade, and nothing of the one behind, at {0}", z);
 	TEST_REQUIRE(!fade.open({53, 53, 0}) && !fade.open({54, 53, 1}),
 	             "The ground and the tree must stay");
+	// The repaired storey joins a tower that is already fading.
+	input.layout[cell(53, 53, 8)] = 200;
+	fade.update(input, camera, &between, {});
+	TEST_REQUIRE(fade.open({53, 53, 8}) && fade.open({53, 53, 3}),
+	             "Repair must extend the fade without restarting it");
 	const Vec3<double> behind{44.5 * 32, 44.5 * 32, 16};
 	camera.pitch = 12;
 	watch(&behind, .5f);
@@ -165,6 +266,44 @@ static bool exposedFaces()
 	for (auto index : mesh.tiles[1].paint)
 	{
 		TEST_REQUIRE(index == 27, "Extend the only opaque texel to the entire surface");
+	}
+	return true;
+}
+
+// The voxels still decide what is hit and how high the ground is, so the model must fit them.
+static bool groundFitsVoxels()
+{
+	CityMesh mesh;
+	mesh.tiles.resize(960);
+	std::vector<int> ids;
+	for (auto [first, last] : {std::pair{1, 12}, {169, 176}, {875, 883}, {941, 946}})
+		for (int id = first; id <= last; id++)
+		{
+			mesh.tiles[id].solid.set();
+			mesh.tiles[id].sprite.fill(1);
+			mesh.layout[202 * ids.size() % 10000 + 10101] = id;
+			ids.push_back(id);
+		}
+	mesh.build();
+	TEST_REQUIRE(mesh.faces.size() == ids.size() * 5, "Each part of the ground stands alone");
+	for (auto face : mesh.faces)
+	{
+		TEST_REQUIRE(face.side, "Ground {0} must come from the GLB models", face.tile);
+		// Whole, cut, and a rear side with paint from further in and turned round.
+		for (int i = 0; i < 4; i++)
+		{
+			if (i == 1)
+				face.u = 5, face.v = 3, face.width = 9, face.height = 11;
+			if (i > 1 && face.direction % 2)
+				face.rear = face.tile + 1024 * 20 + (i == 3 ? 32768 : 0);
+			const auto surface = face.surface();
+			auto plain = face;
+			plain.side = nullptr;
+			const auto expected = plain.surface();
+			TEST_REQUIRE(surface.points == expected.points && surface.uv == expected.uv &&
+			                 std::abs(surface.light - expected.light) < 1e-6,
+			             "Side {0} of ground {1} left its voxels", face.direction, face.tile);
+		}
 	}
 	return true;
 }
@@ -284,16 +423,16 @@ static bool narrowSunBed()
 	mesh.layout[10201] = 248;
 	mesh.layout[20100] = 243;
 	mesh.layout[20101] = 240;
-	// Only wider beds include tile 247, but even the smallest bed uses its copper.
-	mesh.tiles[247].sprite.fill(140);
 	mesh.build();
 	CityCamera camera;
 	camera.center = {16, 80, 0};
 	camera.pitch = 90;
 	std::vector<Colour> palette(256), pixels(9 * 9);
-	palette[140] = COLOUR_RED;
+	// Even the smallest bed has a copper dome.
+	for (int ink = 66; ink <= 75; ink++)
+		palette[ink] = COLOUR_RED;
 	mesh.render(camera, {9, 9}, palette, pixels.data(), {CityMesh::Style::Upscaled, false});
-	TEST_REQUIRE(pixels[40].r > 150 && pixels[40].b < 30, "Missing borrowed copper texture");
+	TEST_REQUIRE(pixels[40].r > 150 && pixels[40].b < 30, "Missing copper dome");
 	return true;
 }
 
@@ -465,6 +604,11 @@ static bool groundMotion()
 	camera.walls = false;
 	map.drawMotion(camera, {64, 40}, pixels.data());
 	TEST_REQUIRE(left.r > 200 && right.g > 200, "Hiding walls must reveal both floor textures");
+	for (size_t i = 6; i < map.vertices.size(); i += 8)
+		map.vertices[i] += 1024;
+	map.drawMotion(camera, {64, 40}, pixels.data());
+	TEST_REQUIRE(left.r > 200 && right.g > 200,
+	             "Sides that the original never drew must show their own sprite");
 	camera.solo = true;
 	map.drawMotion(camera, {64, 40}, pixels.data());
 	TEST_REQUIRE(!left.a && !right.a, "Solo must leave hidden floors transparent");
@@ -535,10 +679,271 @@ static bool wallEnds()
 	return true;
 }
 
+// A tube goes on through its neighbours and into the towers, so every part that reaches the
+// border of its tile needs the same outline there, seen from its own side.
+static bool tubeRims()
+{
+	const std::string sides = "nesw";
+	const auto rim = [](const City3D::Model &model, int k)
+	{
+		std::set<std::pair<float, float>> outline;
+		for (const auto &q : model.quads)
+			for (const auto &p : q.points)
+				if (const auto at = City3D::turn(p.x, p.y, -k); at.y == -16)
+					outline.insert({k % 2 ? p.y : p.x, p.z});
+		return outline;
+	};
+	const auto expected = rim(*City3D::authored("tube-ns"), 0);
+	TEST_REQUIRE(expected.size() == 28, "The end of a tube has 28 corners");
+	for (int k = 0; k < 4; k++)
+	{
+		const auto name = std::string(1, sides[k]);
+		for (const auto &part :
+		     {std::string(k % 2 ? "tube-ew" : "tube-ns"), "tube-arm-" + name, "tower-dock-" + name})
+			TEST_REQUIRE(rim(*City3D::authored(part), k) == expected,
+			             part + " does not meet the tube beside it");
+	}
+	// Nothing else may reach the border, or it would show in the neighbour's tube.
+	for (const std::string part : {"tube-junction", "tube-cap", "tube-lift", "tube-sill-n",
+	                               "tube-sill-e", "tube-sill-s", "tube-sill-w"})
+		for (int k = 0; k < 4; k++)
+			TEST_REQUIRE(rim(*City3D::authored(part), k).empty(), part + " leaves its tile");
+	return true;
+}
+
+// The towers of the Space Port carry a dish or a wing in the tiles above and beside them.
+static bool portTowers()
+{
+	const auto bounds = [](const std::string &name)
+	{
+		const auto part = City3D::authored(name);
+		City3D::Point low(INFINITY), high(-INFINITY);
+		for (const auto &q : part->quads)
+			for (const auto &p : q.points)
+			{
+				low = glm::min(low, p);
+				high = glm::max(high, p);
+			}
+		return std::make_pair(low, high);
+	};
+	TEST_REQUIRE(std::abs(bounds("port-tower").second.z - 112) < .001 &&
+	                 std::abs(bounds("port-tower-low").second.z - 80) < .001,
+	             "The dishes stand on the towers, seven and five levels up");
+	TEST_REQUIRE(City3D::authored("port-tower")->quads.size() ==
+	                 City3D::authored("port-tower-low")->quads.size() + 8,
+	             "Only the tall towers have glass");
+	for (const std::string wing : {"port-wing-498", "port-wing-509"})
+	{
+		const auto [low, high] = bounds(wing);
+		TEST_REQUIRE(low.z == 0 && high.z <= 16 && low.y >= -16 && high.y <= 16,
+		             wing + " leaves its tile");
+		// The shaft of the tower is 26 wide in the next tile: from 19 to 45.
+		const auto joint = wing == "port-wing-498" ? high.x : -low.x;
+		const auto free = wing == "port-wing-498" ? -low.x : high.x;
+		TEST_REQUIRE(joint > 19 && joint < 20 && free < 16, wing + " does not meet its tower");
+	}
+	return true;
+}
+
+// Both light maps find a street lamp by its shape alone, and hang its light at its tenth face.
+static bool streetLamps()
+{
+	const City3D::Pictures picture{
+	    {"tile", [](double u, double v) { return City3D::tileUV(14, u, v); }}};
+	for (const std::string name : {"lamp-even", "lamp-odd"})
+	{
+		const auto lamp = City3D::authored(name, picture);
+		double low = INFINITY, high = -INFINITY;
+		for (const auto &q : lamp->quads)
+			for (const auto &p : q.points)
+			{
+				low = std::min(low, p.z);
+				high = std::max(high, p.z);
+			}
+		TEST_REQUIRE(lamp->quads.size() == 11 && low == 2 && std::abs(high - 15.6) <= .01,
+		             "The lights no longer recognize " + name);
+		const auto &head = lamp->quads[9].points;
+		const auto middle = (head[0] + head[2]) * .5;
+		const City3D::Point even{8.5, -14, high}, odd{-14, 8.5, high};
+		TEST_REQUIRE(glm::length(middle - (name == "lamp-odd" ? odd : even)) < 1e-3,
+		             "The light must hang at the head of " + name);
+	}
+	return true;
+}
+
+// A garden or grove belongs to one storey. Only its tall trees reach into the next, and they
+// have a low form for under a road or a tube. All of its paint is on the sheet of the plants.
+static bool gardensAndGroves()
+{
+	for (int t = 94; t < 110; t++)
+	{
+		const auto name = (t < 98 ? "park-" : "grove-") + std::to_string(t);
+		TEST_REQUIRE(City3D::hasAuthored(name + "-tall") == City3D::hasAuthored(name + "-low"),
+		             name + " needs a low form of its tall trees");
+		for (const std::string form : {"", "-low", "-tall"})
+		{
+			if (!City3D::hasAuthored(name + form))
+				continue;
+			bool painted = true;
+			const auto plants = City3D::authored(name + form, {{"plants", [&](double u, double v)
+			                                                    {
+				                                                    painted &= u >= 0 && u <= 160 &&
+				                                                               v >= 0 && v <= 240;
+				                                                    return City3D::UV{u, v};
+			                                                    }}});
+			double high = 0;
+			for (const auto &q : plants->quads)
+				for (const auto &p : q.points)
+					high = std::max(high, p.z);
+			TEST_REQUIRE(painted, name + form + " has paint outside its sheet");
+			// The statue of the monument is taller than its storey, and nothing stands above it.
+			TEST_REQUIRE(t == 97 || (form == "-tall") == (high > 15.001),
+			             name + form + " has the wrong height");
+		}
+	}
+	return true;
+}
+
+// No CD required. The optional stream comes from cityparts.test.mjs, before
+// palette cladding packs its own sheets into each renderer's atlas.
+// Every face of every part, as the web reads it from the same files.
+static bool everyPart(std::istream &web)
+{
+	using namespace City3D;
+	std::string name;
+	size_t count, total = 0;
+	while (web >> name >> count)
+	{
+		struct Face
+		{
+			int ink;
+			std::string picture;
+			double light;
+			std::array<std::array<double, 5>, 4> corners;
+		};
+		std::vector<Face> faces(count);
+		Pictures pictures;
+		for (auto &face : faces)
+		{
+			web >> face.ink >> face.picture >> face.light;
+			for (auto &corner : face.corners)
+				for (auto &value : corner)
+					web >> value;
+			if (face.ink < 0)
+				pictures[face.picture] = [](double u, double v) { return UV(u, v); };
+		}
+		TEST_REQUIRE(web, "Incomplete web part " + name);
+		const auto part = authored(name, pictures);
+		TEST_REQUIRE(part->quads.size() == count, "Wrong number of faces for " + name);
+		for (size_t i = 0; i < count; i++)
+		{
+			const auto &q = part->quads[i];
+			const auto &face = faces[i];
+			bool same = q.index == face.ink && std::abs(q.light - face.light) < .0001;
+			for (int k = 0; k < 4 && same; k++)
+			{
+				const auto &c = face.corners[k];
+				same = glm::distance(q.points[k], Point(c[0], c[1], c[2])) < .0001 &&
+				       (face.ink >= 0 ||
+				        (std::abs(q.uv[k].x - c[3]) < .0003 && std::abs(q.uv[k].y - c[4]) < .0003));
+			}
+			TEST_REQUIRE(same, "Web and native differ on " + name + " face " + std::to_string(i));
+		}
+		total += count;
+	}
+	TEST_REQUIRE(total, "No web parts to compare");
+	return true;
+}
+
+static bool fortressParts()
+{
+	using namespace City3D;
+	CityMesh mesh;
+	mesh.tiles.resize(960);
+	constexpr int tiles[] = {197, 198, 199, 200, 203, 204, 208};
+	std::copy(std::begin(tiles), std::end(tiles), mesh.layout.begin() + 10101);
+	Builder builder(mesh);
+	TEST_REQUIRE(mesh.scene.instances.size() == std::size(tiles), "Expected one fortress per cell");
+	for (size_t i = 0; i < std::size(tiles); i++)
+	{
+		const int t = tiles[i];
+		const auto name = "fortress-" + std::to_string(t);
+		const auto raw =
+		    authored(name, {{"tile", [t](double u, double v) { return tileUV(t, u, v); }}});
+		const auto &item = mesh.scene.instances[i];
+		TEST_REQUIRE(mesh.scene.parts[10101 + i] == Part::Rebuilt && !item.rotation &&
+		                 item.center == Point(48 + 32 * i, 48, 16) &&
+		                 item.model->quads.size() == raw->quads.size(),
+		             "Wrong placement for " + name);
+		Point low(100), high(-100);
+		int projected = 0;
+		for (size_t j = 0; j < raw->quads.size(); j++)
+		{
+			const auto &q = raw->quads[j];
+			const auto &placed = item.model->quads[j];
+			TEST_REQUIRE(q.points == placed.points && q.light == placed.light,
+			             "Wrong mesh for " + name);
+			for (int k = 0; k < 4; k++)
+			{
+				const auto p = q.points[k];
+				low = glm::min(low, p);
+				high = glm::max(high, p);
+				const auto uv = q.uv[k];
+				if (q.index < 0)
+				{
+					projected++;
+					const auto local = UV(uv) - tileUV(t, 0, 0);
+					TEST_REQUIRE(placed.index < 0 && placed.uv[k] == uv && local.x >= 0 &&
+					                 local.x <= 64 && local.y >= 0 && local.y <= 48,
+					             "Wrong facade paint for " + name);
+				}
+			}
+		}
+		TEST_REQUIRE(projected && low == Point(-16, -16, 0) && high == Point(16, 16, 16),
+		             "Missing paint or incorrect bounds for " + name);
+	}
+	return true;
+}
+
+// The slum's shafts and the ground under its catwalks belong to the city, but the land behind them
+// is as open as before.
+static bool landForRuins()
+{
+	std::vector<int> layout(100000);
+	const auto fill = [&](int left, int top, int right, int bottom, int id)
+	{
+		for (int y = top; y <= bottom; y++)
+			std::fill(&layout[y * 100 + left], &layout[y * 100 + right] + 1, id);
+	};
+	std::fill_n(layout.begin(), 10000, 1);
+	fill(0, 0, 20, 99, 169);
+	fill(5, 5, 6, 6, 177);
+	// Three yards, each joined to the land outside by one of these parts, and one by nothing.
+	for (int id : {175, 176, 177})
+	{
+		const int y = 20 + (id - 175) * 10;
+		fill(21, y, 21, y, id);
+		fill(22, y - 2, 30, y + 2, 174);
+	}
+	fill(60, 60, 65, 65, 171);
+	const auto open = Toronto::openLand(layout);
+	TEST_REQUIRE(open.size() == 10000, "Expected a mark for each tile, not {0}", open.size());
+	for (int i = 0; i < 10000; i++)
+	{
+		const int x = i % 100, y = i / 100;
+		const bool expected = layout[i] >= 169 && layout[i] <= 174 && x < 60;
+		TEST_REQUIRE(bool(open[i]) == expected, "Tile {0}, {1} with part {2} must {3} ruins", x, y,
+		             layout[i], expected ? "allow" : "keep out");
+	}
+	return true;
+}
+
 int compareCityExplorer(bool frames);
 int compareGroundExplorer(bool desktop);
 int main(int argc, char **argv)
 {
+	if (argc == 2 && std::string(argv[1]) == "--compare-parts")
+		return everyPart(std::cin) ? EXIT_SUCCESS : EXIT_FAILURE;
 #ifdef GROUND_GLES
 	if (argc == 2 && (std::string(argv[1]) == "--render-ground" ||
 	                  std::string(argv[1]) == "--render-ground-desktop"))
@@ -550,8 +955,15 @@ int main(int argc, char **argv)
 	if (config().parseOptions(argc, argv))
 		return EXIT_FAILURE;
 	return runTestSuite({{"Orbit and zoom", cameraProjection},
+	                     {"Overspawn animation", overspawnPose},
+	                     {"Blasts on a falling craft", fallingCraftBlasts},
+#ifdef TEST_GROUND_LIGHTING
+	                     {"Floodlight lens", floodlightLens},
+	                     {"Lamp rooms", lampRoomsEndAtWalls},
+#endif
 	                     {"What hides a followed vehicle", followFade},
 	                     {"Exposed faces", exposedFaces},
+	                     {"Ground models fit the voxels", groundFitsVoxels},
 #ifdef CITY_GLES
 	                     {"City sprite camera and palettes", citySprites},
 #endif
@@ -564,6 +976,12 @@ int main(int argc, char **argv)
 #endif
 	                     {"Reconstructed road and raw collision geometry", rebuiltRamp},
 	                     {"Closed ends of the city wall", wallEnds},
+	                     {"Joins of the people tubes", tubeRims},
+	                     {"Towers and wings of the Space Port", portTowers},
+	                     {"Street lamps carry their light", streetLamps},
+	                     {"Gardens and groves", gardensAndGroves},
+	                     {"Fortress parts and facade paint", fortressParts},
+	                     {"Land for the ruins of Toronto", landForRuins},
 	                     {"Two-tile sun bed", narrowSunBed},
 	                     {"District rotunda and entrance", rotundaCourses},
 	                     {"Twin plant fin joints", plantFinJoints},

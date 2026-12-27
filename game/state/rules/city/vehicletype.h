@@ -147,7 +147,7 @@ class VehicleType : public StateObject<VehicleType>
 		{
 			accuracy += accModifiers.top() / moduleEfficiency;
 			accModifiers.pop();
-			moduleEfficiency *= 2;
+			moduleEfficiency++;
 		}
 		return accuracy;
 	}
@@ -346,6 +346,10 @@ class VehicleType : public StateObject<VehicleType>
 
 	// UFOs have a non-directional animated sprite
 	std::list<sp<Image>> animation_sprites;
+	// The Overspawn is animated for each direction, with these layers per frame, lowest first
+	static constexpr size_t LAYERS_PER_FRAME = 3;
+	std::map<Direction, std::vector<sp<Image>>> walk_sprites;
+	std::map<Direction, std::vector<sp<Image>>> attack_sprites;
 	// UFOs also have a 'crashed' sprite
 	sp<Image> crashed_sprite;
 

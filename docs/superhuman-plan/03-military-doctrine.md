@@ -111,7 +111,7 @@ Why these numbers `[DERIVED from 2.2]`: a Transporter-class Senate drop projects
 | --- | --- | --- |
 | Megapol, Marsec (speed 2) | Armour, guns, missiles, craft; a hostile maker sells nothing `[EXE F-M5]`. Megapol's five Police Stations are P = 6. In December's runs (older takeover rule) Megapol was lost in 13 of 14, most by Day 12, and arming stopped that day | DISPATCH thresholds; served after located Government targets |
 | Superdynamics, Nanotech (2) | Cargo Modules, fuel, medi-kits | reading 35% |
-| Osiron, Diablo, Psyke (3); Mutant Alliance (1) | Raiders once hostile (7.2); hybrids. In the original a won Food Chamber raid frees the Alliance `[EXE F14]`; develop never does (T4/F14) | reading 35%, squad idle |
+| Osiron, Diablo, Psyke (3); Mutant Alliance (1) | Raiders once hostile (7.2); hybrids. In the original a won Food Chamber raid frees the Alliance `[EXE F14]` | reading 35%, squad idle |
 | S.E.L.F. (0) | Cannot be infiltrated. Androids come while it is not hostile: never sweep it | never |
 | Cult of Sirius (4) | The loot source: raid it, do not sweep it (EC-18) | never |
 
@@ -227,7 +227,7 @@ Kept from the start: both Phoenix Hovercars (Bolter and Janitor) and the Valkyri
 
 - **City damage (score).** Every projectile hit on a human-city building, by X-COM or alien fire, costs the tile's value, destroyed or not `[EXE C6]` [ENGINE game/state/city/scenery.cpp `handleCollision`].
 - **Relations.** Original: a stray hit costs nothing unless the tile is destroyed (-5); an ordered or manual hit -5, -25 if destroyed `[EXE F01-F05]`. A human craft shot down costs -10. The engine does the same [ENGINE scenery.cpp `updateRelationWithAttacker`; vehicle.cpp `adjustRelationshipOnDowned`].
-- **Escalation.** At each midnight alien craft gear unlocks on the UFO Shot Down score, this week plus last: 1,000 small shield, 2,000 large shield, 4,000 cloak, 8,000 teleporter `[EXE F9]`. **Engine today** (F9, softer): escort and attack ships launch without the new gear.
+- **Escalation.** At each midnight alien craft gear unlocks on the UFO Shot Down score, this week plus last: 1,000 small shield, 2,000 large shield, 4,000 cloak, 8,000 teleporter `[EXE F9]`. Escorts and attackers carry it too.
 - **Speed.** Speed 5 is refused while a hostile organisation's craft flies a mission [ENGINE gamestate.cpp `checkCityTurbo`].
 
 ## 5. Squads and kit under scaled armour
@@ -328,8 +328,8 @@ Yield and risk are **not measured**: 08 books 30,000 gross, 3,000 in clips and r
 - **Destroy the objectives, then leave.** The raid succeeds when the objectives are gone, whoever is left on the map; killing every alien with objectives standing does not end it `[EXE VC-1]` [ENGINE battle.cpp `checkMissionEnd`, `tryDisableBuilding`, `exitBattle`]. Once "building disabled" shows, use the abort box as in 3.3 and leave no one behind.
 - **Objective breakers aboard**, per RS-31: Marsec High Explosive, Heavy Launcher HE missiles or Devastators. Here explosives are required and loot is not the aim. Raid 7 has no tiles: the Queenspawn and six Eggs must be dead or unconscious when the battle ends (5.2).
 - **Squads A and B, 16, on the Bio-Transport**, androids and the best armour in front.
-- **Engine today (TD12, harsher):** up to four reinforcements per interval instead of one. Time on the map is the cost: go for the tiles.
-- **Engine today (UFO_GROWTH_STOP + VC-10):** UFO growth stops at the Organic Factory (raid 8) on develop, at the Control Chamber (raid 6) in the original; no mass assault follows raid 6 on develop. Keep garrisons at strength through raid 8.
+- **Reinforcements (TD12):** one alien per interval, for as long as a pad is intact. Time on the map is the cost: go for the tiles.
+- Winning the Control Chamber (raid 6) stops UFO growth and brings the mass assault [ENGINE gamestate.cpp]. Keep garrisons at strength for it.
 
 ### 6.5 Capture (ML-26)
 
@@ -342,21 +342,21 @@ Yield and risk are **not measured**: 08 books 30,000 gross, 3,000 in clips and r
 1. **An Infiltration UFO landing on a base** attacks at once `[EXE BD01a]` [ENGINE game/state/city/vehiclemission.cpp].
 2. **A Subversion UFO** attacks only a base the aliens already know; otherwise it marks it. A base also becomes known when 3 or more aliens walk in within an hour (chance 5% x movers) or by a post-battle relocation (3.1) `[EXE BD05, BD06]` [ENGINE building.cpp; tests/test_base_exposure.cpp].
 3. **A hostile organisation's Raid or Storm** on a base building (7.2).
-4. **Engine today (BD02, harsher):** from week 7 an Overspawn ship deposits its crew on develop and can start a defence, or destroy a base with nobody in it.
+4. An Overspawn ship starts none: it drops the Overspawn on open ground and leaves [ENGINE rampage.cpp].
 5. Nothing else: aliens moving into, or detected in, a base building start no defence [tests/test_city_rules.cpp].
 
 ### 7.2 Attackers
 
-- **From a UFO** `[EXE BD03]`: its own crew less Eggs, Chrysalises and Queenspawn: Probe 4, Bomber 8, Escort 9, Scout 10, Fast Attack 10, Transporter 15, Battleship 15, Destroyer 17, Mothership 19, Assault 22. **Engine today** (BD03, harsher): the crew is deposited first and the whole building crew fights, residents and Eggs included, up to 36.
+- **From a UFO** `[EXE BD03]`: its own crew less Eggs, Chrysalises and Queenspawn: Probe 4, Bomber 8, Escort 9, Scout 10, Fast Attack 10, Transporter 15, Battleship 15, Destroyer 17, Mothership 19, Assault 22. The engine does the same [ENGINE building.cpp].
 - **From an organisation**: `average guards x 75..125%`: Cult and Psyke 7 to 12, Diablo 9 to 16, Government 10 to 17, Megapol and Osiron 12 to 20 `[EXE BD12]` [ENGINE organisation.cpp]; scaled like any unit, armed by the weekly tier.
-- **How often** `[EXE BD08-BD11]`: once a day each pair at -50 or worse may launch a mission at a random building of the victim; only Raid and Storm attack a base, and what share of a Raid falls on a base is `[UNBOUND]`, half or all (Raid or Storm per trigger: Cult 25%, Megapol 62%, Psyke, Diablo, Osiron and any taken-over organisation 45%). **Engine today** (BD08, softer): the target list is built at load, so organisation raids reach a base only after a save and reload. Do not size garrisons from their absence.
+- **How often** `[EXE BD08-BD11]`: once a day each pair at -50 or worse may launch a mission at a random building of the victim; only Raid and Storm attack a base, and what share of a Raid falls on a base is `[UNBOUND]`, half or all (Raid or Storm per trigger: Cult 25%, Megapol 62%, Psyke, Diablo, Osiron and any taken-over organisation 45%). **Engine today:** matches (BD08). December runs without a reload never saw these raids, so do not size garrisons from them.
 
 ### 7.3 Who defends
 
 - **Original** `[EXE BD04, TD10]`: everyone employed and present, armed or not, plus soldiers aboard docked craft. The roster has `36 - min(12, 4 x finished Security Stations)` places; if more are present, soldiers and each staff class are cut pro rata. Each station adds four turrets (580 health, armour 57 after scaling). So technicians dilute soldiers: with two stations and 30 technicians, 17 soldiers field 10 (table in 08).
-- **Engine today** (BD04 bundle, softer): soldiers aboard docked craft, then every soldier present, then staff by home base, to 36; no dilution. Turrets are an invented laser type: 580 health, armour 0, Laser Sniper damage [ENGINE battlemap.cpp; common_patch agent_types.xml]. Plan to the original rule.
+- **Engine today** the roster and the turrets match (BD04, TD8, TD9, TD10) [ENGINE battlemap.cpp; common_patch agent_types.xml].
 - **ML-27. Garrison** = soldiers fielded after dilution, at every base, with every squad away: **8 until milestone Lethal garrison, 10 after** (08 rule 5), with lethal kit from that milestone; **12 under a named threat** (Megapol, Osiron, Diablo or Psyke hostile or taken over, or a base already attacked by a UFO). 08 does not fund 12 as a standing force: squad B stands down into the threatened base.
-- **ML-28. Never empty, never diluted.** No dispatch may leave a base below its garrison or with no armed soldier disembarked. A base whose building holds no agent when an attack arrives is destroyed without a fight [ENGINE vehiclemission.cpp; organisation.cpp]; technicians count for that test and die in the battle that follows.
+- **ML-28. Never empty, never diluted.** No dispatch may leave a base below its garrison or with no armed soldier in it. A base with nobody in the building and no soldier aboard a docked craft when an attack arrives is destroyed without a fight [ENGINE base.cpp `Base::getDefenders`]; technicians count for that test and die in the battle that follows.
 
 ### 7.4 Losing one
 

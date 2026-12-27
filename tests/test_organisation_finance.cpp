@@ -2,6 +2,7 @@
 #include "framework/framework.h"
 #include "game/state/city/base.h"
 #include "game/state/city/building.h"
+#include "game/state/city/city.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vehiclemission.h"
 #include "game/state/gamestate.h"
@@ -41,7 +42,9 @@ static bool test_vehicle_ammo_settlement()
 	const int sellerBefore = seller->balance;
 	seller->purchase(state, buyer, ammo, 3);
 	TEST_REQUIRE(player->balance == buyerBefore - 300, "buyer must pay for all three units");
-	TEST_REQUIRE(seller->balance == sellerBefore + 300, "seller must receive the entire payment");
+	// UFO2P.EXE file 0xF33E4: the purchase screen writes no organisation's balance but X-COM's
+	TEST_CHECK(seller->balance == sellerBefore, "the maker was paid {0}",
+	           seller->balance - sellerBefore);
 
 	player->purchase(state, buyer, ammo, 2);
 	TEST_REQUIRE(player->balance == buyerBefore - 500, "self-purchase must debit without credit");
@@ -111,6 +114,63 @@ static bool test_park_purchase_and_busy_surplus()
 	return true;
 }
 
+// UFO2P.EXE file 0xF69B9
+static bool test_weekly_building_income()
+{
+	auto &state = *g_state;
+	auto city = state.cities["CITYMAP_HUMAN"];
+	auto player = state.getPlayer();
+	StateRef<Organisation> marsec{&state, "ORG_MARSEC"};
+	auto government = state.getGovernment();
+	const auto net = [&](const StateRef<Organisation> &org)
+	{
+		int total = 0;
+		for (auto &b : city->buildings)
+		{
+			total += b->owner == org ? b->calculateIncome() : 0;
+		}
+		return total;
+	};
+	const int fixed = marsec->income;
+	for (int week = 0; week < 2; week++)
+	{
+		const int expected = marsec->balance + fixed + net(marsec);
+		state.updateOrgFinances();
+		TEST_CHECK(marsec->balance == expected && marsec->income == fixed,
+		           "week {0}: Marsec has {1}, not {2}, and its income went from {3} to {4}", week,
+		           marsec->balance, expected, fixed, marsec->income);
+	}
+
+	// A building sold to X-COM stops paying the Government, and its workers look for new places
+	StateRef<Building> sold;
+	for (auto &b : city->buildings)
+	{
+		if (b->owner == government && b->currentWorkforce > 0 && !b->base)
+		{
+			sold = b;
+			break;
+		}
+	}
+	TEST_REQUIRE((bool)sold, "no Government building with workers");
+	const int workers = sold->currentWorkforce;
+	const int unemployed = city->populationUnemployed;
+	sold->owner = player;
+	sold->updateWorkforce(state);
+	TEST_CHECK(sold->currentWorkforce == 0 && city->populationUnemployed == unemployed + workers,
+	           "{0} workers left, unemployed went from {1} to {2}", workers, unemployed,
+	           city->populationUnemployed);
+	int wages = 0;
+	for (auto &b : city->buildings)
+	{
+		wages += b->owner == player ? 0 : b->currentWage * b->currentWorkforce;
+	}
+	const int expected = government->balance + net(government) + wages / 10;
+	state.updateOrgFinances();
+	TEST_CHECK(government->balance == expected, "the Government has {0}, not {1}",
+	           government->balance, expected);
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -128,6 +188,7 @@ int main(int argc, char **argv)
 		return EXIT_FAILURE;
 	}
 	const int rc = runTestSuite({
+	    {"weekly_building_income", test_weekly_building_income},
 	    {"vehicle_ammo_settlement", test_vehicle_ammo_settlement},
 	    {"npc_cargo_refund", test_npc_cargo_refund},
 	    {"park_purchase_and_busy_surplus", test_park_purchase_and_busy_surplus},

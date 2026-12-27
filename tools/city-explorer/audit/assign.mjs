@@ -4,12 +4,12 @@
 //   node audit/assign.mjs check
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {out} from './browser.mjs';
+import {lookIn, out} from './browser.mjs';
 import {plan} from './plan.mjs';
 
 const only = process.argv[2] === 'check', size = only ? 32 : Number(process.argv[2] ?? 32);
 const json = name => JSON.parse(readFileSync(join(out, name)));
-const jobs = plan(), sheets = jobs.flatMap(j => j.sheets), stored = new Set(json('sheets.json'));
+const jobs = plan(lookIn(out)), sheets = jobs.flatMap(j => j.sheets), stored = new Set(json('sheets.json'));
 const views = jobs.flatMap(j => j.views ?? []), turns = Map.groupBy(json('maps.json'), c => `${c.id}/${c.key}/${c.label}/${c.level}`);
 const scored = new Set(json('tiles.json').map(c => `${c.id}/${c.record}`));
 const missing = {

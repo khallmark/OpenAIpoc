@@ -73,6 +73,12 @@ class EquipmentTypeIterator
   private:
 	std::list<sp<VEquipment>>::const_iterator it;
 };
+// UFO2P 0x5A253: weapons measure range along the longest axis, in voxels
+float firingDistance(Vec3<float> from, Vec3<float> to)
+{
+	const auto d = glm::abs((to - from) * VELOCITY_SCALE_CITY);
+	return std::max({d.x, d.y, d.z});
+}
 float xyToFacing(const Vec2<float> &xy)
 {
 	float a1 = acosf(-xy.y);
@@ -236,7 +242,7 @@ class FlyingVehicleMover : public VehicleMover
 				// FIXME: Do not dodge projectiles that are too low damage vs us?
 				// Is this also in rules of engagement?
 				// Do not dodge our own projectiles we just fired
-				if (p->age < 32.0f && p->firerVehicle == vehicle.shared_from_this())
+				if (p->age < 64.0f && p->firerVehicle == vehicle.shared_from_this())
 				{
 					continue;
 				}
@@ -247,7 +253,8 @@ class FlyingVehicleMover : public VehicleMover
 				auto line =
 				    glm::normalize(p->velocity) *
 				    std::min(glm::length(p->velocity) * (float)TICKS_PER_SECOND / (float)TICK_SCALE,
-				             p->lifetime - p->age) /
+				             (p->lifetime - p->age) /
+				                 Projectile::cityFlightCost(glm::normalize(p->velocity))) /
 				    p->velocityScale;
 				if (glm::length(line) == 0.0f)
 				{
@@ -724,6 +731,13 @@ class GroundVehicleMover : public VehicleMover
 				vehicle.smokeDoodad->update(state, ticks);
 			}
 			updateCrashed(state, ticks);
+			return;
+		}
+
+		if (!vehicle.missions.empty() &&
+		    vehicle.missions.front().type == VehicleMission::MissionType::Rampage)
+		{
+			vehicle.missions.front().updateRampage(state, vehicle, ticks);
 			return;
 		}
 
@@ -2419,7 +2433,9 @@ void Vehicle::update(GameState &state, unsigned int ticks)
 						sp<TileObjectVehicle> enemy;
 						if (!missions.empty() &&
 						    missions.front().type == VehicleMission::MissionType::AttackVehicle &&
-						    tileObject->getDistanceTo(missions.front().targetVehicle->tileObject) <=
+						    firingDistance(
+						        tileObject->getCenter(),
+						        missions.front().targetVehicle->tileObject->getCenter()) <
 						        firingRange)
 						{
 							enemy = missions.front().targetVehicle->tileObject;
@@ -2581,7 +2597,11 @@ void Vehicle::updateEachSecond(GameState &state)
 	{
 		if (owner == state.getAliens())
 		{
-			if (city.id == "CITYMAP_HUMAN")
+			if (type->type == VehicleType::Type::ATV)
+			{
+				setMission(state, VehicleMission::rampage(state, *this));
+			}
+			else if (city.id == "CITYMAP_HUMAN")
 			{
 				setMission(state, VehicleMission::gotoPortal(state, *this));
 			}
@@ -2826,6 +2846,11 @@ bool Vehicle::applyDamage(GameState &state, int damage, float armour, bool &soun
 			this->health -= damage;
 			if (this->health <= 0)
 			{
+				if (type.id == "VEHICLETYPE_OVERSPAWN")
+				{
+					// UFO2P.EXE file 0xBA629: its autopsy no longer needs a specimen
+					StateRef<ResearchTopic>(&state, "RESEARCH_OVERSPAWN_AUTOPSY")->started = true;
+				}
 				die(state, false, attacker);
 				soundHandled = true;
 				return true;
@@ -3082,7 +3107,8 @@ bool Vehicle::fireAtBuilding(
 				                std::min(std::abs(position.y - target->bounds.p0.y),
 				                         std::abs(position.x - target->bounds.p1.y)),
 				                0};
-				inRange = tileObject->getDistanceTo(position + targetVector) <= firingRange;
+				inRange =
+				    firingDistance(tileObject->getCenter(), position + targetVector) < firingRange;
 			}
 			// Look for a tile in front of us so that we can hit it easily
 			auto forwardPos = position;
@@ -3105,7 +3131,7 @@ bool Vehicle::fireAtBuilding(
 				}
 				closestPart += Vec3<float>{0.5f, 0.5f, 0.5f};
 				// Expecting to have a part ready
-				if (tileObject->getDistanceTo(closestPart) <= firingRange)
+				if (firingDistance(tileObject->getCenter(), closestPart) < firingRange)
 				{
 					attackTarget(state, closestPart);
 				}
@@ -3194,7 +3220,7 @@ sp<VEquipment> Vehicle::getFirstFiringWeapon(GameState &state [[maybe_unused]], 
 	sp<VEquipment> firingWeapon;
 
 	auto firePosition = getMuzzleLocation();
-	auto distanceVoxels = this->tileObject->getDistanceTo(target);
+	auto distanceVoxels = firingDistance(firePosition, target);
 	bool outsideArc = false;
 
 	for (auto &eq : this->equipment)
@@ -3215,7 +3241,7 @@ sp<VEquipment> Vehicle::getFirstFiringWeapon(GameState &state [[maybe_unused]], 
 			continue;
 		}
 		// Out of range
-		if (distanceVoxels > eq->getRange())
+		if (distanceVoxels >= eq->getRange())
 		{
 			continue;
 		}
@@ -3268,11 +3294,10 @@ sp<VEquipment> Vehicle::getFirstFiringWeapon(GameState &state [[maybe_unused]], 
 	{
 		attepmpt = 0;
 		// Lead the target
-		auto projectileVelocity = firingWeapon->type->speed * PROJECTILE_VELOCITY_MULTIPLIER;
-		float timeToImpact = distanceVoxels * (float)TICK_SCALE / projectileVelocity;
-		target +=
-		    Collision::getLeadingOffset(target - firePosition, projectileVelocity * timeToImpact,
-		                                targetVelocity * timeToImpact);
+		// UFO2P 0x5A303: where it will be after the whole reload units the shot needs to get there
+		const int units = distanceVoxels / firingWeapon->type->speed;
+		target += targetVelocity * (float)(units * CITY_RELOAD_TICKS) / (float)TICK_SCALE /
+		          VELOCITY_SCALE_CITY;
 	}
 	// Check if have sight to target
 	// Two attempts, at second attempt try to fire at target itself
@@ -3427,6 +3452,8 @@ Vehicle::addMission(GameState &state, VehicleMission mission, bool toBack)
 		case VehicleMission::MissionType::Patrol:
 		case VehicleMission::MissionType::GotoPortal:
 		case VehicleMission::MissionType::InfiltrateSubvert:
+		case VehicleMission::MissionType::DropOverspawn:
+		case VehicleMission::MissionType::Rampage:
 		case VehicleMission::MissionType::OfferService:
 		case VehicleMission::MissionType::Teleport:
 		case VehicleMission::MissionType::DepartToSpace:
@@ -3490,6 +3517,8 @@ bool Vehicle::setMission(GameState &state, VehicleMission mission)
 		case VehicleMission::MissionType::Patrol:
 		case VehicleMission::MissionType::GotoPortal:
 		case VehicleMission::MissionType::InfiltrateSubvert:
+		case VehicleMission::MissionType::DropOverspawn:
+		case VehicleMission::MissionType::Rampage:
 		case VehicleMission::MissionType::OfferService:
 		case VehicleMission::MissionType::Teleport:
 		case VehicleMission::MissionType::DepartToSpace:
@@ -3780,6 +3809,23 @@ int Vehicle::getAccuracy() const
 {
 	return this->type->getAccuracy(EquipmentTypeIterator(equipment.begin()),
 	                               EquipmentTypeIterator(equipment.end()));
+}
+
+// UFO2P 0x5C284. The original multiplies by the control modules' total rather than by what is left
+// of it (0x5C1B0), so a craft without any always fires dead straight and a better module makes it
+// worse. docs/original-game/findings/city-gunnery.md has the figures read back from its own code.
+int Vehicle::getShotDispersion(const VEquipmentType &weapon, StateRef<Vehicle> target) const
+{
+	int dispersion = 100 - weapon.accuracy;
+	const int speed = (int)glm::length(velocity);
+	const int topSpeed = getTopSpeed();
+	if (speed < topSpeed * 3 / 5)
+		dispersion = dispersion * (speed == 0 ? 75 : 85) / 100;
+	if (speed > topSpeed * 2 / 3)
+		dispersion = dispersion * 115 / 100;
+	if (target && target->isCloaked())
+		dispersion *= 7;
+	return dispersion * std::min(100, getAccuracy()) / 100;
 }
 
 // FIXME: Check int/float speed conversions
@@ -4247,8 +4293,7 @@ void Cargo::refund(GameState &state, StateRef<Building> currentBuilding)
 			LogError("Bought cargo from nobody!? WTF?");
 			return;
 		}
-		// Purchase already credited originalOwner via settleMarketPurchase.
-		// Expiry refunds the buyer only (UFO2P cancel-order copy).
+		// Only the buyer paid, so only the buyer is refunded (UFO2P cancel-order copy)
 		if (destination->owner == state.getPlayer())
 		{
 			fw().pushEvent(

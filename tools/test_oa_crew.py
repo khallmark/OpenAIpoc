@@ -269,15 +269,11 @@ def test_parse_and_rank():
 
 
 def test_squad_size():
-    assert squad_size(10, 12) == (6, 4)      # full roster: fill the squad, keep a garrison
-    assert squad_size(10, 4) == (4, 4)       # a four-seater carries four, not six
-    assert squad_size(10, 2) == (2, 4)
+    assert squad_size(10, 12) == (8, 2)      # eight fly before anyone garrisons
+    assert squad_size(8, 12) == (8, 0)
+    assert squad_size(10, 4) == (4, 2)       # a four-seater carries four
+    assert squad_size(30, 20) == (MAX_SQUAD, 4)
     assert squad_size(1, 12) == (1, 0)       # one soldier still flies
-    for n in (12, 10, 6, 4, 3, 2):
-        take, held = squad_size(n, 12)
-        assert 1 <= take <= MAX_SQUAD and held >= 1, (n, take, held)
-        assert take + held <= n
-    assert squad_size(8, 3) == (3, 4)
 
 
 def test_purchase_choice():
@@ -297,7 +293,7 @@ def test_boards_the_transport_not_row_zero():
     base = start_base()
     d = FakeDriver(base)
     assert crew_transport(d) == 1
-    assert crew_of(base, "Valkyrie_Interceptor_1") == 6 and base.free == 4
+    assert crew_of(base, "Valkyrie_Interceptor_1") == 8 and base.free == 2
 
     # The Valkyrie is out. Row 0 is now a Stormdog; the old driver filled it (four seats), then
     # put what was left on a Phoenix and called it crewed. Nothing may go on the road craft.
@@ -329,8 +325,8 @@ def test_recovers_a_squad_stranded_on_the_wrong_craft():
     base.vehicles[4].crew = 6       # Wolfhound, row 4: pushed down four rows by the Stormdog's crew
     d = FakeDriver(base)
     assert crew_transport(d) == 1
-    assert crew_of(base, "Valkyrie_Interceptor_1") == 6
-    assert crew_of(base, "Stormdog_1") + crew_of(base, "Wolfhound_APC_1") == 4
+    assert crew_of(base, "Valkyrie_Interceptor_1") == 8
+    assert crew_of(base, "Stormdog_1") + crew_of(base, "Wolfhound_APC_1") == 2
     assert base.selected() == 0
 
 
@@ -447,14 +443,14 @@ def test_drop_refusal_is_verified_and_changes_the_next_choice():
 def test_partial_squad_is_topped_up_without_dragging_it_onto_itself():
     base = FakeBase([FakeVehicle("Transport_1", True, 12, crew=2)], 8)
     assert crew_transport(FakeDriver(base)) == 1
-    assert base.vehicles[0].crew == 6 and base.free == 4
+    assert base.vehicles[0].crew == 8 and base.free == 2
 
 
 def test_offscreen_craft_is_resolved_again_after_scrolling():
     base = FakeBase([FakeVehicle(f"Road_{i}", False, 1) for i in range(15)] +
                     [FakeVehicle("Transport_1", True, 12)], 10)
     assert crew_transport(FakeDriver(base)) == 1
-    assert base.vehicles[-1].crew == 6 and base.free == 4
+    assert base.vehicles[-1].crew == 8 and base.free == 2
     assert all(v.crew == 0 for v in base.vehicles[:-1])
 
 
@@ -462,7 +458,7 @@ def test_garrison_and_small_roster_share_the_crewed_definition():
     assert squad_size(0, 12) == (0, 0)
     base = FakeBase([FakeVehicle("Transport_1", True, 12)], 6)
     assert crew_transport(FakeDriver(base)) == 1
-    assert base.vehicles[0].crew == 3 and base.free == 3
+    assert base.vehicles[0].crew == 6 and base.free == 0
 
 
 if __name__ == "__main__":

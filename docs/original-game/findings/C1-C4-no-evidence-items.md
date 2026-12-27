@@ -1,5 +1,8 @@
 # C1–C4 · Class C re-examination
 
+> **Settled since.** UFO growth stops when the Control Chamber raid is won, not with the Organic Factory, and
+`craftFactoryIntact` is gone. See [resolved facts 8.4](../../superhuman-plan/evidence/resolved-facts.md).
+
 **Verdicts**
 
 - **C1 umbilical — NOT BOUND (confirmed absent).** Close the row.

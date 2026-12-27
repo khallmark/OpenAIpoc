@@ -19,7 +19,7 @@ const finishes = {
 
 function panel(out, points, inside, coat, bottom, top, reverse) {
     const data=[];
-    face(data,points,inside,reverse);
+    face(data,points,inside,reverse,0);
     if (!data.length) return;
     const quad=[0,8,16,40].map(i=>data.slice(i,i+8));
     for (const [i,v] of quad.entries()) {

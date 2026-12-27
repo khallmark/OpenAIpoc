@@ -189,6 +189,25 @@ bool compare(const std::map<K, V, Compare, Alloc> &a, const std::map<K, V, Compa
 	return compareRange(a, b);
 }
 
+inline constexpr const char *const APPEND_OP_ATTRIBUTE = "append";
+
+// Add what a mod lists to what is there. A list that starts with all of what is there is a copy
+// that the modder extended, and replaces it. The attribute op="append" adds it regardless.
+template <typename List> void mergeList(SerializationNode *node, List &list, List &&added)
+{
+	if (!list.empty() && added.size() >= list.size() &&
+	    node->getAttribute("op") != APPEND_OP_ATTRIBUTE &&
+	    std::equal(list.begin(), list.end(), added.begin(),
+	               [](const auto &a, const auto &b) { return compare(a, b); }))
+	{
+		list.clear();
+	}
+	for (auto &entry : added)
+	{
+		list.push_back(std::move(entry));
+	}
+}
+
 void serializeIn(const GameState *, SerializationNode *node, UString &str);
 void serializeIn(const GameState *, SerializationNode *node, unsigned int &val);
 void serializeIn(const GameState *, SerializationNode *node, unsigned char &val);
@@ -459,12 +478,18 @@ void serializeIn(const GameState *state, SerializationNode *node, std::list<T> &
 	{
 		list.clear();
 	}
+	std::list<T> added;
+	auto &target = modCheck ? added : list;
 	auto entry = node->getNodeOpt("entry");
 	while (entry)
 	{
-		list.emplace_back();
-		serializeIn(state, entry, list.back());
+		target.emplace_back();
+		serializeIn(state, entry, target.back());
 		entry = entry->getNextSiblingOpt("entry");
+	}
+	if (modCheck)
+	{
+		mergeList(node, list, std::move(added));
 	}
 }
 
@@ -496,19 +521,25 @@ void serializeIn(const GameState *state, SerializationNode *node, std::vector<T>
 	{
 		vector.clear();
 	}
+	std::vector<T> added;
+	auto &target = modCheck ? added : vector;
 	auto entry = node->getNodeOpt("entry");
 	uint64_t sizeHint = 0;
 	serializeIn(state, node->getNodeOpt("sizeHint"), sizeHint);
 	if (sizeHint)
 	{
-		vector.reserve(vector.size() + sizeHint);
+		target.reserve(target.size() + sizeHint);
 	}
 	while (entry)
 	{
-		vector.emplace_back();
-		auto &val = vector.back();
+		target.emplace_back();
+		auto &val = target.back();
 		serializeIn(state, entry, val);
 		entry = entry->getNextSiblingOpt("entry");
+	}
+	if (modCheck)
+	{
+		mergeList(node, vector, std::move(added));
 	}
 }
 // std::vector<bool> is special

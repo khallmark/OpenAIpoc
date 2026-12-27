@@ -30,7 +30,7 @@ Layout, heights and colors come from the game's map. The organisms, crystals, fl
 
 ## Old Toronto
 
-The land outside the walls is downtown Toronto in ruins, as in the game's Live3D view: the shore of Lake Ontario, the stadium, the CN Tower, the Union Station rail corridor and the Gardiner Expressway, at their real places. It loads after the city, about 13 MB for the first map and 3 MB for each one after it. If it cannot load, the city stands alone as before. Sprites, Mesh, the lighting passes, the path tracer, the Alien Dimension and the offline page leave it out.
+The land outside the walls is downtown Toronto in ruins, as in the game's Live3D view: the shore of Lake Ontario, the stadium, the CN Tower, the Union Station rail corridor, the Gardiner Expressway and dead trees, at their real places. It loads after the city, about 16 MB for the first map and 3 MB for each one after it. If it cannot load, the city stands alone as before. Sprites, Mesh, the lighting passes, the path tracer, the Alien Dimension and the offline page leave it out.
 
 `toronto.js` draws it and [`wasteland.js`](wasteland.js) paints it. `models/toronto/shared.glb` holds the ruins that all five maps draw and a picture of the ground. `map-1.glb` to `map-5.glb` hold what stands near each map's own walls. `toronto-bake.mjs` makes them from the game's own scenery, and its first lines say how. It lets a surface move about 3 units near the city and 8 far away, where a floor is 5 units high.
 
@@ -44,7 +44,7 @@ Shots break the ruins, from the cockpit and from **Weapons**. A building that lo
 
 A piece stops being solid when it breaks loose, and its rubble becomes solid when it lands. A craft that rubble lands on can climb out, and one that touched a wall moves to the nearest free place if the broken wall reaches into it. Rubble itself does not break. Trains, decks and pillars have no cells: a hit takes out the parts within its reach.
 
-The buildings contain information licensed under the [Open Government Licence – Toronto](https://open.toronto.ca/open-data-license/). The tracks and the highway are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. The page shows both credits beside the minimap.
+The buildings and trees contain information licensed under the [Open Government Licence – Toronto](https://open.toronto.ca/open-data-license/). The tracks and the highway are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. The page shows both credits beside the minimap.
 
 ## Dimension gate
 
@@ -86,9 +86,9 @@ Without the file nothing is drawn. The private offline page has no model library
 
 ## Demo tour
 
-Select **Demo** in the city for a tour of Novice, the Police Station, the X-COM base and all ten alien buildings. It ends with four staged battles, which Sprites and Compare pass over. The same button is on the battle maps. It uses your display style, time and weather, and you can change them while it plays. **Space** pauses, **←** and **→** move between shots, and **Replay** starts again. Moving the map yourself pauses the tour. **Leave** or **Esc** returns to the map and camera you started from. A link like `?tour=novice-flight` starts at one shot.
+Select **Demo** in the city, the Alien Dimension or on a battle map for a tour of about 17 minutes. It flies over all five cities, then visits every battle map: the whole map rising floor by floor, the game's battle camera, and a walk at eye level. The Alien Dimension and its ten buildings follow. Staged battles then use every weapon and device in the arsenal, every craft weapon and device, and the dimension gate. Sprites and Compare pass over the battles. It uses your display style, time and weather, and you can change them while it plays. **Space** pauses, **←** and **→** move between shots, and **Replay** starts again. The name of the shot is a list of all of them. Moving the map yourself pauses the tour. **Leave** or **Esc** returns to the map and camera you started from. A link like `?tour=novice-flight` starts at one shot.
 
-The shots are in `tour/showcase.json`. A tick is 1/144 second, as in the game. Each camera key names a landmark or the whole city. `tour/player.js` keeps the time, `tour/tour.js` runs the controls and `tour/city.js` moves the camera. [The audit](audit/README.md#demo-tour) checks that every run is the same.
+The shots are in `tour/showcase.json`. A tick is 1/144 second, as in the game. A scene with `each` stands for every battle map, arsenal item or craft item, and `tour/plan.js` turns it into shots, so new ones join by themselves. `tour/walk.js` finds the walks and battlegrounds on whatever map is loaded, and `tour/duel.js` puts the playground's shots together into a battle. `tour/player.js` keeps the time, `tour/tour.js` runs the controls and `tour/city.js` and `tour/ground.js` move the camera. [The audit](audit/README.md#demo-tour) checks that every run is the same.
 
 ## Lighting and replays
 
@@ -156,6 +156,8 @@ cp scenes/ground-*.bin build/review/
 node pages.mjs build/review build/preview '' build/review
 ```
 
+To bake or compare only some of the five maps, add their numbers to `bake.mjs` or `../check_city_explorer.mjs`.
+
 Never serve or upload `build/city-explorer/index.html`. It contains original data for the offline projection and voxel diagnostics. Serve only `build/preview` to review the new scenes. After review, replace only the five `scenes/city-[1-5].bin` and five `scenes/materials-[1-5].bin` files. The Alien Dimension needs neither the page nor the validator:
 
 ```sh
@@ -165,7 +167,11 @@ node alien/bake.mjs build/alien/map.bin build/review
 
 After review, replace `scenes/city-alien.bin`.
 
-Its organisms, flora, crystals, mushrooms, tubes, basalt pillars, loose stones, craters and pit are GLB models in `alien/models/`. Edit them in Blender, apply every rotation and scale, and bake again. Each object is one model, named as the baker looks it up. The names of its materials (`rock`, `lava`, `crystal`, `flesh`, `flora`) choose how the viewer lights it. The objects stand apart only so that Blender shows them all; keep each origin where the model meets its place on the map. Only the rock itself has no model: `alien/terrain.mjs` rebuilds it from the heights in the original map.
+Its organisms, flora, crystals, mushrooms, tubes, basalt pillars, loose stones, craters and pit are GLB models in `alien/models/`. Edit them in Blender, apply every rotation and scale, and bake again. Each object is one model, named as the baker looks it up. The names of its materials (`rock`, `lava`, `crystal`, `flesh`, `flora`) choose how the viewer lights it. The objects stand apart only so that Blender shows them all; keep each origin where the model meets its place on the map.
+
+`cuts.glb` holds what the organisms, tubes and stone are made of inside. This page never shows it: the game paints the cuts with it where a building is damaged, see `alien/source/cuts.py`.
+
+The rock and the lava in it are `ground.glb`, which `uv run alien/source/ground.py` makes from the heights in the original map. It holds no picture: the baker paints it with the sprites in your own `build/alien/map.bin`. Nor does it say where a shape stands. The baker names each tile after the rock around it and looks up that name, so run the script again after changing how either side reads the map.
 
 `alien/extract.py` writes original map data to `build/alien/map.bin`; keep it out of Git. The baker also writes `sprites-alien.bin`, the original picture. The public build takes that picture from its own release, `viewer-alien-v1`. When it changes, publish a new release and update its tag and checksum in `pages.mjs`.
 

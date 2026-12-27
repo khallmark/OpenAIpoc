@@ -4,7 +4,7 @@
 // A map can hold thousands of lamps, far more than a shader can loop over, so
 // their light is traced once per map into a small 3D texture. Walls and floors
 // stop it, and a little of it spreads around corners.
-import {project} from './effects.js';
+import {project, lensGLSL} from './effects.js';
 
 // Shared by every lit surface. The native viewer bakes its shaders without this.
 export const LAMP_LIGHT = 13, LAMP_GLOW = 14;
@@ -13,16 +13,22 @@ export const lampGLSL = `
 uniform highp sampler3D lampLight;
 uniform highp sampler2D lampGlow;
 uniform vec4 lampRoom; // Map size, and how strong the lamps are
-// Sample the open air in front of a surface, clear of the wall behind it.
+uniform vec2 floors;
+// Sample the open air in front of a surface, clear of the wall behind it. Where the view
+// cuts through rock and walls, the storey above is hidden and must not light the cut.
+vec3 lampPlace(vec3 at, vec3 n) {
+    vec3 air=at+n*vec3(6.,6.,5.);
+    return vec3(air.xy,min(air.z,floors.y*20.+15.))/lampRoom.xyz;
+}
 vec3 lampsAt(vec3 at, vec3 n) {
-    vec3 s=texture(lampLight,(at+n*vec3(6.,6.,5.))/lampRoom.xyz).rgb*1.417;
+    vec3 s=texture(lampLight,lampPlace(at,n)).rgb*1.417;
     s*=s;
     // Rows of lamps add up. Roll them off so the paint under them survives.
     return s/(1.+.7*max(s.r,max(s.g,s.b)));
 }
 // How much of the even room light the lamps replace here: none far from any.
 float lampRoomAt(vec3 at, vec3 n) {
-    return lampRoom.w*texture(lampLight,(at+n*vec3(6.,6.,5.))/lampRoom.xyz).a;
+    return lampRoom.w*texture(lampLight,lampPlace(at,n)).a;
 }
 // A pane mirrors the lit air in front of it: a few steps along the mirrored
 // ray, wider each time, since the light it finds there is soft anyway.
@@ -65,7 +71,7 @@ void main() {
     if (lamp.z<cut.x || lamp.z>=cut.y) { gl_Position=vec4(2.,2.,2.,1.); return; }
     gl_Position=project(lamp.xyz);
     gl_Position.xy+=q*size*scale;
-    gl_Position.z-=size/6000.;
+    gl_Position=pulled(gl_Position,size);
 }`;
 export const haloFragment = `#version 300 es
 precision highp float;
@@ -73,13 +79,15 @@ in vec2 q;
 flat in vec3 glow;
 flat in float size, behind;
 uniform highp sampler2D sceneDepth;
+${lensGLSL}
 out vec4 color;
 void main() {
     float r=dot(q,q);
     if (r>=1.) discard;
-    float scene=texelFetch(sceneDepth,ivec2(gl_FragCoord.xy),0).r, room=(scene-gl_FragCoord.z)*12000.;
+    float scene=texelFetch(sceneDepth,ivec2(gl_FragCoord.xy),0).r, near=nearness(gl_FragCoord.z*2.-1.), room=near-nearness(scene*2.-1.);
     // The still scene never cuts a slice: the fade below already ends there.
-    gl_FragDepth=min(gl_FragCoord.z+behind*size/12000.,scene-.00001);
+    float slice=optics.y==0. ? gl_FragCoord.z+behind*size/12000. : .5+.5*(optics.y+optics.z/(optics.x-near+behind*size));
+    gl_FragDepth=min(slice,scene-.00001);
     color=vec4(glow*(exp(-4.*r)+1.2*exp(-26.*r))*(1.-r)*clamp(room/size,0.,1.),0.);
 }`;
 
@@ -88,11 +96,12 @@ void main() {
 // Glow is how much of the sprite's own paint shines, from which brightness up.
 // Cool cases hold warm lights: on those, blue paint does not count as bright.
 // Tubes hang on white tiles, which would shine along with them.
+// Aside marks a glow that lights no room, so it takes nothing from the even light there.
 const kinds = {
     amber: {color:[1,.67,.22], reach:4.5, power:.95, height:11, glow:1, from:.7},
     strip: {color:[1,.82,.3], reach:3, power:.2, height:12, glow:.9, halo:.1},
     coil: {color:[1,.78,.2], reach:2.5, power:.3, height:6, glow:.9, halo:.12},
-    blue: {color:[.3,.45,1], reach:3, power:.4, height:12, glow:.9, halo:.1},
+    blue: {color:[.3,.45,1], reach:3, power:.4, height:12, glow:.9, halo:.1, aside:true},
     globe: {color:[1,.82,.52], reach:5, power:.68, height:14, glow:1, from:.92},
     pink: {color:[1,.5,.72], reach:4, power:.75, height:13, glow:1, from:.92},
     tube: {color:[.8,.93,1], reach:4.5, power:.36, height:15, glow:0, halo:.1},
@@ -104,8 +113,8 @@ const kinds = {
     matrix: {color:[.15,1,.25], reach:3.5, power:.6, height:10, glow:1},
     red: {color:[1,.2,.12], reach:3, power:.45, height:10, glow:1, halo:.16},
     neon: {color:[.2,.85,1], reach:4.5, power:.85, height:10, glow:1},
-    screen: {color:[.45,.75,1], reach:2.5, power:.42, height:11, glow:.9, from:.55, cool:1, halo:.12},
-    arcade: {color:[.8,.45,1], reach:3, power:.55, height:11, glow:.9, from:.55, cool:1, halo:.16},
+    screen: {color:[.45,.75,1], reach:2.5, power:.42, height:11, glow:.9, from:.55, cool:1, halo:.12, aside:true},
+    arcade: {color:[.8,.45,1], reach:3, power:.55, height:11, glow:.9, from:.55, cool:1, halo:.16, aside:true},
     spores: {color:[.75,1,.4], reach:4, power:.75, height:9, glow:1},
     pod: {color:[.68,1,.42], reach:3.5, power:.5, height:8, glow:1},
     plasma: {color:[.35,1,.95], reach:4.5, power:.9, height:10, glow:1},
@@ -117,8 +126,14 @@ const kinds = {
 // Studio lights throw a beam. Each sprite has its own direction, as a true vector
 // on the map, and a place on its tile where the middle would be off the lamp.
 // Kinds with a cone, in degrees from the axis to the edge, need an entry here.
+// A floodlight stands off the middle of its tile and faces one of four ways. Its
+// light starts just before the lens of models/source/floodlights.py, for the four
+// sprites that follow `first`: facing west, north, south and east.
+const heads = (first, places = [[6.44,11.15],[13.4,6.19],[12.65,13.36],[17.36,10.65]]) =>
+    Object.fromEntries(places.map((at, i) => [first+i, {at, height:16.2}]));
 const beams = {
-    '50': {331:{aim:[.2,0,-.98], at:[7.8,6.9]}, 342:{aim:[0,.79,-.61], at:[12,13.5]}, 346:{aim:[.79,0,-.61], at:[13.5,12]},
+    '08': heads(334), '18': heads(225), '20': heads(115, [[4.79,13.5],[11.15,8.44],[10.65,15.36],[16.36,13.65]]), '32': heads(147),
+    '50': {...heads(232), 331:{aim:[.2,0,-.98], at:[7.8,6.9]}, 342:{aim:[0,.79,-.61], at:[12,13.5]}, 346:{aim:[.79,0,-.61], at:[13.5,12]},
         352:{aim:[.98,0,-.21], at:[14.7,12]}, 353:{aim:[0,.98,-.21], at:[12,14.7]}}
 };
 
@@ -127,17 +142,17 @@ const beams = {
 const catalog = {
     '01': {pink:[136], tube:[141], candle:[116]},
     '02': {candle:[288], flood:[280,281,283], screen:[302], arcade:[326]},
-    '03': {globe:[76], tube:[62], flood:[202], screen:[157,162,165,166,167,195], arcade:[161]},
+    '03': {globe:[76], tube:[62], screen:[157,162,165,166,167,195], arcade:[161]},
     '04': {globe:[62], tube:[124], screen:[321]},
     '05': {globe:[115], screen:[196,197,198,207,208]},
-    '06': {globe:[134,180], pink:[178], flood:[343]},
+    '06': {globe:[134,180], pink:[178]},
     '07': {globe:[174], pink:[170]},
-    '08': {globe:[229], tube:[133], flood:[333,334,335,337], screen:[233,358,361,363,364,365], arcade:[317,321,357]},
+    '08': {globe:[229], tube:[133], flood:[333,334,335,336,337], screen:[233,358,361,363,364,365], arcade:[317,321,357]},
     '10': {matrix:[141,142,143,144,145,146,147,148], pink:[408,417], arcade:[381,384]},
     '11': {tube:[85], screen:[238,248,249,260,261,263], arcade:[244]},
     '12': {globe:[158,181], arcade:[314,317]},
     '15': {globe:[140,146]},
-    '18': {flood:[221,222,224,225,226,227], amber:[126,134]},
+    '18': {flood:[221,222,224,225,226,227,228], amber:[126,134]},
     '19': {screen:[108]},
     '20': {flood:[115,116,117,118], screen:[105]},
     '21': {arcade:[139]},
@@ -161,7 +176,7 @@ const catalog = {
     '46': {magma:[67,68,69,70], spores:[82,96], pod:[172]},
     '47': {magma:[35,36,37,38], spores:[115,117,119,122,133], pod:[125,171]},
     '48': {acid:[56,57,58,59], plasma:[60,61,62,98,99,100,101,102,103]},
-    '50': {pink:[134], globe:[138], flood:[229,230,232,233], fresnel:[342,346], barndoor:[352,353], gel:[331], screen:[262]},
+    '50': {pink:[134], globe:[138], flood:[229,230,232,233,234,235], fresnel:[342,346], barndoor:[352,353], gel:[331], screen:[262]},
     '51': {fire:[134]},
     '52': {fire:[104]},
     '53': {fire:[125]},
@@ -196,7 +211,7 @@ export function findLamps(setId, [w, h, d], cells) {
         if (!lamp || x >= w || y >= h || z >= d) continue;
         const [u, v] = lamp.at ?? [kind===1 ? 4.8 : 12, kind===2 ? 4.8 : 12];
         lamps.push({position:[x*24+u, y*24+v, z*20+lamp.height],
-            color:lamp.color, radius:lamp.reach*24, intensity:lamp.power, halo:lamp.halo ?? .34,
+            color:lamp.color, radius:lamp.reach*24, intensity:lamp.power, halo:lamp.halo ?? .34, ...(lamp.aside && {aside:true}),
             ...(lamp.aim && {aim:lamp.aim, edge:Math.cos(lamp.cone*Math.PI/180)})});
     }
     return lamps;
@@ -282,17 +297,31 @@ export function traceLamps(size, stops, lamps) {
 }
 
 // How lamplit each tile is, 0 to 255. Rooms far from any lamp keep their even
-// light. Ask once, for the undamaged map: a room whose lamps break goes dark.
-export function lampRooms([w, h, d], lamps) {
-    const rooms = new Uint8Array(w*h*d);
-    for (const {position:[px, py, pz], radius} of lamps) {
-        const wide = 3*radius/24, cx = px/24-.5, cy = py/24-.5, cz = Math.floor(pz/20);
-        for (let z = 0; z < d; z++) for (let y = Math.max(0, Math.ceil(cy-wide)); y <= Math.min(h-1, cy+wide); y++)
-            for (let x = Math.max(0, Math.ceil(cx-wide)); x <= Math.min(w-1, cx+wide); x++) {
-                const far = Math.hypot(x-cx, y-cy, 2*(z-cz))*24/radius, i = x+w*(y+h*z);
-                rooms[i] = Math.max(rooms[i], 255*Math.min(1, (3-far)/1.6));
-            }
-    }
+// light, and so does whatever lies behind a wall, a floor or solid rock. Ask once,
+// for the undamaged map: a room whose lamps break goes dark.
+export function lampRooms([w, h, d], stops, lamps) {
+    const rooms = new Uint8Array(w*h*d), seen = new Uint32Array(w*h*d), steps = [w*h, 1, w];
+    lamps.forEach(({position:[px, py, pz], radius, aside}, lamp) => {
+        if (aside) return;
+        const cx = px/24-.5, cy = py/24-.5, cz = Math.floor(pz/20), queue = [];
+        const enter = (x, y, z) => {
+            const i = x+w*(y+h*z), far = Math.hypot(x-cx, y-cy, 2*(z-cz))*24/radius;
+            if (seen[i] > lamp || far >= 3) return;
+            seen[i] = lamp+1;
+            rooms[i] = Math.max(rooms[i], 255*Math.min(1, (3-far)/1.6));
+            queue.push([x, y, z]);
+        };
+        enter(Math.floor(px/24), Math.floor(py/24), cz);
+        for (const at of queue) for (const [side, axis] of [2,0,1].entries()) {
+            // Other storeys belong to it only through an open floor. Going on from there
+            // would cross the roof beside a shaft.
+            if (side && at[2] !== cz) continue;
+            // A tile stores its low edges, so going up reads the tile entered.
+            const i = at[0]+w*(at[1]+h*at[2]);
+            if (at[axis] > 0 && stops[4*i+side] < 255) enter(...at.map((v, k) => v-(k === axis)));
+            if (at[axis] < [w,h,d][axis]-1 && stops[4*(i+steps[side])+side] < 255) enter(...at.map((v, k) => v+(k === axis)));
+        }
+    });
     return rooms;
 }
 

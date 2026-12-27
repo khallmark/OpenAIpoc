@@ -44,6 +44,7 @@
 #include "game/state/rules/city/vammotype.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/rules/city/vequipmenttype.h"
+#include "game/state/savemanager.h"
 #include "game/state/shared/agent.h"
 #include "game/state/shared/doodad.h"
 #include "game/state/shared/organisation.h"
@@ -76,6 +77,7 @@
 #include "game/ui/general/notificationscreen.h"
 #include "game/ui/general/videoscreen.h"
 #include "game/ui/tileview/cityexplorer.h"
+#include "game/ui/tileview/tour.h"
 #include "game/ui/ufopaedia/ufopaediacategoryview.h"
 #include "game/ui/ufopaedia/ufopaediaview.h"
 #include "library/sp.h"
@@ -2059,6 +2061,8 @@ void CityView::renderCityScene()
 	if (viewMode == TileViewMode::Strategy)
 		state->current_city->outside = nullptr;
 	CityTileView::render();
+	if (Tour::running())
+		return Tour::render();
 	if (DEBUG_SHOW_VEHICLE_PATH || DEBUG_SHOW_VEHICLE_TARGETS)
 	{
 		static const Colour groundColor = {255, 255, 64, 255};
@@ -2464,6 +2468,38 @@ void CityView::registerCityViewIntrospection()
 			                  gameState->getPlayer()->balance >= bestPrice ? 1 : 0,
 			                  gameState->player_bases.size(), (int)screen.x, (int)screen.y);
 		    }
+		    // The building closest to each dimension gate on the map, to park fighters in.
+		    if (gameState && q == "gate_buildings")
+		    {
+			    UString posts;
+			    for (const auto &portal : gameState->current_city->portals)
+			    {
+				    UString best;
+				    float bestDistance = 0;
+				    for (const auto &ref : gameState->current_city->buildings)
+				    {
+					    const auto bld = ref.getSp();
+					    if (!bld || !bld->isAlive() || bld->landingPadLocations.empty() ||
+					        bld->owner->isRelatedTo(gameState->getPlayer()) ==
+					            Organisation::Relation::Hostile)
+					    {
+						    continue;
+					    }
+					    const Vec3<float> pad = *bld->landingPadLocations.begin();
+					    const float distance = glm::length(portal->getPosition() - pad);
+					    if (best.empty() || distance < bestDistance)
+					    {
+						    best = ref.id;
+						    bestDistance = distance;
+					    }
+				    }
+				    if (!best.empty())
+				    {
+					    posts += (posts.empty() ? "" : ",") + best;
+				    }
+			    }
+			    return format("buildings={0}", posts.empty() ? UString("-") : posts);
+		    }
 		    if (gameState && q.substr(0, 18) == "centre_on_building")
 		    {
 			    // Frame one NAMED building. This exists so a driver can act on what the game has
@@ -2509,9 +2545,40 @@ void CityView::registerCityViewIntrospection()
 				    const Vec3<float> mid{(bb.p0.x + bb.p1.x) / 2.0f, (bb.p0.y + bb.p1.y) / 2.0f,
 				                          2.0f};
 				    view->setScreenCenterTile(mid);
-				    const auto screen = view->tileToOffsetScreenCoords<float>(mid);
-				    return format("centred=1 building={0} crew={1} at={2},{3},0", ref.id, crew,
-				                  (int)screen.x, (int)screen.y);
+				    const auto centre = view->tileToOffsetScreenCoords<float>(mid);
+				    // The middle of the footprint can be a courtyard, or behind a taller
+				    // neighbour. Report the nearest point where a click means this building.
+				    static const std::set<TileObject::Type> clickable = {TileObject::Type::Scenery,
+				                                                         TileObject::Type::Doodad,
+				                                                         TileObject::Type::Vehicle};
+				    Vec2<int> at = centre;
+				    bool found = false;
+				    for (int ring = 0; ring <= 20 && !found; ring++)
+				    {
+					    for (int i = -ring; i <= ring && !found; i++)
+					    {
+						    for (int j = -ring; j <= ring && !found; j++)
+						    {
+							    if (std::max(std::abs(i), std::abs(j)) != ring)
+							    {
+								    continue;
+							    }
+							    const Vec2<float> point{centre.x + i * 8, centre.y + j * 8};
+							    const auto [top, bottom] = view->clickRay(point);
+							    const auto hit = view->findClicked(top, bottom, clickable);
+							    if (hit && hit.obj->getType() == TileObject::Type::Scenery &&
+							        std::static_pointer_cast<TileObjectScenery>(hit.obj)
+							                ->getOwner()
+							                ->building == ref)
+							    {
+								    at = point;
+								    found = true;
+							    }
+						    }
+					    }
+				    }
+				    return format("centred=1 building={0} crew={1} at={2},{3},0 clickable={4}",
+				                  ref.id, crew, at.x, at.y, found ? 1 : 0);
 			    }
 			    return UString("centred=0 reason=no-such-building");
 		    }
@@ -2745,10 +2812,12 @@ void CityView::registerCityViewIntrospection()
 			    }
 			    return UString("centred=0");
 		    }
-		    if (gameState &&
-		        (q == "centre_on_ufo" || q == "centre_on_own" || q == "centre_on_crash"))
+		    if (gameState && (q.substr(0, 13) == "centre_on_ufo" || q == "centre_on_own" ||
+		                      q == "centre_on_crash"))
 		    {
 			    const auto aliens = gameState->getAliens();
+			    // "centre_on_ufo ID" picks one of several, as clicking it on the map would.
+			    const UString wanted = q.size() > 14 ? query.substr(14) : UString("");
 			    if (q == "centre_on_own")
 			    {
 				    const auto owner = gameState->getPlayer();
@@ -2776,7 +2845,8 @@ void CityView::registerCityViewIntrospection()
 				    const bool wantCrashed = (q == "centre_on_crash");
 				    if (!vehicle || !vehicle->owner || !vehicle->tileObject ||
 				        vehicle->city != gameState->current_city ||
-				        vehicle->crashed != wantCrashed || vehicle->owner.id != aliens.id)
+				        vehicle->crashed != wantCrashed || vehicle->owner.id != aliens.id ||
+				        (!wanted.empty() && !wantCrashed && v.first != wanted))
 				    {
 					    continue;
 				    }
@@ -2875,6 +2945,11 @@ void CityView::update()
 			break;
 	}
 	baseForm->findControl("BUTTON_SPEED5")->Enabled = this->state->canTurbo();
+	if (Tour::running())
+	{
+		turbo = false;
+		ticks = Tour::paused() ? 0 : 1;
+	}
 
 	if (turbo)
 	{
@@ -2968,6 +3043,7 @@ void CityView::update()
 		}
 	}
 
+	Tour::update(*state);
 	CityTileView::update();
 	showProblems();
 
@@ -4135,8 +4211,17 @@ void CityView::initiateBuildingMission(sp<GameState> state, StateRef<Building> b
 	         loadBattleBuilding(state, building, hotseat, raid, agents, nullptr))});
 }
 
+bool CityView::enterBackground() { return SaveManager().specialSaveGame(SaveType::Auto, state); }
+
+void CityView::showStrategyMap(bool show)
+{
+	baseForm->findControlTyped<CheckBox>("BUTTON_TOGGLE_STRATMAP")->setChecked(show);
+}
+
 void CityView::eventOccurred(Event *e)
 {
+	if (Tour::eventOccurred(e))
+		return;
 	if (overlayTab->isVisible())
 	{
 		overlayTab->eventOccured(e);
@@ -4146,8 +4231,10 @@ void CityView::eventOccurred(Event *e)
 	// Exclude mouse down events that are over the form
 	if (activeTab->eventIsWithin(e) || baseForm->eventIsWithin(e) || overlayTab->eventIsWithin(e))
 	{
-		// We pass this event so that scroll can work
-		if (e->type() != EVENT_MOUSE_MOVE)
+		// We pass this event so that scroll can work, and the fingers of a gesture that began on
+		// the map so that it does not stop or stick when one reaches the form
+		if (e->type() != EVENT_MOUSE_MOVE && e->type() != EVENT_FINGER_MOVE &&
+		    e->type() != EVENT_FINGER_UP)
 		{
 			return;
 		}

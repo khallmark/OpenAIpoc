@@ -15,9 +15,10 @@ class TacticalAIVanilla : public TacticalAI
 	std::list<std::pair<std::list<StateRef<BattleUnit>>, AIDecision>>
 	think(GameState &state, StateRef<Organisation> o) override;
 
-	// Chance to retreat is [0 to 50]% as neutralized allies go [50 to 100]%.
-	// unitsTotal <= 0 returns 0 (think() LogAsserts a positive count).
-	static int retreatChancePercent(int unitsTotal, int unitsActive);
+	// Chance that a squad gives up and heads for an exit during the given original ticks, TACP
+	// 0x9BF90. It grows as the side loses units and the squad loses health and morale.
+	static float withdrawChance(int sideTotal, int sideActive, int squadMaxHealth, int squadHealth,
+	                            int squadMorale, int aiSquads, float ticks);
 
 	std::tuple<std::list<StateRef<BattleUnit>>, sp<AIMovement>> getPatrolMovement(GameState &state,
 	                                                                              BattleUnit &u);

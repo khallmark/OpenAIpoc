@@ -499,7 +499,7 @@ export function waiting(tl, w, {t, at, rand}) {
         const place = [...at];
         // The Boomeroid skips along the floor before it settles.
         if (hops) { const k = clamp(age/w.fuse*1.15)*hops; place[2] += Math.abs(Math.sin(k*Math.PI))*7*(1-k/(hops+.4)); }
-        out.items.push({icon: w.icon, at: place, dir: [Math.cos(spin), Math.sin(spin), 0], roll: hops ? age*16 : 0});
+        out.items.push({icon: w.icon, key: w.key, at: place, dir: [Math.cos(spin), Math.sin(spin), 0], roll: hops ? age*16 : 0});
         if (!w.lamp) return;
         // The lamp blinks faster as the time runs out.
         const on = Math.sin(TAU*(2*age+5*age*age/w.fuse)) > 0;

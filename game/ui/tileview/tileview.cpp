@@ -12,13 +12,10 @@
 #include "game/state/tilemap/collision.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "game/ui/tileview/tileplugin.h"
+#include "game/ui/tileview/tour.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/glm.hpp>
-
-#ifdef __APPLE__
-#include <TargetConditionals.h>
-#endif
 
 namespace OpenApoc
 {
@@ -46,21 +43,7 @@ void TileView::drawIsometric(Renderer &renderer, TileObject &object, Vec2<float>
 	            hostile);
 }
 
-// Edge-of-screen "autoscroll" (see EVENT_MOUSE_MOVE below) latches a scroll direction until an
-// *opposing* mouse move arrives - a real pointer always eventually moves away from the edge, but
-// a touch just lifts. A tap or drag that lands or ends inside MOUSE_SCROLL_MARGIN would latch a
-// scroll nothing then clears, so it's meaningless - and actively broken - without a hovering
-// pointer. Touch pans by dragging instead (EVENT_FINGER_MOVE below).
-static bool defaultAutoScroll()
-{
-#if defined(__APPLE__) && TARGET_OS_IPHONE
-	return false;
-#else
-	return config().getBool("Options.Misc.AutoScroll");
-#endif
-}
-
-void TileView::begin() { autoScroll = defaultAutoScroll(); }
+void TileView::begin() { autoScroll = config().getBool("Options.Misc.AutoScroll"); }
 
 void TileView::pause()
 {
@@ -68,9 +51,11 @@ void TileView::pause()
 	scrollDownKB = false;
 	scrollLeftKB = false;
 	scrollRightKB = false;
+	// The stage on top gets the rest of the gesture, so these would never lift here.
+	fingers.clear();
 }
 
-void TileView::resume() { autoScroll = defaultAutoScroll(); }
+void TileView::resume() { autoScroll = config().getBool("Options.Misc.AutoScroll"); }
 
 void TileView::finish() {}
 
@@ -204,32 +189,12 @@ void TileView::eventOccurred(Event *e)
 		scrollDownKB = false;
 		scrollLeftKB = false;
 		scrollRightKB = false;
+		fingers.clear();
 	}
-	else if (e->type() == EVENT_FINGER_MOVE)
+	else if (e->type() == EVENT_FINGER_DOWN || e->type() == EVENT_FINGER_MOVE ||
+	         e->type() == EVENT_FINGER_UP)
 	{
-		// FIXME: Review this code for sanity
-		if (e->finger().IsPrimary)
-		{
-			Vec3<float> deltaPos(e->finger().DeltaX, e->finger().DeltaY, 0);
-			if (scene3d && this->viewMode == TileViewMode::Isometric)
-			{
-				deltaPos = screenToTileCoords(Vec2<float>(deltaPos), 0.0f);
-			}
-			else if (this->viewMode == TileViewMode::Isometric)
-			{
-				deltaPos.x /= isoTileSize.x;
-				deltaPos.y /= isoTileSize.y;
-				Vec3<float> isoDelta(deltaPos.x + deltaPos.y, deltaPos.y - deltaPos.x, 0);
-				deltaPos = isoDelta;
-			}
-			else
-			{
-				deltaPos.x /= stratTileSize.x;
-				deltaPos.y /= stratTileSize.y;
-			}
-			Vec3<float> newPos = this->centerPos - deltaPos;
-			this->setScreenCenterTile(newPos);
-		}
+		handleFinger(e);
 	}
 	else if (e->type() == EVENT_WINDOW_RESIZE)
 	{
@@ -237,10 +202,12 @@ void TileView::eventOccurred(Event *e)
 	}
 	else if (e->type() == EVENT_MOUSE_MOVE)
 	{
-		scrollLeftM = autoScroll && e->mouse().X < MOUSE_SCROLL_MARGIN;
-		scrollRightM = autoScroll && e->mouse().X >= dpySize.x - MOUSE_SCROLL_MARGIN;
-		scrollUpM = autoScroll && e->mouse().Y < MOUSE_SCROLL_MARGIN;
-		scrollDownM = autoScroll && e->mouse().Y >= dpySize.y - MOUSE_SCROLL_MARGIN;
+		// The map scrolls until the pointer leaves the edge. A finger lifts without leaving it.
+		const bool atEdge = autoScroll && !e->mouse().Touch;
+		scrollLeftM = atEdge && e->mouse().X < MOUSE_SCROLL_MARGIN;
+		scrollRightM = atEdge && e->mouse().X >= dpySize.x - MOUSE_SCROLL_MARGIN;
+		scrollUpM = atEdge && e->mouse().Y < MOUSE_SCROLL_MARGIN;
+		scrollDownM = atEdge && e->mouse().Y >= dpySize.y - MOUSE_SCROLL_MARGIN;
 	}
 	else if (e->type() == EVENT_WINDOW_DEACTIVATE)
 	{
@@ -252,9 +219,94 @@ void TileView::eventOccurred(Event *e)
 	}
 }
 
+void TileView::handleFinger(Event *e)
+{
+	const auto &finger = e->finger();
+	const auto middle = [this]()
+	{
+		Vec2<float> sum{0.0f, 0.0f};
+		for (const auto &f : fingers)
+		{
+			sum += Vec2<float>(f.second);
+		}
+		return sum / static_cast<float>(fingers.size());
+	};
+	const auto spread = [this]()
+	{
+		return glm::distance(Vec2<float>(fingers.begin()->second),
+		                     Vec2<float>(fingers.rbegin()->second));
+	};
+
+	if (e->type() == EVENT_FINGER_DOWN)
+	{
+		fingers[finger.Id] = {finger.X, finger.Y};
+		pinchSpread = spread();
+		return;
+	}
+	if (e->type() == EVENT_FINGER_UP)
+	{
+		fingers.erase(finger.Id);
+		if (!fingers.empty())
+		{
+			pinchSpread = spread();
+		}
+		return;
+	}
+	const auto moved = fingers.find(finger.Id);
+	if (moved == fingers.end())
+	{
+		// It went down on a form, so it is not a gesture on the map.
+		return;
+	}
+	const auto before = middle();
+	moved->second = {finger.X, finger.Y};
+	const auto drag = middle() - before;
+	if (viewMode == TileViewMode::Isometric)
+	{
+		setScreenCenterTile(centerPos - screenToTileCoords(drag, 0.0f));
+	}
+	else
+	{
+		setScreenCenterTile(centerPos -
+		                    Vec3<float>{drag.x / stratTileSize.x, drag.y / stratTileSize.y, 0});
+	}
+
+	// Pinching in shows the strategy map; spreading two fingers returns to the place between them.
+	constexpr float PINCH_RATIO = 1.4f;
+	if (fingers.size() != 2)
+	{
+		return;
+	}
+	if (spread() * PINCH_RATIO < pinchSpread)
+	{
+		pinchSpread = spread();
+		showStrategyMap(true);
+	}
+	else if (spread() > pinchSpread * PINCH_RATIO)
+	{
+		pinchSpread = spread();
+		if (viewMode == TileViewMode::Strategy)
+		{
+			const auto place = offsetScreenToTileCoords(middle(), 0.0f);
+			setScreenCenterTile(Vec3<float>{place.x, place.y, centerPos.z});
+		}
+		showStrategyMap(false);
+	}
+}
+
+void TileView::showStrategyMap(bool show)
+{
+	setViewMode(show ? TileViewMode::Strategy : TileViewMode::Isometric);
+}
+
 bool TileView::isTransition() { return false; }
 
-void TileView::setViewMode(TileViewMode newMode) { this->viewMode = newMode; }
+void TileView::setViewMode(TileViewMode newMode)
+{
+	if (newMode != TileViewMode::Isometric)
+		orbitKeys = {0, 0};
+	viewMode = newMode;
+}
 
 TileViewMode TileView::getViewMode() const { return this->viewMode; }
 
@@ -392,6 +444,17 @@ void TileView::applyScrolling()
 	}
 
 	this->setScreenCenterTile(newPos);
+}
+
+void TileView::followTour()
+{
+	if (!Tour::running())
+		return;
+	const auto pose = Tour::pose(dpySize, map.size, sceneTile);
+	orbit.yaw = pose.yaw;
+	orbit.pitch = pose.pitch;
+	orbit.scale = pose.scale;
+	centerPos = pose.center;
 }
 
 CityCamera TileView::sceneCamera(float z) const

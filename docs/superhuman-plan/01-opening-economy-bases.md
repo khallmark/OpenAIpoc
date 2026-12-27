@@ -182,8 +182,8 @@ The engine does the same [ENGINE game/state/gamestate.cpp `updateApplicants`; ga
 | Beds, Stores, labs and containment are per base. Lab staff must be homed and present at the lab's base | [ENGINE game/state/city/base.cpp, research.cpp] |
 | Loot goes to whichever owned base the craft lands at. Live aliens stay aboard at a base without containment | [ENGINE game/state/city/vehicle.cpp `cargoDeliverableAtCurrentBuilding`] |
 | People move between bases by road taxi, or air taxi where no road connects; not at all if Transtellar is hostile | [ENGINE game/state/city/building.cpp `taxiFor`] |
-| A finished non-craft job halts if the unit would overflow Stores. A finished craft appears at the workshop's base and needs no Stores | [ENGINE research.cpp `Lab::update`] |
-| A base is destroyed when an attack arrives and nobody stands in the building. Any employee counts; people aboard a parked craft do not, and healthy soldiers stay aboard after landing, so disembark them | [EXE BD17]; [ENGINE vehiclemission.cpp, organisation.cpp `currentAgents.empty()`; vehicle.cpp] |
+| A finished item always goes into Stores, and the job halts if the next one would not fit. A finished craft appears at the workshop's base and needs no Stores | [ENGINE research.cpp `Lab::update`] |
+| A base is destroyed when an attack arrives and nobody stands in the building. Any employee in the building counts, and so do soldiers aboard a craft docked there | [EXE BD17]; [ENGINE base.cpp `Base::getDefenders`] |
 | A defence that is lost or abandoned removes the base; the game is lost when the last one goes. The original re-homes the people to the next base [EXE BD14a]. The engine matches | [ENGINE base.cpp `Base::die`] |
 | When three or more aliens move in one hour they may go to one of the first 15 intact buildings within 14 tiles. Entering a base's building exposes the base with chance 5% a mover; it starts no defence | [EXE BD06]; [ENGINE building.cpp `alienMovement`] |
 
@@ -242,11 +242,11 @@ Order the Workshop first: nine midnights is the longest wait on the path. The Ad
 
 [DERIVED `floor(s x 28 / (s + t))` when `s + t > 28`]. A third station cuts the budget to 24: at 30 technicians the soldiers needed rise from 17 to 22.
 
-**Engine today (BD04 + TD10 + TD8 + TD9, open).** Develop drafts soldiers first, then staff by home base, to 36, with no dilution and no slots charged for stations. Turrets are an invented laser type, 580 health after scaling, armour 0 [ENGINE game/state/rules/battle/battlemap.cpp; data/common_patch agent_types.xml]. Size garrisons by the table, not by engine results. BD03 (open) is 03's: a UFO-landed defence fields the building's whole alien crew, to 36.
+**Engine today.** The roster and the turrets match (BD04, TD8, TD9, TD10): 580 health and armour 57 after scaling, with a Megapol Plasma Gun or a Disruptor Gun [ENGINE game/state/rules/battle/battlemap.cpp; data/common_patch agent_types.xml]. BD03 (open) is 03's: a UFO-landed defence fields the building's whole alien crew, to 36.
 
 **EC-15 Never empty, never abandoned.** No dispatch may leave a base below its garrison. A base defence is fought to the end: retreat removes the base.
 
-**Raids by hostile organisations.** Original [EXE BD08 to BD12]: once a day each organisation at -50 or lower toward X-COM may trigger an incident against a random live X-COM building; a bought base is a target from the hour of purchase. A Cult trigger is a Raid 25% of the time; the share of those that fall on a base is [UNBOUND]. Triggers per day are [MEASURE]. **Engine today (BD08, open, softer):** the target list is built when the city loads, before X-COM owns a base, so a continuous campaign never sees these raids and a reloaded save does [ENGINE organisation.cpp `pickRandomBuilding`; city.cpp `initCity`; code reading]. Keep the garrison either way.
+**Raids by hostile organisations.** Original [EXE BD08 to BD12]: once a day each organisation at -50 or lower toward X-COM may trigger an incident against a random live X-COM building; a bought base is a target from the hour of purchase. A Cult trigger is a Raid 25% of the time; the share of those that fall on a base is [UNBOUND]. Triggers per day are [MEASURE]. **Engine today:** matches (BD08) [ENGINE organisation.cpp `setRaidMissions`]. Keep the garrison either way.
 
 ## 7. Pillar: Cult of Sirius raids
 
@@ -451,9 +451,9 @@ In order.
 2. One Cult raid: loot spots, sale proceeds, killed, clips, tactical score gained, aliens present, guns recovered, and whether the Wolfhound reached the temple by road.
 3. Monday stock of the gun, armour and clip rows for three weeks.
 4. Applicants a day by class for two weeks.
-5. A base purchase: price charged, visitors held in the building, and whether a hostile organisation's raid reaches it without a reload.
+5. A base purchase: price charged, visitors held in the building, and how often a hostile organisation raids it.
 6. One hull built and sold: man-hours an hour with ten engineers, the day it appears, the craft price the Monday after.
 7. Whether the displayed market stock is the stock the Monday pass reads; EC-28 depends on it.
 8. Tactical score added by one alert sweep and one recovery, to place the EC-17 cap in the calendar.
 
-**Unbound in the original:** the base purchase price and refusal rule; loot recovery and the cargo requirement (F-M14); turret ammunition and count beyond three stations (TD11, BD20); guard equipment rows at tier 9 and above (TD6); pay growth with experience (G14); where a finished craft is placed.
+**Unbound in the original:** the base purchase price and refusal rule; loot recovery and the cargo requirement (F-M14); turret count beyond three stations (TD11, BD20); guard equipment rows at tier 9 and above (TD6); pay growth with experience (G14); where a finished craft is placed.

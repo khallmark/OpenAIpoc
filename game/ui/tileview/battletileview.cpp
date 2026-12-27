@@ -29,6 +29,7 @@
 #include "game/state/tilemap/tileobject_battleunit.h"
 #include "game/state/tilemap/tileobject_shadow.h"
 #include "game/ui/tileview/tileplugin.h"
+#include "game/ui/tileview/tour.h"
 #include "library/line.h"
 #include "library/strings_format.h"
 #include "library/voxel.h"
@@ -461,10 +462,10 @@ Vec3<int> BattleTileView::tileAt(Vec2<int> screen) const
 {
 	if (!scene3d || viewMode != TileViewMode::Isometric)
 	{
-		// Offset by 4 since ingame 4 is the typical height of the ground, and game displays
-		// cursor on top of the ground
-		const Vec2<float> offset = getScreenOffset();
-		return screenToTileCoords(Vec2<float>(screen.x, screen.y + 4) - offset,
+		// Only the classic isometric cursor sits on a raised ground sprite.
+		if (viewMode == TileViewMode::Isometric)
+			screen.y += 4;
+		return screenToTileCoords(Vec2<float>(screen) - viewOffset(),
 		                          (float)battle.battleViewZLevel - 1.0f);
 	}
 	const auto floors = floorsShown();
@@ -693,6 +694,9 @@ void BattleTileView::render()
 	else
 		zoomBy = 1;
 	applyScrolling();
+	followTour();
+	if (Tour::running())
+		battle.battleViewZLevel = Tour::floor(maxZDraw);
 	Renderer &r = *fw().renderer;
 	r.clear();
 	if (Options::optionUiAnimations.get())
@@ -757,6 +761,10 @@ void BattleTileView::render()
 			                        {zFrom, zTo, wallsShown, revealWholeMap}, *pal, sceneCount);
 		}
 	}
+
+	if (scene3d && mapPointer && viewMode == TileViewMode::Isometric &&
+	    projection() != pointerProjection)
+		selectAt(*mapPointer);
 
 	// screenOffset.x/screenOffset.y is the 'amount added to the tile coords' - so we want
 	// the inverse to tell which tiles are at the screen bounds
@@ -880,9 +888,10 @@ void BattleTileView::render()
 
 			if (scene3d)
 			{
-				renderSceneOverlay(r, zFrom, zTo, targetIconLocations, waypointLocations,
-				                   waypointImageSource, unitsToDrawSelectionArrows,
-				                   unitsToDrawFocusArrows);
+				if (!Tour::running())
+					renderSceneOverlay(r, zFrom, zTo, targetIconLocations, waypointLocations,
+					                   waypointImageSource, unitsToDrawSelectionArrows,
+					                   unitsToDrawFocusArrows);
 				if (auto fire = nearestFire())
 				{
 					fireEncountered = true;
@@ -1486,7 +1495,7 @@ void BattleTileView::render()
 				}
 			}
 
-			if (revealWholeMap)
+			if (revealWholeMap && !Tour::running())
 			{
 				static const Vec2<float> offset = {-13.0f, -19.0f};
 				static const Vec2<float> offsetTU = {13.0f, -5.0f};
@@ -1619,8 +1628,8 @@ void BattleTileView::render()
 												{
 													targetLocationsToDraw.emplace_back(
 													    m->targetLocation, (Vec3<int>)u->position,
-													    (obj->getOwningTile()->position.z -
-													     (battle.battleViewZLevel - 1)) == 0);
+													    m->targetLocation.z ==
+													        battle.battleViewZLevel - 1);
 													break;
 												}
 											}
@@ -1700,8 +1709,8 @@ void BattleTileView::render()
 												{
 													targetLocationsToDraw.emplace_back(
 													    m->targetLocation, (Vec3<int>)u->position,
-													    (obj->getOwningTile()->position.z -
-													     (battle.battleViewZLevel - 1)) == 0);
+													    m->targetLocation.z ==
+													        battle.battleViewZLevel - 1);
 													break;
 												}
 											}
@@ -1810,8 +1819,8 @@ void BattleTileView::render()
 												{
 													targetLocationsToDraw.emplace_back(
 													    m->targetLocation, (Vec3<int>)u->position,
-													    (obj->getOwningTile()->position.z -
-													     (battle.battleViewZLevel - 1)) == 0);
+													    m->targetLocation.z ==
+													        battle.battleViewZLevel - 1);
 													break;
 												}
 											}
@@ -2057,8 +2066,16 @@ void BattleTileView::setScreenCenterTile(Vec2<float> center)
 	this->setScreenCenterTile(Vec3<float>{center.x, center.y, battle.battleViewZLevel - 1});
 }
 
+void BattleTileView::selectAt(Vec2<int> screen)
+{
+	setSelectedTilePosition(tileAt(screen));
+	mapPointer = screen;
+	pointerProjection = projection();
+}
+
 void BattleTileView::setSelectedTilePosition(Vec3<int> newPosition)
 {
+	mapPointer.reset();
 	auto oldPosition = selectedTilePosition;
 	TileView::setSelectedTilePosition(newPosition);
 	if (oldPosition != selectedTilePosition)

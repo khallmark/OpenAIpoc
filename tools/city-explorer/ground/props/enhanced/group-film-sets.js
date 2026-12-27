@@ -36,9 +36,11 @@ export default {
             one(226,{model:'film-camera-rear-arm'}),one(227,{model:'film-camera-front-arm',yaw:90}),
             one(228,{model:'film-camera-front-arm',yaw:-135}),one(233,{model:'film-camera-tripod'})]},
         {name:'Film equipment trunk',placed:84,copies:[
-            one(230,{model:'film-trunk-tall',yaw:-28}),one(231,{model:'film-trunk-dark',yaw:-4}),one(232,{model:'film-trunk-square',yaw:13})]},
-        {name:'Film curio',placed:56,copies:['soldier','hovercraft','satellite','airliner','star','box','slipper','bear','wig','insect','puppet']
-            .map((name,i)=>one(239+i,{model:`film-curio-${name}`}))},
+            one(230,{model:'film-trunk-tall',yaw:-28}),one(231,{model:'film-trunk-dark',yaw:-4,at:[12,16]}),one(232,{model:'film-trunk-square',yaw:8,at:[12,15]})]},
+        // Most files hold the place in the tile. Four were turned or sized unlike their sprites.
+        {name:'Film curio',placed:56,copies:Object.entries({soldier:{},hovercraft:{yaw:-30,at:[11.5,12.5]},satellite:{},airliner:{},star:{},box:{},
+            slipper:{yaw:-30,scale:1.25,at:[12,14.2]},bear:{},wig:{},insect:{yaw:150,scale:1.1,at:[18,14]},puppet:{yaw:-20,scale:1.4,at:[14,17]}})
+            .map(([name,pose],i)=>one(239+i,{model:`film-curio-${name}`,...pose}))},
         // The maps pair any head with any stand, one floor below it.
         {name:'Film wind machine',placed:18,model:'film-wind-machine-head',copies:[[250,0],[252,-90],[254,180]].map(([tag,yaw])=>one(tag,{yaw,at:[12,12,0]}))},
         {name:'Film wind machine stand',placed:17,model:'film-wind-machine-stand',copies:[one(251),one(253),one(255,{yaw:40})]},

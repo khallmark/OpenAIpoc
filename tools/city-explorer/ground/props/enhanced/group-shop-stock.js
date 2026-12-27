@@ -48,7 +48,7 @@ export default {
         ]},
         {name:'Crate on rubble',placed:22,model:'rubble-crate',copies:[one('27F51')]},
         {name:'Wall security camera',placed:9,model:'wall-security-camera',copies:[
-            one('35F138',undefined,{at:[12,12,0]}),one('35F139',undefined,{yaw:80,at:[9.36,11.83,0]}),one('35F140','wall-security-camera-short',{at:[12,12,0]}),
+            one('35F138','wall-security-camera-mirrored'),one('35F139',undefined,{yaw:80,at:[12.4,11.83,0]}),one('35F140','wall-security-camera-short',{at:[12,12,0]}),
         ]},
         {name:'Pool cue rack',placed:12,model:'pool-cue-rack',copies:[one('35F179'),one('35F180',undefined,{yaw:-90,at:[12,11.4]})]},
     ],

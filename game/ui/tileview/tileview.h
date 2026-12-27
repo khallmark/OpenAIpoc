@@ -8,6 +8,7 @@
 #include "library/sp.h"
 #include "library/vec.h"
 #include <chrono>
+#include <map>
 
 #define STRAT_TILE_X 8
 #define STRAT_TILE_Y 8
@@ -28,7 +29,8 @@ class TileView : public Stage, public TileTransform
 	static const int SELECTION_FRAME_ANIMATION_DELAY = 60 / 5;
 	static const int PORTAL_FRAME_ANIMATION_DELAY = 60 / 15;
 	// How many pixels from edge trigger scroll
-	static const int MOUSE_SCROLL_MARGIN = 1;
+	// Two, because on an enlarged display the last window pixel can land one short of the edge.
+	static const int MOUSE_SCROLL_MARGIN = 2;
 
   protected:
 	TileMap &map;
@@ -60,6 +62,14 @@ class TileView : public Stage, public TileTransform
 
 	Vec2<int> dpySize;
 
+	// Fingers that went down on the map and where they are, and how far apart the two of a pinch
+	// were when the view last changed.
+	std::map<int64_t, Vec2<int>> fingers;
+	float pinchSpread = 0.0f;
+	void handleFinger(Event *e);
+	// Views with a button for this set the button, which then changes the view.
+	virtual void showStrategyMap(bool show);
+
 	Colour strategyViewBoxColour;
 	float strategyViewBoxThickness;
 
@@ -72,6 +82,7 @@ class TileView : public Stage, public TileTransform
 	// centerPos is the one position both views share. Changed only while drawing, so a
 	// click always uses the projection on the screen.
 	bool scene3d = false;
+	Vec2<int> orbitKeys{};
 	CityCamera orbit{45, 30, {0, 0, 0}, CLASSIC_SCALE};
 	// The size of a tile in that projection. A battle has taller floors than its voxels say.
 	Vec3<double> sceneTile;
@@ -87,6 +98,8 @@ class TileView : public Stage, public TileTransform
 	// The next stretch of this line, from 0 to 1, without the models that have faded.
 	std::pair<float, float> solid(Vec3<double> start, Vec3<double> way, double from,
 	                              double to) const;
+	// Put the camera where the Demo tour wants it. Call it right before drawing.
+	void followTour();
 	// The camera in voxels, centered on the middle of the screen at this height.
 	CityCamera sceneCamera(float z) const;
 	void drawIsometric(Renderer &renderer, TileObject &object, Vec2<float> position, bool visible,

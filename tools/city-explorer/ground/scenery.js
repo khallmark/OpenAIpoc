@@ -1,24 +1,38 @@
 // Like the city viewer's building modules, these are local models painted
 // from the original isometric view. Coordinates are in tactical mask units.
-export function vertex(out, [x,y,z], normal, [a,b,c]) {
-    out.push(x,y,z, ...normal, 24+a-b, 40+(a+b)/2-2*c);
+import {BACK} from './backs.js';
+
+export function vertex(out, [x,y,z], normal, [a,b,c], back=0) {
+    // A negative U would pick an ink.
+    const u=24+a-b;
+    out.push(x,y,z, ...normal, back ? back+Math.max(0,u) : u, 40+(a+b)/2-2*c);
 }
 
+const ROUND = .57; // Within 20° of the outline.
 const sub = (a,b) => a.map((x,i) => x-b[i]);
 const dot = (a,b) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 
-// A surface between two four-corner sections. Use the opposite section for
-// paint on hidden faces, never the opposite side of an entire furniture tile.
-export function face(out, points, inside, reverse = points) {
-    const [a,b,c,d] = points;
+// The unit normal of a four-corner surface, away from a point inside, or undefined
+// where the corners meet.
+function normalOf([a,b,c,d], inside) {
     const [x,y,z] = sub(c,a), [u,v,w] = sub(d,b);
     const n = [y*w-z*v, z*u-x*w, x*v-y*u];
     const length = Math.hypot(n[0], n[1], n[2]/1.633);
     if (!length) return;
     const sign = dot(n,sub(a,inside)) < 0 ? -1 : 1;
-    const normal = n.map((k,i) => k*sign / length / (i===2 ? 1.633 : 1));
-    const paint = dot(normal,[1,1,.8165]) < 0 ? reverse : points;
-    for (const i of [0,1,2,0,2,3]) vertex(out, points[i], normal, paint[i]);
+    return n.map((k,i) => k*sign / length / (i===2 ? 1.633 : 1));
+}
+const hidden = (normal, edge=0) => dot(normal,[1,1,.8165]) < edge;
+
+// A surface between two four-corner sections. Use the opposite section for
+// paint on hidden faces, never the opposite side of an entire furniture tile.
+// Hidden faces read the sprite's back, see backs.js. On a round part so do those
+// past `edge`, where the art has only an outline a texel wide.
+export function face(out, points, inside, reverse = points, back = BACK, edge = 0) {
+    const normal = normalOf(points,inside);
+    if (!normal) return;
+    const far = hidden(normal,edge), paint = far ? reverse : points;
+    for (const i of [0,1,2,0,2,3]) vertex(out, points[i], normal, paint[i], far ? back : 0);
 }
 
 // A negative U selects a palette swatch instead of projecting a neighbor's
@@ -65,7 +79,7 @@ function turn(out, profile, cx=12, cy=12, sides=20, ink, shape=a=>[Math.cos(a),M
             const opposite = strip.map(([x,y,z]) => [cx+cy-y,cx+cy-x,z]);
             const z = lo[0]===hi[0] ? hi[0]+Math.sign(hi[1]-lo[1]) : (lo[0]+hi[0])/2;
             const inside = lo[0]>hi[0] ? point([z,lo[1]+1],(a+b)/2) : [cx,cy,z];
-            face(out,strip,inside,opposite);
+            face(out,strip,inside,opposite,BACK,ROUND);
         }
     }
     if (ink) tint(out,start,ink);
@@ -180,9 +194,23 @@ function atrium(out,index,glass) {
     else block(out,orient,0,0,0,1,.08,20);
 }
 
+// Every set draws the same lift, but often with its own pixels, so its tags
+// differ. Name each part after the Senate's. G128-131 are the quarters of the
+// large pad, F127-129 its rim and F126 the field above. G132 and F130 are the
+// one-tile lift. L52-55 and R36-39 are the sides of the field.
+const twins=Object.fromEntries(Object.entries({
+    '01G128':'35G67', '01G129':'35G68', '01G130':'35G69', '01G131':'35G70', '01G132':'35G71',
+    '01F126':'15F64 35F190', '01F127':'15F60 35F191', '01F128':'15F61 35F192', '01F129':'15F62 35F193',
+    '01F130':'04F205 15F63 35F194',
+    '01L52':'02L98 04L65 05L72 12L97 35L47', '01L54':'02L100 12L99 35L49',
+    '01L53':'02L99 12L98 15L16 20L54 22L53 23L61 26L69 33L46 35L48', '01L55':'35L50',
+    '01R36':'35R39', '01R37':'35R40', '01R38':'35R41', '01R39':'35R42 37R92'
+}).flatMap(([tag,others])=>others.split(' ').map(other=>[other,tag])));
+export const liftTag=tag=>twins[tag] ?? tag;
+
 // The square shaft spans four cells. The lamps in the undithered Senate
 // composite fit a circle of radius 17.3, with one lamp every 30 degrees.
-function liftPad(out,n) {
+function liftPad(out,n,people) {
     const orient=([x,y,z])=>[n&1?24-x:x,n&2?24-y:y,z];
     block(out,orient,0,0,0,24,24,1.5,242);
     const start=out.length;
@@ -199,6 +227,8 @@ function liftPad(out,n) {
             tint(out,first,ink);
         }
     }
+    // People Tubes paints red lamps and a white skirt instead of amber and gray.
+    const lens=people ? 217 : 216, skirt=people ? [232,16,16,232,100] : [239,231,233,237,241];
     // The white lip follows the field's 48 edges. The skirt flares
     // out to the square tile corners rather than ending in a cylinder.
     const rim=(r,z,i)=>{
@@ -206,16 +236,17 @@ function liftPad(out,n) {
         if (r<0) return orient([i<=6?-r:-r*(x/y),i>=6?-r:-r*(y/x),z]);
         return orient([r*x,r*y,z]);
     };
-    sweep([[0,5.5],[1.9,5.05,216],[3.2,4.15,216],[3.85,2.7,216],
+    sweep([[0,5.5],[1.9,5.05,lens],[3.2,4.15,lens],[3.85,2.7,lens],
            [4.35,2.55,16],[4.55,1.65,239],[19.2,1.65,244],
            [19.5,3.6,232],[19.95,3.92,1],[20.85,3.92,16],[21.2,3.6,232],
-           [21.42,3.34,239],[21.7,3.38,231],[-23.55,2.3,233],[-24,2.05,237],[-24,1.5,241]],rim,0,12);
+           [21.42,3.34,skirt[0]],[21.7,3.38,skirt[1]],
+           [-23.55,2.3,skirt[2]],[-24,2.05,skirt[3]],[-24,1.5,skirt[4]]],rim,0,12);
     for (let j=0;j<4;j++) {
         const a=j*Math.PI/6;
         const c=j===3?0:Math.cos(a), s=Math.sin(a);
         const spoke=(r,w,z)=>orient([r*c-w*s,r*s+w*c,z]);
         const lamp=(r,z,i)=>spoke(17.3+r*Math.cos(i*Math.PI/6),Math.abs(i)===6?0:r*Math.sin(i*Math.PI/6),z);
-        sweep([[0,3.84],[1.06,3.61,216],[1.72,3.1,216],[1.97,2.27,216],
+        sweep([[0,3.84],[1.06,3.61,lens],[1.72,3.1,lens],[1.97,2.27,lens],
                [2.14,2.2,16],[2.2,1.65,239]],lamp,j===0?0:-6,j===3?0:6);
     }
     // In a swatch the unused V holds the quadrant, so the shader can
@@ -278,7 +309,7 @@ function shaftPanel(out,tag) {
 // A solid wall can replace a near curtain sprite. Build the entire arc
 // from the pad quarter so the circular field is independent of the room.
 export function liftCone(out,tag) {
-    const q=['01G128','01G129','01G130','01G131'].indexOf(tag);
+    const q=['01G128','01G129','01G130','01G131'].indexOf(liftTag(tag));
     if (q<0) return false;
     const orient=(x,y,z)=>[q&1?24-x:x,q&2?24-y:y,z];
     const point=(i,top)=>{
@@ -298,6 +329,7 @@ export function liftCone(out,tag) {
 // The sparse green diamond is the top of the lift, not a vertical
 // billboard. Some frames also include a quarter of the lower collar.
 export function liftField(out,tag) {
+    tag=liftTag(tag);
     // A landing's near wall sprites include paint from the horizontal
     // rim. Keep the rim on the pad and give the field a matching far side.
     function curtain(left,near,first) {
@@ -316,22 +348,27 @@ export function liftField(out,tag) {
         }
         tint(out,start,251);
     }
-    const first=['01L52','01R37','02L98','04L65','05L72','12L97'].includes(tag);
-    if (first || ['01L54','01R36','02L100','12L99'].includes(tag)) {
+    const first=tag==='01L52' || tag==='01R37';
+    if (first || tag==='01L54' || tag==='01R36') {
         curtain(tag[2]==='L',true,first);
         return true;
     }
     // Several sets give the same dotted side curtain a solid mask.
-    if (['01L53','01L55','01R38','01R39','02L99','12L98',
-         '15L16','20L54','22L53','23L61','26L69','33L46','37R92'].includes(tag)) {
-        const orient=([y,z])=>tag[2]==='L'?[0,y,z]:[y,0,z];
+    if (['01L53','01L55','01R38','01R39'].includes(tag)) {
+        const orient=([y,z])=>tag[2]==='L'?[0,y,z]:[y,0,z], start=out.length;
         face(out,[[0,0],[24,0],[24,20],[0,20]].map(orient),[12,12,10]);
+        // The near sides of the one-tile lift include paint from its rim, which
+        // liftCollar draws. Mark the ink as a flat side: the light runs up it.
+        if (tag==='01L53' || tag==='01R38') {
+            tint(out,start,251);
+            plain(out,start);
+        }
         return true;
     }
-    const index=['01F126','01F127','01F128','01F129'].indexOf(tag);
+    const index=['01F126','01F127','01F128','01F129','01F130'].indexOf(tag);
     if (index<0) return false;
     face(out,[[0,0,20],[24,0,20],[24,24,20],[0,24,20]],[12,12,0]);
-    if (index) {
+    if (index && index<4) {
         if (index!==3) curtain(true,false,index===1);
         if (index!==2) curtain(false,false,index===1);
     }
@@ -352,17 +389,42 @@ export function liftTube(out) {
 }
 
 // The same sprites also surround an open shaft without a floor pad.
-export function liftCollar(out,tag) {
+export function liftCollar(out,tag,landing=false) {
+    const people=tag.startsWith('35');
+    tag=liftTag(tag);
     const point=(i,r,z)=>{
         const a=i*Math.PI/24, x=Math.cos(a), y=Math.sin(a);
         const u=r?r*x:24*(x/Math.max(x,y)),v=r?r*y:24*(y/Math.max(x,y));
         return [tag==='01F129'?u:24-u,tag==='01F128'?v:24-v,z];
     };
-    for (let i=0;i<12;i++) {
-        for (const [r,z,R,Z] of [[19,0,19.5,4],[19.5,4,22,4],[22,4,0,2.05]]) {
-            face(out,[point(i,r,z),point(i+1,r,z),point(i+1,R,Z),point(i,R,Z)],point(i,22,1));
-        }
+    // Inner wall, outer slope and lip.
+    const ring=[[19,0,19.5,4,239],[22,4,0,2.05,233],[19.5,4,22,4,1]];
+    // The one-tile lift has the same collar at half the width, all round, and a
+    // landing has it round the beam. Their near half is on other sprites, so
+    // take the inks instead of the paint.
+    const small=tag==='01F130', size=small ? .5 : 1, first=out.length;
+    const quarters=small || landing ? [[0,0],[1,0],[0,1],[1,1]] : [null];
+    for (const [r,z,R,Z,ink] of ring) for (const flip of quarters) {
+        const start=out.length;
+        const place=p=>flip ? [size*(flip[0]?48-p[0]:p[0]),size*(flip[1]?48-p[1]:p[1]),p[2]] : p;
+        for (let i=0;i<12;i++)
+            face(out,[point(i,r,z),point(i+1,r,z),point(i+1,R,Z),point(i,R,Z)].map(place),place(point(i,22,1)));
+        if (flip) tint(out,start,people && ink===233 ? 16 : ink);
     }
+    // The finish of the pad, measured from the south-east corner of this cell.
+    if (landing) for (let i=first+7;i<out.length;i+=8) out[i]=-4;
+}
+
+// X-COM Base paints its gratings as parallel rails, but gives them the holed
+// collision shape of the woven grates, which would cut every rail. Draw a
+// whole slab and leave out what the sprite leaves clear.
+export const isGrating=tag=>/^37G(3[5-9]|4[0-3])$/.test(tag);
+export function grating(out) {
+    // Only the faces the sprite shows. From behind, a mirrored edge would cross
+    // the gaps and rule a line between the tiles.
+    for (const side of [[[0,0,2],[24,0,2],[24,24,2],[0,24,2]],
+                        [[24,0,0],[24,24,0],[24,24,2],[24,0,2]],
+                        [[0,24,0],[24,24,0],[24,24,2],[0,24,2]]]) face(out,side,[12,12,0]);
 }
 
 // Wall sprites with a checkerboard of clear pixels. In some only part of the
@@ -1033,6 +1095,80 @@ export function rock(out, tag, image) {
     return true;
 }
 
+// Under the beams of the dimension gate lies nothing: a floor that is black all over. Drawn
+// as one, it would show puddles and mist, so it gets two triangles without an area. Other
+// sets use the same black tile as a real floor.
+export function gateVoid(out, tag, parts) {
+    if (tag!=='48G17' || !parts.some(part=>part[3]==='48F178')) return false;
+    for (let i=0;i<6;i++) vertex(out,[12,12,0],[0,0,1],[12,12,0]);
+    return true;
+}
+
+// Alien ground that ends in a curve on top of a rounded wall. Its collision only knows
+// whole and halved tiles, so take the edge from the sprite.
+const ends=/^(39|4[0-8])G(2[6-9]|3[0-7]|4[6-9]|5[0-7]|10[1-9]|11[0-2]|19[6-9]|20[0-7])$/;
+export function curvedGround(out, tag, image) {
+    if (!ends.test(tag) || /^48G1/.test(tag)) return false;
+    // The sprite shows the top, and three texels of the side below it.
+    const painted=(x,y)=>{
+        [x,y]=[x,y].map(k=>Math.max(.5,Math.min(23.5,k)));
+        const at=Math.floor(37+(x+y)/2)*49+Math.floor(24+x-y);
+        return image[at]>0 && image[at+3*49]>0;
+    };
+    const near=[-1.5,-.5,.5,1.5], level=[];
+    for (let y=0;y<=24;y++) for (let x=0;x<=24;x++) {
+        let n=0;
+        for (const j of near) for (const i of near) n+=painted(x+i,y+j);
+        level.push(n/16-.47); // Never 0, which would put the edge on a corner.
+    }
+    const at=(x,y)=>level[y*25+x];
+    if (!level.some(k=>k>0)) return false;
+    const top=points=>{
+        for (let i=2;i<points.length;i++) {
+            const t=[points[0],points[i-1],points[i]].map(([x,y])=>[x,y,2]);
+            triangle(out,t,t);
+        }
+    };
+    const side=([a,b],[c,d])=>{
+        const length=Math.hypot(c-a,d-b);
+        if (length<1e-6) return;
+        const normal=[(d-b)/length,(a-c)/length,0], back=normal[0]+normal[1]<0 ? BACK : 0;
+        for (const p of [[a,b,0],[c,d,0],[c,d,2],[a,b,0],[c,d,2],[a,b,2]]) vertex(out,p,normal,p,back);
+    };
+    for (let y=0;y<24;y++) {
+        let run=0;
+        for (let x=0;x<=24;x++) {
+            const P=[[x,y],[x+1,y],[x+1,y+1],[x,y+1]], whole=x<24 && P.every(([a,b])=>at(a,b)>0);
+            if (!whole && run) top([[x-run,y],[x,y],[x,y+1],[x-run,y+1]]);
+            run=whole ? run+1 : 0;
+            if (x===24) continue;
+            const cut=[], rim=[];
+            P.forEach((p,i)=>{
+                const q=P[(i+1)%4], u=at(...p), v=at(...q);
+                if (u>0) cut.push(p);
+                if (u>0!==v>0) {
+                    const t=u/(u-v), edge=[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t];
+                    cut.push(edge);
+                    rim.push(edge);
+                    if (u>0) edge.leaves=true;
+                }
+            });
+            // Triangles come in pairs, so an odd shape gets one more point, amid its curve.
+            const j=cut.length%2 ? cut.findIndex(p=>p.leaves) : -1;
+            const turned=[...cut.slice(j+1),...cut.slice(0,j+1)];
+            if (j>=0) turned.unshift(cut[j].map((k,n)=>(k+turned[0][n])/2));
+            if (!whole && cut.length>2) top(turned);
+            // Around the painted part the edge runs on where it left the cell.
+            for (let i=0;i<cut.length;i++) {
+                const p=cut[i], q=cut[(i+1)%cut.length];
+                const border=[0,1].some(k=>p[k]===q[k] && (p[k]===0 || p[k]===24));
+                if (border || (p.leaves && rim.includes(q))) side(p,q);
+            }
+        }
+    }
+    return true;
+}
+
 // The last two units of a hill, drawn as part of the level above.
 function slopeCap(out, west, north) {
     for (const [on,swap] of [[west,false],[north,true]]) {
@@ -1050,6 +1186,15 @@ function slopeCap(out, west, north) {
 
 // Alien vaults use quarter ellipses. Corner tiles have a hollow underside,
 // whereas straight runs have solid end walls and a flat floor.
+// The far side of each shell takes the paint of the one that faces the camera.
+export function shellTwin(tag) {
+    const set=Number(tag.slice(0,2)), n=Number(tag.slice(3));
+    if (tag[2]!=='F') return;
+    if (set>=39 && set<=47) return {17:'F18',19:'F18',20:'F18',34:'F33',35:'F36'}[n];
+    if (set===42 && n>=214 && n<=216) return 'F213';
+    if (set===48 && n>=144 && n<=146) return 'F143';
+}
+
 function vault(out, n, profile) {
     const corner = n<21;
     const orient = ([x,y,z]) => {
@@ -1057,6 +1202,8 @@ function vault(out, n, profile) {
         if ([19,20,34].includes(n)) y=24-y;
         return [x,y,z];
     };
+    // The turns undo themselves.
+    const twin = points => points.map(orient);
     const point = (i,j,inner) => {
         const a=i*Math.PI/16, b=j*Math.PI/16;
         if (corner) {
@@ -1069,15 +1216,28 @@ function vault(out, n, profile) {
         return orient(n<=34 ? [24*j,run,z] : [run,24*j,z]);
     };
     const width = corner ? 8 : 1;
+    const ring = (i,j,inner) => [point(i,j,inner),point(i,j+1,inner),point(i+1,j+1,inner),point(i+1,j,inner)];
+    // On a corner a strip from foot to crest has one paint, by the way it faces on the
+    // ground. Facets that chose for themselves would leave a stepped edge between two
+    // paints. On a straight run that edge is a line, so there the crest keeps its own art.
+    const whole = (points,inside,edge) => {
+        if (!corner) return 0;
+        const [x,y]=normalOf(points,inside), reach=Math.hypot(x,y);
+        return hidden([x/reach,y/reach,0],edge) ? Infinity : -Infinity;
+    };
+    const strips = Array.from({length:width},(_,j) => {
+        const a=ring(0,j,false), b=ring(0,j,true);
+        return [whole(a,b[0],ROUND),whole(b,a[0],0)];
+    });
     for (let i=0; i<8; i++) for (let j=0; j<width; j++) {
-        const ring = inner => [point(i,j,inner),point(i,j+1,inner),point(i+1,j+1,inner),point(i+1,j,inner)];
-        const a=ring(false), b=ring(true);
-        face(out,a,b[0]);
-        face(out,b,a[0],a);
-        if (!j) face(out,[a[0],a[3],b[3],b[0]],a[1]);
-        if (j===width-1) face(out,[a[1],a[2],b[2],b[1]],a[0]);
-        if (!i) face(out,[a[0],a[1],b[1],b[0]],a[2]);
-        if (i===7 && !corner) face(out,[a[3],a[2],b[2],b[3]],a[0]);
+        const a=ring(i,j,false), b=ring(i,j,true);
+        const wall=(points,inside,paint=points,edge=0)=>face(out,points,inside,twin(paint),BACK,edge);
+        wall(a,b[0],a,strips[j][0]);
+        wall(b,a[0],a,strips[j][1]);
+        if (!j) wall([a[0],a[3],b[3],b[0]],a[1]);
+        if (j===width-1) wall([a[1],a[2],b[2],b[1]],a[0]);
+        if (!i) wall([a[0],a[1],b[1],b[0]],a[2]);
+        if (i===7 && !corner) wall([a[3],a[2],b[2],b[3]],a[0]);
     }
 }
 
@@ -1175,7 +1335,8 @@ function pipe(out, n) {
         const a=j*Math.PI/8, b=(j+1)*Math.PI/8;
         const skin = r => [ring(i/steps,r,a),ring(i/steps,r,b),ring((i+1)/steps,r,b),ring((i+1)/steps,r,a)];
         const outer=skin(7), inner=skin(6);
-        face(out,outer,inner[0],skin(-7));
+        // The far side lies behind the near one in the art, at the same height.
+        face(out,outer,inner[0],outer,BACK,ROUND);
         face(out,inner,outer[0],outer);
         if (!i) face(out,[outer[0],outer[1],inner[1],inner[0]],outer[2]);
         if (i===steps-1) face(out,[outer[2],outer[3],inner[3],inner[2]],outer[0]);
@@ -1851,7 +2012,7 @@ export function detail(out, tag) {
     const set=Number(tag.slice(0,2)), n=Number(tag.slice(3));
     if (rails[tag]) railing(out,tag[2]==='L',rails[tag]);
     else if (rampRails[tag]) rampRail(out,tag);
-    else if (set===1 && tag[2]==='G' && n>=128 && n<=131) liftPad(out,n);
+    else if (/^01G(128|129|130|131)$/.test(liftTag(tag))) liftPad(out,Number(liftTag(tag).slice(3)),set===35);
     else if (['01L1','01L3','01R1','01R2'].includes(tag)) shaftPanel(out,tag);
     // Collision stops at the pool floor. The ripple diamond starts at
     // sprite row 9 (19 in the Astrodome), two pixels per vertical unit.

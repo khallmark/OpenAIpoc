@@ -36,7 +36,7 @@ The opening economy (G4) is fixed in [#151](https://github.com/khallmark/OpenAIp
 | Fix | Today | Original |
 | --- | --- | --- |
 | **BD14a+BD16** | A lost base kills everyone and every craft in it | People and craft move to the next base |
-| **BD08, BD04** | Organisation raids on bases need a reload; staff do not dilute the garrison | Both apply, so fixing them makes the game harder |
+| **BD08, BD04** | Matches: organisations raid bases without a reload, and staff dilute the garrison | Both apply |
 | **UFO_GROWTH_STOP + VC-10** | UFO growth stops at raid 8 and there is no retaliation | Growth stops at raid 6, then a mass assault |
 
 A victory on today's engine is not yet a victory over the 1997 game. 04 names the endgame fixes that must land before that claim.

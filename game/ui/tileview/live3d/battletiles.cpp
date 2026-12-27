@@ -117,6 +117,24 @@ std::unordered_map<int, int> liftSections(const std::unordered_set<int> &fields,
 	return sections;
 }
 
+// The blocks of a craft's hull: 1 to 20 in the sets of the recovery sites.
+bool hullBlock(const std::string &tag)
+{
+	return tag.size() > 3 && tag[0] == '5' && tag[1] >= '1' && tag[1] <= '8' && tag[2] == 'F' &&
+	       std::stoi(tag.substr(3)) >= 1 && std::stoi(tag.substr(3)) <= 20;
+}
+
+// Mirror model.js underStep(): whether a roof one storey up starts beside this full hull
+// block, over a part that is not hull.
+bool underStep(const std::unordered_set<int> &hulls, int index, Vec3<int> size)
+{
+	const int x = index % size.x, y = index / size.x % size.y, up = size.x * size.y;
+	auto open = [&](int side)
+	{ return !hulls.count(index + side) && hulls.count(index + side + up); };
+	return (x > 0 && open(-1)) || (x < size.x - 1 && open(1)) || (y > 0 && open(-size.x)) ||
+	       (y < size.y - 1 && open(size.x));
+}
+
 // Which way a corner rock face climbs in a straight run: an index into the faces, or -1.
 int rockRun(const std::unordered_map<int, int> &rocks, int index, Vec3<int> size)
 {
@@ -201,14 +219,30 @@ BattleTiles::BattleTiles(const std::string &pack, const std::string &pictures)
 	const int vertexCount = floats / 8;
 	for (const auto &row : data.get_child("meshes"))
 	{
-		std::vector<std::string> f;
-		for (const auto &field : row.second)
-			f.push_back(field.second.data());
-		auto n = [&](int i) { return std::stoi(f.at(i)); };
-		shapes.push_back({n(0), n(1), n(2) != 0, n(3) != 0, n(4), n(5), n(6), n(7), n(8), f.at(9)});
-		const auto &shape = shapes.back();
+		const auto f = fields(row.second);
+		auto n = [&](size_t i) { return std::stoi(f.at(i)->data()); };
+		// See ground/live.mjs: 1 is the field of a lift, 3 one with a rim, 2 a shape cut out.
+		const int kind = n(3);
+		shapes.push_back({n(0), n(1), n(2) != 0, kind == 1 || kind == 3, kind == 2, kind == 3, n(4),
+		                  n(5), n(6), n(7), n(8), f.size() > 10 ? n(10) : -1,
+		                  f.size() > 11 ? n(11) : -1, f.at(9)->data()});
+		auto &shape = shapes.back();
 		if (shape.start < 0 || shape.count < 0 || shape.start + shape.count > vertexCount)
 			throw std::runtime_error("Invalid shape in " + pack);
+		// A railing's model is the shape of its wall, and has the simpler levels of a prop. A pack
+		// from before lists none, and that railing keeps its full shape.
+		if (f.size() <= 12 || f.at(12)->empty())
+			continue;
+		shape.levels.push_back({shape.start, shape.count});
+		for (const auto &level : fields(*f.at(12)))
+		{
+			const auto g = fields(*level);
+			const GroundMesh::Level made{std::stoi(g.at(0)->data()), std::stoi(g.at(1)->data())};
+			if (made.start < 0 || made.count < 0 || made.start + made.count > vertexCount)
+				throw std::runtime_error("Invalid shape in " + pack);
+			shape.levels.push_back(made);
+			shape.errors.push_back(g.at(2)->get_value<float>());
+		}
 	}
 	auto known = [&](int shape)
 	{
@@ -225,14 +259,21 @@ BattleTiles::BattleTiles(const std::string &pack, const std::string &pictures)
 		                                f.at(3) == "1", f.at(5)};
 	}
 	for (const auto &shape : shapes)
-		for (int other : {shape.group, shape.loose, shape.underColumn, shape.onPad})
+		for (int other :
+		     {shape.group, shape.loose, shape.underColumn, shape.onPad, shape.square, shape.collar})
 			known(other);
 	tube = known(data.get<int>("tube"));
+	mouth = known(data.get<int>("mouth", tube));
 	joined = known(data.get<int>("joined"));
 	const auto ways = numbers(data.get_child("faces"));
 	for (size_t i = 0; i < faces.size(); i++)
 		faces[i] = known(ways.at(i));
 	loadProps(data.get_child("props"), pictures);
+	// Each shape with levels changes level on its own, as the tiles of one prop do.
+	int shared = int(pieces.size());
+	for (auto &shape : shapes)
+		if (!shape.levels.empty())
+			shape.shared = shared++;
 }
 
 int BattleTiles::piece(const boost::property_tree::ptree &levels,
@@ -261,12 +302,24 @@ int BattleTiles::piece(const boost::property_tree::ptree &levels,
 	{
 		const auto f = fields(row.second);
 		const auto &kind = f.at(0)->data();
-		if (kind != "screen" && kind != "lamp" && kind != "clear")
+		if (kind != "screen" && kind != "lamp" && kind != "clear" && kind != "spin")
 			throw std::runtime_error("Unknown prop motion " + kind + " in " + map.tileset);
 		made.moving.push_back({kind == "screen" ? GroundMesh::Screen
 		                       : kind == "lamp" ? GroundMesh::Lamp
+		                       : kind == "spin" ? GroundMesh::Spin
 		                                        : GroundMesh::Clear,
 		                       f.at(3)->get_value<float>(), shape(*f.at(1), *f.at(2))});
+		if (kind == "spin")
+		{
+			// Seven more numbers: see ground/live.mjs.
+			auto &turn = made.moving.back().turn;
+			for (int i = 0; i < 3; i++)
+			{
+				turn.pivot[i] = f.at(4 + i)->get_value<float>();
+				turn.axis[i] = f.at(7 + i)->get_value<float>();
+			}
+			turn.rate = f.at(10)->get_value<float>();
+		}
 	}
 	pieces.push_back(std::move(made));
 	return int(pieces.size()) - 1;
@@ -298,8 +351,10 @@ void BattleTiles::loadProps(const boost::property_tree::ptree &props, const std:
 		wholes.push_back(std::move(whole));
 		shared++;
 	}
-	for (auto [name, to] : {std::pair{"single", &singles}, {"fixtures", &fixtures}})
-		for (const auto &row : props.get_child(name))
+	const Tree none; // older packs have no stand-ins
+	for (auto [name, to] :
+	     {std::pair{"single", &singles}, {"fixtures", &fixtures}, {"standIns", &standIns}})
+		for (const auto &row : props.get_child(name, none))
 		{
 			const auto f = fields(row.second);
 			(*to)[f.at(0)->data()] = piece(*f.at(1), *f.at(2), shared++);
@@ -357,8 +412,8 @@ void BattleTiles::loadProps(const boost::property_tree::ptree &props, const std:
 	}
 }
 
-// Where two props could claim a tile, the one listed first gets it. A prop with a tile missing
-// or taken is left out, and its tiles keep their original shapes.
+// Where two props could claim a tile, the one listed first gets it. What is left of a prop that
+// is damaged or only partly discovered comes last, and the place where most of it stands wins.
 std::unordered_map<int, int> BattleTiles::props(const std::vector<uint32_t> &records,
                                                 Vec3<int> size) const
 {
@@ -377,46 +432,105 @@ std::unordered_map<int, int> BattleTiles::props(const std::vector<uint32_t> &rec
 			found[i] = single->second;
 	}
 	std::unordered_set<int> taken;
-	std::vector<std::pair<int, int>> members;
+	using Members = std::vector<std::pair<int, int>>;
+	// The tiles that stand where this prop has them when its tile "from" is at "start".
+	const auto standing =
+	    [&](const Whole &whole, const Whole::Tile &from, int start, bool &complete)
+	{
+		Members members;
+		complete = true;
+		for (const auto &tile : whole.tiles)
+		{
+			const auto p =
+			    Vec3<int>{start % size.x, start / size.x % size.y, start / (size.x * size.y)} +
+			    tile.origin - from.origin;
+			const int i = (p.z * size.y + p.y) * size.x + p.x;
+			const bool inside =
+			    p.x >= 0 && p.y >= 0 && p.z >= 0 && p.x < size.x && p.y < size.y && p.z < size.z;
+			const auto there = inside ? at.find(i) : at.end();
+			if (there != at.end() && tile.tags.count(*there->second) && !taken.count(i))
+				members.push_back({i, tile.piece});
+			else if (!tile.optional)
+				complete = false;
+		}
+		return members;
+	};
+	const auto claim = [&](const Members &members)
+	{
+		for (auto [i, piece] : members)
+		{
+			taken.insert(i);
+			found[i] = piece;
+		}
+	};
+	bool complete;
 	for (const auto &whole : wholes)
 	{
 		const auto &anchor = whole.tiles[whole.anchor];
 		for (const auto &tag : anchor.tags)
+			if (const auto starts = cells.find(tag); starts != cells.end())
+				for (int start : starts->second)
+					if (const auto members = standing(whole, anchor, start, complete); complete)
+						claim(members);
+	}
+
+	struct Rest
+	{
+		const Whole *whole;
+		const Whole::Tile *from;
+		int start;
+		size_t count;
+	};
+	std::vector<Rest> rests;
+	for (const auto &whole : wholes)
+		for (const auto &tile : whole.tiles)
+			for (const auto &tag : tile.tags)
+				if (const auto starts = cells.find(tag); starts != cells.end())
+					for (int start : starts->second)
+						if (!found.count(start))
+							rests.push_back({&whole, &tile, start,
+							                 standing(whole, tile, start, complete).size()});
+	std::stable_sort(rests.begin(), rests.end(),
+	                 [](const Rest &a, const Rest &b) { return a.count > b.count; });
+	for (const auto &rest : rests)
+		if (!found.count(rest.start))
+			claim(standing(*rest.whole, *rest.from, rest.start, complete));
+	return found;
+}
+
+BattleTiles::Made BattleTiles::made(int kind, int number) const
+{
+	constexpr int WIDTH = 64, HEIGHT = 80, BLOCK = 8;
+	const auto &part = parts.at(kind * 256 + number);
+	const Vec2<int> corner{part.sprite % 32 * WIDTH, part.sprite / 32 * HEIGHT};
+	Made found;
+	if (part.shape < 0 || corner.y + HEIGHT > map.atlasSize.y)
+		return found;
+	std::array<int, 256> count{};
+	// The picture is 48 by 64. Swatches for other surfaces share its cell.
+	for (int top = 16; top < HEIGHT; top += BLOCK)
+		for (int left = 8; left < WIDTH - 8; left += BLOCK)
 		{
-			const auto starts = cells.find(tag);
-			if (starts == cells.end())
-				continue;
-			for (int start : starts->second)
+			Vec3<float> sum{0, 0, 0};
+			int painted = 0;
+			for (int n = 0; n < BLOCK * BLOCK; n++)
 			{
-				members.clear();
-				bool complete = true;
-				for (const auto &tile : whole.tiles)
+				const size_t i = size_t(corner.y + top + n / BLOCK) * map.atlasSize.x + corner.x +
+				                 left + n % BLOCK;
+				// The clear texels of a pane are marked as glass too.
+				if (i < map.materials.size())
+					count[map.materials[i]]++;
+				if (const auto &texel = map.atlas[i]; texel.a > 128)
 				{
-					const auto p = Vec3<int>{start % size.x, start / size.x % size.y,
-					                         start / (size.x * size.y)} +
-					               tile.origin - anchor.origin;
-					const int i = (p.z * size.y + p.y) * size.x + p.x;
-					const bool inside = p.x >= 0 && p.y >= 0 && p.z >= 0 && p.x < size.x &&
-					                    p.y < size.y && p.z < size.z;
-					const auto there = inside ? at.find(i) : at.end();
-					if (there != at.end() && tile.tags.count(*there->second) && !taken.count(i))
-						members.push_back({i, tile.piece});
-					else if (!tile.optional)
-					{
-						complete = false;
-						break;
-					}
-				}
-				if (!complete)
-					continue;
-				for (auto [i, piece] : members)
-				{
-					taken.insert(i);
-					found[i] = piece;
+					sum += Vec3<float>{texel.r, texel.g, texel.b} / 255.f;
+					painted++;
 				}
 			}
+			if (painted > BLOCK * BLOCK / 4)
+				found.paints.push_back(sum / float(painted));
 		}
-	}
+	const auto most = std::max_element(count.begin() + 1, count.end());
+	found.material = *most ? int(most - count.begin()) : 0;
 	return found;
 }
 
@@ -431,10 +545,11 @@ void BattleTiles::place(const OABattleFrame &frame)
 	const int plane = size.x * size.y;
 	std::vector<uint32_t> records;
 	records.reserve(frame.partCount);
-	std::set<int> fans;
+	std::set<int> fans, rims;
 	std::unordered_set<int> columns, fields;
 	walls.clear();
 	std::unordered_map<int, int> pads, rocks;
+	std::unordered_set<int> hulls;
 	std::vector<uint8_t> occupied(size_t(plane) * size.z);
 	for (int n = 0; n < frame.partCount; n++)
 	{
@@ -453,12 +568,16 @@ void BattleTiles::place(const OABattleFrame &frame)
 			columns.insert(i);
 		if (tag[2] == 'G' && shape.onPad >= 0)
 			pads[i] = shape.onPad;
-		if (tag == "01G131")
+		if (shape.effect == "lift")
 			fans.insert(i);
+		if (hullBlock(tag))
+			hulls.insert(i);
 		if (faces[0] >= 0 && (tag == "51F102" || tag == "51F105" || tag == "51F106" ||
 		                      tag == "51F108" || tag == "52F107"))
 			rocks[i] = std::stoi(tag.substr(3));
-		if (shape.field || tag == "15F60" || tag == "15F61" || tag == "15F62" || tag == "15F64")
+		if (shape.rim)
+			rims.insert(i);
+		if (shape.field)
 			fields.insert(i * 4 + p.kind);
 		records.push_back(uint32_t(i) * 1024 + id);
 	}
@@ -499,21 +618,29 @@ void BattleTiles::place(const OABattleFrame &frame)
 			    rock != rocks.end() && (rock->second == 106 || rock->second == 108))
 				if (int way = rockRun(rocks, i, size); way >= 0 && faces[way] >= 0)
 					shape = faces[way];
+		if (kind == OA_FEATURE && shapes[part.shape].square >= 0 && underStep(hulls, i, size))
+			shape = shapes[part.shape].square;
 		if (auto section = sections.find(i * 4 + kind); section != sections.end())
 		{
-			shape = section->second < 0 ? joined : tube;
+			const int at = section->second;
+			const bool rim =
+			    at >= 0 && (rims.count(at) || rims.count(at + 1) || rims.count(at + size.x));
+			shape = at < 0 ? joined : rim ? mouth : tube;
 			if (section->second >= 0)
 				cell = {section->second % size.x, section->second / size.x % size.y,
 				        section->second / plane, cell[3]};
 		}
 		const auto &drawn = shapes[shape];
-		if (drawn.field)
+		if (drawn.field || drawn.cut)
 			cell[3] |= 4;
 		if (drawn.texture >= 0)
 			cell[3] = drawn.texture * 8 + kind;
 		const bool slab = plain(cell[3] >> 3);
 		const auto prop = kind == OA_FEATURE ? drawnProps.find(i) : drawnProps.end();
-		const int piece = prop == drawnProps.end() ? -1 : prop->second;
+		const auto standIn = standIns.find(part.tag);
+		const int piece = standIn != standIns.end()  ? standIn->second
+		                  : prop != drawnProps.end() ? prop->second
+		                                             : -1;
 		const auto hung = kind == OA_LEFT_WALL || kind == OA_RIGHT_WALL ? fixtures.find(part.tag)
 		                                                                : fixtures.end();
 		const int fixture = hung == fixtures.end() ? -1 : hung->second;
@@ -542,7 +669,7 @@ void BattleTiles::place(const OABattleFrame &frame)
 				    {run.slab ? 0 : shape.start, run.slab ? CONCRETE_SLAB : shape.count,
 				     int(run.cells.size()), z, map.instances.size() * sizeof(map.instances[0]),
 				     shape.glass, shape.effect});
-				const auto fit = [&](const Piece &piece)
+				const auto fit = [&](const auto &piece)
 				{
 					auto &batch = map.batches.back();
 					batch.start = piece.levels[0].start;
@@ -554,16 +681,21 @@ void BattleTiles::place(const OABattleFrame &frame)
 					}
 					batch.shared = piece.shared;
 				};
+				// A railing stands at one of its model's levels, like a prop. Falling, it keeps
+				// the full shape.
+				if (!run.slab && !shape.levels.empty())
+					fit(shape);
 				if (run.piece >= 0)
 				{
 					const auto &piece = pieces[run.piece];
 					fit(piece);
 					auto &batch = map.batches.back();
-					for (const auto &[motion, alpha, part] : piece.moving)
+					for (const auto &[motion, alpha, part, turn] : piece.moving)
 						map.moving.push_back({motion,
 						                      alpha,
 						                      {part.start, part.count, batch.copies, z,
-						                       batch.offset, false, batch.effect}});
+						                       batch.offset, false, batch.effect},
+						                      turn});
 					// The prop has nothing in this tile. A count of 0 would draw its sprite.
 					if (!batch.count)
 						batch.copies = 0;
@@ -573,6 +705,14 @@ void BattleTiles::place(const OABattleFrame &frame)
 					map.batches.push_back({0, 0, int(run.cells.size()), z,
 					                       map.instances.size() * sizeof(map.instances[0])});
 					fit(pieces[run.fixture]);
+				}
+				// The rim of a lift is solid. The light in it is drawn later, with the glass.
+				if (shape.collar >= 0)
+				{
+					const auto &collar = shapes[shape.collar];
+					map.batches.push_back({collar.start, collar.count, int(run.cells.size()), z,
+					                       map.instances.size() * sizeof(map.instances[0]), false,
+					                       collar.effect});
 				}
 				map.instances.insert(map.instances.end(), run.cells.begin(), run.cells.end());
 			}
@@ -613,7 +753,21 @@ void BattleTiles::move(const OABattleFrame &frame)
 			else if (moving.open > .5f)
 				continue;
 		}
-		map.loose.push_back({cell, shape.start, shape.count});
+		const auto standIn = standIns.find(part.tag);
+		const auto drawn = standIn == standIns.end() ? GroundMesh::Level{shape.start, shape.count}
+		                                             : pieces[standIn->second].levels[0];
+		map.loose.push_back({cell, drawn.start, drawn.count});
+		if (moving.kind == OA_LEFT_WALL || moving.kind == OA_RIGHT_WALL)
+		{
+			const auto hung = fixtures.find(part.tag);
+			if (hung != fixtures.end())
+			{
+				const auto &fixture = pieces[hung->second].levels.front();
+				map.loose.push_back({cell, fixture.start, fixture.count});
+			}
+		}
+		if (shape.collar >= 0)
+			map.loose.push_back({cell, shapes[shape.collar].start, shapes[shape.collar].count});
 	}
 }
 } // namespace OpenApoc

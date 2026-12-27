@@ -29,6 +29,7 @@ void Builder::roads()
 	{
 		bool deck = kind == Kind::Deck;
 		auto sheetData = sheet(deck ? 48 : 144, deck ? 104 : 144);
+		scene.prints.back().picture = Street;
 		auto weathered = [&](int x, int y) { return sprite(178, 32 + x - y, 16 + (x + y) / 2); };
 		auto sidewalk = [&](double s, double d)
 		{
@@ -109,15 +110,18 @@ void Builder::roads()
 	{
 		const int t = tile(p);
 		const bool hill = t >= 60 && t <= 71;
-		if (!hill && (t < 14 || t > 55 || t == 33 || (t >= 35 && t <= 38) || t == 42 || t == 53) &&
-		    (t < 178 || t > 193) && (t < 937 || t > 940))
+		if (!hill && (t < 14 || t > 59) && (t < 178 || t > 194) && (t < 937 || t > 940) &&
+		    (t < 947 || t > 951) && (t < 953 || t > 956))
+			continue;
+		const auto name = "scenery-" + std::to_string(t);
+		if (!hasAuthored(name))
 			continue;
 		auto &m = models[t];
 		if (!m)
 		{
 			auto pictures = paving;
 			pictures["tile"] = texels(t);
-			m = authored("scenery-" + std::to_string(t), pictures);
+			m = authored(name, pictures);
 			m->receiveShadows = !hill;
 		}
 		place(m, p);

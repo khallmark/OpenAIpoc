@@ -16,11 +16,13 @@
 #include "framework/filesystem.h"
 #include "framework/framework.h"
 #include "game/state/battle/ai/aidecision.h"
+#include "game/state/battle/ai/unitaihelper.h"
 #include "game/state/battle/battle.h"
 #include "game/state/battle/battledoor.h"
 #include "game/state/battle/battlemappart.h"
 #include "game/state/battle/battlescanner.h"
 #include "game/state/battle/battleunit.h"
+#include "game/state/battle/battleunitmission.h"
 #include "game/state/city/building.h"
 #include "game/state/city/city.h"
 #include "game/state/city/vehicle.h"
@@ -38,6 +40,7 @@
 #include "library/strings_format.h"
 #include "tests/test_helpers.h"
 #include <algorithm>
+#include <glm/glm.hpp>
 #include <stdexcept>
 #include <tuple>
 #ifdef _WIN32
@@ -428,6 +431,83 @@ static bool test_only_a_won_recovery_unlocks()
 	return true;
 }
 
+// TACP.EXE file 0x10EA18: speed gains half of what stamina does, up to 5, and bravery needs kills
+// worth six times its tens
+static bool test_battle_experience()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::UfoRecovery);
+	auto unit = makeUnit(state, battle, state.getPlayer(), {&state, "AGENTTYPE_X-COM_AGENT_HUMAN"});
+	auto &stats = unit->agent->current_stats;
+	const auto speedGain = [&](int staminaSpent)
+	{
+		stats.stamina = 500;
+		stats.speed = 50;
+		unit->experience.staminaSpent = staminaSpent;
+		unit->processExperience(state);
+		TEST_CHECK(stats.stamina == 500 + staminaSpent / 500 * 10, "{0} spent: stamina {1}",
+		           staminaSpent, stats.stamina);
+		return stats.speed - 50;
+	};
+	const std::vector<std::pair<int, int>> speeds = {{499, 0},  {500, 0},  {1000, 1}, {1500, 1},
+	                                                 {2000, 2}, {5000, 5}, {9000, 5}};
+	for (const auto &[spent, gain] : speeds)
+	{
+		const int got = speedGain(spent);
+		TEST_CHECK(got == gain, "{0} stamina spent gives {1} speed, not {2}", spent, got, gain);
+	}
+	unit->experience.staminaSpent = 0;
+	const auto braveryAfter = [&](int bravery, int killScore)
+	{
+		stats.bravery = bravery;
+		unit->experience.killScore = killScore;
+		unit->processExperience(state);
+		return stats.bravery;
+	};
+	TEST_CHECK(braveryAfter(30, 17) == 30, "kills worth 17 raise bravery 30");
+	TEST_CHECK(braveryAfter(30, 18) == 40, "kills worth 18 do not raise bravery 30");
+	TEST_CHECK(braveryAfter(100, 90) == 100, "bravery passes 100");
+	TEST_CHECK(braveryAfter(0, 90) == 0, "a unit without bravery finds some");
+	state.current_battle = nullptr;
+	return true;
+}
+
+// UFO2P.EXE file 0x11484C: only the craft sent to a crash carries loot away, but any craft docked
+// at a mission building does
+static bool test_only_the_craft_sent_salvages_a_ufo()
+{
+	auto &state = *g_state;
+	StateRef<City> city{&state, "CITYMAP_HUMAN"};
+	StateRef<VehicleType> carrier{&state, "VEHICLETYPE_VALKYRIE_INTERCEPTOR"};
+	const auto craft = [&](StateRef<Organisation> owner)
+	{
+		auto v = city->createVehicle(state, carrier, owner);
+		v->position = {50, 50, 5};
+		return StateRef<Vehicle>{&state, Vehicle::getId(state, v)};
+	};
+	const auto sent = craft(state.getPlayer());
+	const auto second = craft(state.getPlayer());
+	auto battle = makeBattle(state, Battle::MissionType::UfoRecovery);
+	battle->player_craft = sent;
+	battle->mission_location_vehicle = craft(state.getAliens());
+	auto salvagers = Battle::getPlayerVehicles(state);
+	TEST_CHECK(salvagers.size() == 1 && salvagers.front() == sent,
+	           "{0} craft salvage one crashed UFO", salvagers.size());
+
+	auto site = mksp<Building>();
+	site->owner = state.getAliens();
+	site->currentVehicles.insert(sent);
+	site->currentVehicles.insert(second);
+	state.buildings["BUILDING_TEST_SALVAGE"] = site;
+	battle->mission_type = Battle::MissionType::AlienExtermination;
+	battle->mission_location_building = {&state, "BUILDING_TEST_SALVAGE"};
+	salvagers = Battle::getPlayerVehicles(state);
+	TEST_CHECK(salvagers.size() == 2, "{0} of 2 craft at the building take loot home",
+	           salvagers.size());
+	state.current_battle = nullptr;
+	return true;
+}
+
 static bool test_building_battle_aliens_do_not_return()
 {
 	auto &state = *g_state;
@@ -775,6 +855,416 @@ static bool test_a_part_is_wounded_once_by_the_whole_hit()
 	return true;
 }
 
+// FUN_0005B4DC in real time, FUN_000BB7AC in turn based mode
+static bool test_weight_and_leg_wounds_slow_units()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	auto load = mksp<AEquipmentType>();
+	load->id = "AEQUIPMENTTYPE_TEST_LOAD";
+	state.agent_equipment[load->id] = load;
+	struct Case
+	{
+		UString type;
+		int weight, wounds, speed, timeUnits;
+	};
+	// Strength 10 and 66 time units, which is a speed of 8. The expected values come from the
+	// original's formula: 66 x (1600 - L x L) / (1600 + L x L), and the same for 8.
+	const std::vector<Case> cases = {{"AGENTTYPE_X-COM_AGENT_HUMAN", 0, 0, 8, 66},
+	                                 {"AGENTTYPE_X-COM_AGENT_HUMAN", 0, 1, 7, 56},
+	                                 {"AGENTTYPE_X-COM_AGENT_HUMAN", 0, 3, 7, 56},
+	                                 {"AGENTTYPE_X-COM_AGENT_HUMAN", 20, 0, 5, 40},
+	                                 {"AGENTTYPE_X-COM_AGENT_HUMAN", 30, 0, 2, 18},
+	                                 {"AGENTTYPE_X-COM_AGENT_HUMAN", 30, 1, 1, 10},
+	                                 {"AGENTTYPE_X-COM_AGENT_HUMAN", 36, 0, 1, 10},
+	                                 {"AGENTTYPE_ANTHROPOD", 0, 1, 7, 56},
+	                                 {"AGENTTYPE_MULTIWORM", 0, 1, 8, 66}};
+	int index = 0;
+	for (const auto &c : cases)
+	{
+		auto unit = makeUnit(state, battle, state.getAliens(), {&state, c.type});
+		auto &agent = *unit->agent;
+		agent.equipment.clear();
+		agent.current_stats.strength = 10;
+		agent.current_stats.speed = 66;
+		load->weight = c.weight;
+		auto item = mksp<AEquipment>();
+		item->type = {&state, load->id};
+		agent.equipment.push_back(item);
+		agent.updateModifiedStats();
+		unit->fatalWounds[BodyPart::Legs] = c.wounds;
+		unit->fatalWounds[BodyPart::Body] = 1;
+		unit->beginTurn(state);
+		TEST_CHECK(unit->getMovementSpeed() == c.speed, "case {0}: speed {1}, want {2}", index,
+		           unit->getMovementSpeed(), c.speed);
+		TEST_CHECK(unit->initialTU == c.timeUnits, "case {0}: {1} time units, want {2}", index,
+		           unit->initialTU, c.timeUnits);
+		index++;
+	}
+	state.agent_equipment.erase(load->id);
+	state.current_battle = nullptr;
+	return true;
+}
+
+// 0x662A8 bleeds every 100 ticks. FUN_000A5498 closes a wound after 150 ticks of standing still.
+static bool test_wounds_bleed_while_a_medikit_closes_them()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	auto unit = makeUnit(state, battle, state.getPlayer(), findSoldierType(state));
+	auto &stats = unit->agent->modified_stats;
+	unit->agent->current_stats.health = stats.health = 100;
+	unit->fatalWounds[BodyPart::Legs] = 2;
+	unit->fatalWounds[BodyPart::Body] = 1;
+	TEST_REQUIRE((bool)unit->agent->addEquipmentByType(state, {&state, "AEQUIPMENTTYPE_MEDI-KIT"},
+	                                                   EquipmentSlotType::RightHand, true),
+	             "no medi-kit in hand");
+	// Original ticks to health and leg wounds. The medi-kit starts at 300, a step at 500 restarts
+	// it.
+	const std::map<int, std::pair<int, int>> want = {
+	    {99, {100, 2}}, {100, {97, 2}}, {300, {91, 2}}, {449, {88, 2}}, {450, {93, 1}},
+	    {500, {91, 1}}, {649, {89, 1}}, {650, {94, 0}}, {700, {93, 0}}};
+	for (int tick = 1; tick <= 700; tick++)
+	{
+		unit->current_movement_state = tick == 500 ? MovementState::Normal : MovementState::None;
+		unit->updateStateAndStats(state, vanillaTicks(1));
+		if (want.count(tick))
+		{
+			const auto [health, wounds] = want.at(tick);
+			TEST_CHECK(stats.health == health && unit->fatalWounds[BodyPart::Legs] == wounds,
+			           "tick {0}: health {1} and {2} leg wounds, want {3} and {4}", tick,
+			           stats.health, unit->fatalWounds[BodyPart::Legs], health, wounds);
+		}
+		if (tick == 300)
+		{
+			unit->useMedikit(state, BodyPart::Legs);
+		}
+	}
+	state.current_battle = nullptr;
+	return true;
+}
+
+// FUN_000B2EC4 every 100 ticks in real time, FUN_000C1B08 when a side's turn starts.
+static bool test_low_morale_brings_panic_and_recovery()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	// The player could not fire the gun before researching it
+	auto unit = makeUnit(state, battle, state.getAliens(), findSoldierType(state));
+	auto &morale = unit->agent->modified_stats.morale;
+	auto &equipment = unit->agent->equipment;
+	auto check = [&](bool turnBased)
+	{
+		if (turnBased)
+		{
+			unit->beginTurn(state);
+		}
+		else
+		{
+			unit->updateMorale(state, vanillaTicks(100));
+		}
+	};
+	struct Case
+	{
+		bool turnBased;
+		bool armed;
+		int morale;
+		// Out of 1000
+		int freeze;
+		int run;
+		int berserk;
+	};
+	const std::vector<Case> cases = {
+	    {false, true, 0, 400, 300, 300}, {false, false, 0, 700, 300, 0},
+	    {false, true, 4, 0, 610, 261},   {false, true, 20, 0, 355, 0},
+	    {false, true, 30, 0, 32, 0},     {false, true, 31, 0, 0, 0},
+	    {true, true, 0, 400, 300, 300},  {true, true, 20, 0, 512, 0},
+	    {true, true, 30, 0, 268, 0},     {true, true, 31, 0, 0, 0}};
+	const int tries = 4000;
+	state.rng.seed(1);
+	for (const auto &c : cases)
+	{
+		battle->mode = c.turnBased ? Battle::Mode::TurnBased : Battle::Mode::RealTime;
+		while (!equipment.empty())
+		{
+			unit->agent->removeEquipment(state, equipment.front());
+		}
+		if (c.armed)
+		{
+			auto gun =
+			    unit->agent->addEquipmentByType(state, {&state, "AEQUIPMENTTYPE_DISRUPTOR_GUN"},
+			                                    EquipmentSlotType::RightHand, true);
+			TEST_REQUIRE(gun && gun->canFire(state), "no working gun in hand");
+		}
+		std::map<MoraleState, int> count;
+		for (int i = 0; i < tries; i++)
+		{
+			unit->moraleState = MoraleState::Normal;
+			unit->moraleTicksAccumulated = 0;
+			morale = c.morale;
+			check(c.turnBased);
+			count[unit->moraleState]++;
+			const int want = c.morale + (c.turnBased && c.morale <= 30 ? 10 : 0);
+			TEST_REQUIRE(morale == want, "morale {0} became {1}, want {2}", c.morale, morale, want);
+		}
+		auto near = [&](MoraleState which, int want)
+		{ return std::abs(count[which] * 1000 / tries - want) <= (want ? 35 : 0); };
+		TEST_CHECK(near(MoraleState::PanicFreeze, c.freeze) && near(MoraleState::PanicRun, c.run) &&
+		               near(MoraleState::Berserk, c.berserk),
+		           "turn based {0}, armed {1}, morale {2}: froze {3}, ran {4}, berserk {5} of {6}",
+		           c.turnBased, c.armed, c.morale, count[MoraleState::PanicFreeze],
+		           count[MoraleState::PanicRun], count[MoraleState::Berserk], tries);
+	}
+
+	for (const bool turnBased : {false, true})
+	{
+		battle->mode = turnBased ? Battle::Mode::TurnBased : Battle::Mode::RealTime;
+		unit->moraleState = MoraleState::PanicFreeze;
+		morale = 0;
+		unit->facing = {0, 1};
+		unit->addMission(state,
+		                 BattleUnitMission::turn(*unit, unit->position + Vec3<float>{1, 1, 0}));
+		unit->beginTurning(state, {1, 1});
+		const std::vector<int> want =
+		    turnBased ? std::vector<int>{20, 60} : std::vector<int>{5, 10, 15, 20, 25, 30, 55};
+		for (const int next : want)
+		{
+			TEST_CHECK(unit->moraleState != MoraleState::Normal, "panic ended before morale {0}",
+			           next);
+			check(turnBased);
+			TEST_CHECK(morale == next, "turn based {0}: morale {1}, want {2}", turnBased, morale,
+			           next);
+		}
+		TEST_CHECK(unit->moraleState == MoraleState::Normal, "panic did not end above 30");
+		TEST_CHECK(unit->facing == unit->goalFacing || !unit->missions.empty(),
+		           "turn based {0}: panic ended halfway through a turn and left the unit there",
+		           turnBased);
+	}
+	state.current_battle = nullptr;
+	return true;
+}
+
+// FUN_000B38DC: what a wound costs its victim, and what a death does to friend and foe.
+static bool test_wounds_and_deaths_move_morale()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	const auto soldier = findSoldierType(state);
+	auto recruit = [&](StateRef<Organisation> owner, int squad, Rank rank, int bravery)
+	{
+		auto unit = makeUnit(state, battle, owner, soldier);
+		unit->squadNumber = squad;
+		unit->agent->rank = rank;
+		unit->agent->modified_stats.bravery = bravery;
+		unit->agent->current_stats.health = unit->agent->modified_stats.health = 50;
+		unit->agent->modified_stats.morale = 90;
+		return unit;
+	};
+	auto player = state.getPlayer();
+	auto victim = recruit(player, 0, Rank::Sergeant, 50);
+	auto mate = recruit(player, 0, Rank::Rookie, 50);
+	auto brave = recruit(player, 0, Rank::Rookie, 100);
+	auto captain = recruit(player, 1, Rank::Captain, 50);
+	auto led = recruit(player, 1, Rank::Rookie, 10);
+	auto android = recruit(player, 0, Rank::Rookie, 0);
+	auto enemy = recruit(state.getAliens(), 0, Rank::Rookie, 50);
+	auto morale = [](const sp<BattleUnit> &u) { return u->agent->modified_stats.morale; };
+
+	victim->applyDamageDirect(state, 10, false, BodyPart::Body, 0);
+	TEST_CHECK(morale(victim) == 80, "a wound of 10 out of 50 left morale {0}, want 80",
+	           morale(victim));
+
+	victim->agent->modified_stats.health = 0;
+	victim->spreadMoraleForLoss(state);
+	// Rank 3 + 4 = 7 against 7 + 5 left: 58 before bravery
+	const std::vector<std::tuple<UString, sp<BattleUnit>, int>> want = {
+	    {"squad mate", mate, 90 - 69}, {"brave squad mate", brave, 90 - 34},
+	    {"captain", captain, 90 - 46}, {"led by a captain", led, 90 - 64},
+	    {"android", android, 90},      {"enemy", enemy, 90 + 7}};
+	for (const auto &[who, unit, left] : want)
+	{
+		TEST_CHECK(morale(unit) == left, "{0}: morale {1}, want {2}", who, morale(unit), left);
+	}
+	state.current_battle = nullptr;
+	return true;
+}
+
+// 0xB8F9B: a side's turn starts by turning the time units it left over into stamina.
+static bool test_unspent_time_units_give_stamina_back()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	battle->mode = Battle::Mode::TurnBased;
+	auto unit = makeUnit(state, battle, state.getPlayer(), findSoldierType(state));
+	auto &agent = *unit->agent;
+	struct Case
+	{
+		int most;
+		int left;
+		int stamina;
+		int want;
+	};
+	// Stamina is ten times the original's. Out of 40 time units.
+	const std::vector<Case> cases = {
+	    {1000, 40, 200, 310},  {1000, 20, 200, 250},  {1000, 4, 200, 210},  {1000, 3, 200, 200},
+	    {1000, 0, 200, 200},   {1270, 40, 200, 310},  {1280, 40, 200, 420}, {1920, 20, 200, 350},
+	    {1000, 40, 950, 1000}, {2550, 40, 1000, 1330}};
+	for (const auto &c : cases)
+	{
+		agent.current_stats.stamina = c.most;
+		agent.modified_stats.stamina = c.stamina;
+		unit->initialTU = 40;
+		agent.modified_stats.time_units = c.left;
+		unit->updateTB(state);
+		TEST_CHECK(agent.modified_stats.stamina == c.stamina, "the round itself gave {0} stamina",
+		           agent.modified_stats.stamina - c.stamina);
+		agent.modified_stats.stamina = c.stamina;
+		unit->beginTurn(state);
+		TEST_CHECK(agent.modified_stats.stamina == c.want,
+		           "{0} of {1} stamina and {2} of 40 time units: {3}, want {4}", c.stamina, c.most,
+		           c.left, agent.modified_stats.stamina, c.want);
+	}
+	state.current_battle = nullptr;
+	return true;
+}
+
+// FUN_000B8C50 runs 400 ticks for every unit when the last side has had its turn. 0x3FE15: a
+// medi-kit gives no health back in this mode.
+static bool test_turn_based_rounds_run_400_ticks()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	battle->mode = Battle::Mode::TurnBased;
+	auto unit = makeUnit(state, battle, state.getPlayer(), findSoldierType(state));
+	auto &agent = *unit->agent;
+	agent.current_stats.health = agent.modified_stats.health = 100;
+	unit->fatalWounds[BodyPart::Body] = 2;
+	unit->stunDamage = 20;
+	agent.equipment.clear();
+	auto carry = [&](const UString &id, int ammo)
+	{
+		auto item = mksp<AEquipment>();
+		item->type = {&state, id};
+		item->ammo = ammo;
+		agent.equipment.push_back(item);
+		return item;
+	};
+	auto shield = carry("AEQUIPMENTTYPE_PERSONAL_DISRUPTOR_SHIELD", 40);
+	auto gun = carry("AEQUIPMENTTYPE_DISRUPTOR_GUN", 5);
+	unit->updateDisruptorShield(state, 0);
+
+	battle->endTurn(state);
+	TEST_CHECK(agent.modified_stats.health == 100 && unit->stunDamage == 20 && shield->ammo == 40 &&
+	               gun->ammo == 5,
+	           "something changed before the last side had its turn");
+	battle->endTurn(state);
+	TEST_CHECK(agent.modified_stats.health == 92, "health {0}, want 100 - 4 x 2",
+	           agent.modified_stats.health);
+	TEST_CHECK(unit->stunDamage == 9, "stun {0}, want 20 - 11", unit->stunDamage);
+	TEST_CHECK(shield->ammo == 51, "shield {0}, want 40 + 11", shield->ammo);
+	TEST_CHECK(gun->ammo == 16, "gun {0}, want 5 + 11", gun->ammo);
+
+	const int timeUnits = agent.modified_stats.time_units;
+	TEST_REQUIRE(unit->useMedikit(state, BodyPart::Body), "could not use the medi-kit");
+	TEST_CHECK(agent.modified_stats.health == 92 && unit->fatalWounds[BodyPart::Body] == 1 &&
+	               agent.modified_stats.time_units == timeUnits - timeUnits * 150 / 400,
+	           "health {0}, {1} wounds, {2} of {3} time units", agent.modified_stats.health,
+	           unit->fatalWounds[BodyPart::Body], agent.modified_stats.time_units, timeUnits);
+	state.current_battle = nullptr;
+	return true;
+}
+
+// 0x5DE8F and FUN_000220AC
+static bool test_enzyme_eats_armour_then_items()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	auto enzyme = makeExactDamage(state, "ENZYME", DamageType::EffectType::Enzyme);
+	auto step = [&](const sp<BattleUnit> &unit, int ticks)
+	{ unit->updateStateAndStats(state, vanillaTicks(ticks)); };
+
+	auto soldier = makeSturdyUnit(state, battle, state.getPlayer(), findSoldierType(state), 1000);
+	soldier->agent->equipment.clear();
+	auto armour = soldier->agent->addEquipmentByType(
+	    state, {&state, "AEQUIPMENTTYPE_MEGAPOL_BODY_ARMOR"}, true);
+	TEST_REQUIRE((bool)armour, "no body armour on the soldier");
+	armour->armor = 100;
+	auto carry = [&](const UString &name, StateRef<Organisation> maker)
+	{
+		auto type = mksp<AEquipmentType>();
+		type->id = "AEQUIPMENTTYPE_TEST_" + name;
+		type->equipscreen_size = {1, 2};
+		type->manufacturer = maker;
+		state.agent_equipment[type->id] = type;
+		auto item = mksp<AEquipment>();
+		item->type = {&state, type->id};
+		item->armor = 1000;
+		soldier->agent->equipment.push_back(item);
+		return item;
+	};
+	auto item = carry("HUMAN_ITEM", state.getPlayer());
+	auto alienItem = carry("ALIEN_ITEM", state.getAliens());
+	soldier->applyDamage(state, 18, enzyme, BodyPart::Body, DamageSource::Blast, {});
+	step(soldier, 5);
+	TEST_CHECK(armour->armor == 100, "armour {0} before the first step", armour->armor);
+	step(soldier, 1);
+	TEST_CHECK(armour->armor == 82, "armour {0}, want 100 - 18", armour->armor);
+	step(soldier, 30);
+	TEST_CHECK(armour->armor == 7 && item->armor == 1000,
+	           "armour {0} and item {1}, want 7 and 1000", armour->armor, item->armor);
+	// 12 against 7 leaves 5: 2 for each of the item's 2 squares
+	step(soldier, 6);
+	TEST_CHECK(!soldier->agent->getArmor(BodyPart::Body) && item->armor == 996,
+	           "item {0}, want 996 and no armour left", item->armor);
+	step(soldier, 6);
+	TEST_CHECK(item->armor == 986 && alienItem->armor == 1000,
+	           "items {0} and {1}, want 986 and an untouched alien item", item->armor,
+	           alienItem->armor);
+
+	auto alien =
+	    makeSturdyUnit(state, battle, state.getAliens(), {&state, "AGENTTYPE_ANTHROPOD"}, 1000);
+	for (auto &part : alien->remainingNaturalArmour)
+	{
+		part.second = 50;
+	}
+	alien->applyDamage(state, 18, enzyme, BodyPart::Body, DamageSource::Blast, {});
+	step(alien, 6);
+	// The hit itself wears 18 x 3 / 50 = 1 off the body.
+	const std::map<BodyPart, int> want = {{BodyPart::Legs, 47},
+	                                      {BodyPart::Body, 46},
+	                                      {BodyPart::LeftArm, 46},
+	                                      {BodyPart::RightArm, 44},
+	                                      {BodyPart::Helmet, 41}};
+	for (const auto &[part, value] : want)
+	{
+		TEST_CHECK(alien->getNaturalArmour(part) == value, "part {0}: {1}, want {2}", (int)part,
+		           alien->getNaturalArmour(part), value);
+	}
+
+	// The shield meets the hit and then the enzyme, 18 points each.
+	const std::map<int, std::pair<int, int>> shields = {{50, {14, 0}}, {36, {0, 0}}, {30, {0, 6}}};
+	for (const auto &[charge, result] : shields)
+	{
+		auto unit = makeSturdyUnit(state, battle, state.getPlayer(), findSoldierType(state), 1000);
+		unit->agent->equipment.clear();
+		auto shield = mksp<AEquipment>();
+		shield->type = {&state, "AEQUIPMENTTYPE_PERSONAL_DISRUPTOR_SHIELD"};
+		shield->ammo = charge;
+		unit->agent->equipment.push_back(shield);
+		unit->updateDisruptorShield(state, 0);
+		unit->applyDamage(state, 18, enzyme, BodyPart::Body, DamageSource::Blast, {});
+		TEST_CHECK(unit->disruptorShieldCurrent == result.first &&
+		               unit->enzymeDebuffIntensity == result.second,
+		           "shield {0}: {1} left and {2} enzyme, want {3} and {4}", charge,
+		           unit->disruptorShieldCurrent, unit->enzymeDebuffIntensity, result.first,
+		           result.second);
+	}
+	state.agent_equipment.erase(item->type.id);
+	state.agent_equipment.erase(alienItem->type.id);
+	state.current_battle = nullptr;
+	return true;
+}
+
 // FUN_00063B34
 static bool test_hit_location()
 {
@@ -977,6 +1467,90 @@ static bool test_older_saves_get_the_right_parts()
 	return true;
 }
 
+namespace
+{
+
+// TACP 0x24110: 500 health and 35 armour everywhere, scaled like any other unit, holding a Megapol
+// Plasma Gun with two pods or a Disruptor Gun.
+bool checkTurret(GameState &state, const UString &typeId, const UString &gunId, int spares)
+{
+	auto turret = state.agent_generator.createAgent(state, state.getPlayer(), {&state, typeId});
+	turret->applyBattleDifficulty(4);
+	TEST_CHECK(turret->current_stats.health == 580, "{0} health {1}, want 580", typeId,
+	           turret->current_stats.health);
+	for (auto part :
+	     {BodyPart::Helmet, BodyPart::Body, BodyPart::LeftArm, BodyPart::RightArm, BodyPart::Legs})
+	{
+		TEST_CHECK(turret->getNaturalArmour(part) == 57, "{0} armour {1} on part {2}, want 57",
+		           typeId, turret->getNaturalArmour(part), (int)part);
+	}
+	auto gun = turret->getFirstItemInSlot(EquipmentSlotType::RightHand);
+	TEST_REQUIRE(gun && gun->type.id == gunId, "{0} holds {1}, want {2}", typeId,
+	             gun ? gun->type.id : UString("nothing"), gunId);
+	const int load = gun->getPayloadType()->max_ammo;
+	TEST_CHECK(gun->canFire(state), "{0} cannot fire its gun", typeId);
+	TEST_CHECK(load > 0 && gun->ammo == load, "{0} starts with {1} shots of {2}", typeId, gun->ammo,
+	           load);
+	for (int spare = 0; spare < spares; spare++)
+	{
+		gun->ammo = 0;
+		gun->loadAmmo(state);
+		TEST_CHECK(gun->ammo == load, "{0} could not load spare {1}", typeId, spare + 1);
+	}
+	TEST_CHECK(turret->equipment.size() == 1, "{0} still carries {1} items", typeId,
+	           turret->equipment.size());
+	return true;
+}
+
+bool checkTurrets(GameState &state)
+{
+	return checkTurret(state, "AGENTTYPE_X-COM_BASE_TURRET_LASER",
+	                   "AEQUIPMENTTYPE_MEGAPOL_PLASMA_GUN", 1) &&
+	       checkTurret(state, "AGENTTYPE_X-COM_BASE_TURRET_DISRUPTOR",
+	                   "AEQUIPMENTTYPE_DISRUPTOR_GUN", 0);
+}
+
+} // namespace
+
+static bool test_base_turrets_carry_real_guns() { return checkTurrets(*g_state); }
+
+static bool test_older_saves_get_real_turrets()
+{
+	auto &state = *g_state;
+	const auto path = fs::temp_directory_path() / format("openapoc-old-turret-{0}", getpid());
+	std::map<UString, std::tuple<StateRef<AEquipmentType>, StateRef<AgentEquipmentLayout>,
+	                             std::map<BodyPart, int>>>
+	    current;
+	for (const UString name : {"X-COM_BASE_TURRET_LASER", "X-COM_BASE_TURRET_DISRUPTOR"})
+	{
+		auto &type = *state.agent_types.at("AGENTTYPE_" + name);
+		current[type.id] = {type.built_in_weapon_right, type.equipment_layout, type.armor};
+		auto gun = mksp<AEquipmentType>();
+		gun->id = "AEQUIPMENTTYPE_" + name;
+		gun->type = AEquipmentType::Type::Weapon;
+		state.agent_equipment[gun->id] = gun;
+		type.built_in_weapon_right = {&state, gun->id};
+		type.equipment_layout = {&state, "AGENTEQUIPMENTLAYOUT_BUILTIN"};
+		for (auto &part : type.armor)
+		{
+			part.second = 0;
+		}
+	}
+	const bool saved = state.saveGame(path.string(), true);
+	for (auto &[id, original] : current)
+	{
+		auto &type = *state.agent_types.at(id);
+		state.agent_equipment.erase(type.built_in_weapon_right.id);
+		std::tie(type.built_in_weapon_right, type.equipment_layout, type.armor) = original;
+	}
+	TEST_REQUIRE(saved, "could not write the old save");
+	auto loaded = mksp<GameState>();
+	TEST_REQUIRE(loaded->loadGame(path.string()), "could not load the old save");
+	fs::remove(path);
+	loaded->initState();
+	return checkTurrets(*loaded);
+}
+
 // Reinforcements roll their equipment on arrival. Drawing a held item whose images are not
 // loaded crashed alien building raids, so every item has to be ready before any arrive.
 static bool test_reinforcement_items_can_be_drawn()
@@ -1040,6 +1614,368 @@ static bool test_ai_does_not_reuse_a_thrown_grenade()
 	return true;
 }
 
+// TACP 0x64698, in hundredths: the unit's own miss (45 here) x0.8 when still, x1.25 on foot, x0.6
+// prone; half the weapon's (20); health lost as a share of the best; 150 for each wound in the arm;
+// 200 when berserk; 1000 with a brainsucker on the head. The root of their squares comes off 100.
+static bool test_what_spoils_a_shot()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	auto gun = mksp<AEquipmentType>();
+	gun->id = "AEQUIPMENTTYPE_TEST_GUN";
+	gun->type = AEquipmentType::Type::Weapon;
+	gun->accuracy = 80;
+	state.agent_equipment[gun->id] = gun;
+	auto unit = makeSturdyUnit(state, battle, state.getPlayer(), findSoldierType(state), 80);
+	unit->agent->unit = {&state, unit->id};
+	unit->agent->modified_stats.accuracy = 55;
+	auto weapon = mksp<AEquipment>();
+	weapon->type = {&state, gun->id};
+	weapon->ownerAgent = unit->agent;
+	weapon->equippedSlotType = EquipmentSlotType::RightHand;
+	auto check = [&](const UString &name, BodyState body, MovementState movement, int want)
+	{
+		const int got = weapon->getAccuracy(body, movement, WeaponAimingMode::Snap);
+		TEST_CHECK(got == want, "{0}: accuracy {1}, want {2}", name, got, want);
+	};
+	const auto standing = BodyState::Standing;
+	const auto still = MovementState::None;
+	check("still", standing, still, 62);
+	check("walking", standing, MovementState::Normal, 42);
+	check("running", standing, MovementState::Running, 42);
+	check("crawling", BodyState::Prone, MovementState::Normal, 71);
+	unit->agent->modified_stats.health = 20;
+	check("hurt", standing, still, 16);
+	unit->agent->modified_stats.health = 80;
+	unit->fatalWounds[BodyPart::RightArm] = 1;
+	check("arm wound", standing, still, -54);
+	unit->fatalWounds[BodyPart::RightArm] = 0;
+	unit->moraleState = MoraleState::Berserk;
+	check("berserk", standing, still, -103);
+	unit->moraleState = MoraleState::Normal;
+	auto sucker = makeUnit(state, battle, state.getAliens(), {&state, "AGENTTYPE_BRAINSUCKER"});
+	unit->brainSucker = {&state, sucker->id};
+	check("brainsucker", standing, still, -900);
+
+	// 0x8100C: throws have twice the unit's own miss, a tenth more from the left hand, no weapon
+	// part, and suffer both arms' wounds from the pack
+	unit->brainSucker.clear();
+	auto checkThrow = [&](const UString &name, EquipmentSlotType slot, int want)
+	{
+		weapon->equippedSlotType = slot;
+		const int got =
+		    weapon->getAccuracy(BodyState::Throwing, still, WeaponAimingMode::Aimed, true);
+		TEST_CHECK(got == want, "throw from {0}: accuracy {1}, want {2}", name, got, want);
+	};
+	checkThrow("the right hand", EquipmentSlotType::RightHand, 28);
+	checkThrow("the left hand", EquipmentSlotType::LeftHand, 20);
+	unit->fatalWounds[BodyPart::LeftArm] = 1;
+	checkThrow("the right hand, left arm wounded", EquipmentSlotType::RightHand, 28);
+	checkThrow("the left hand, left arm wounded", EquipmentSlotType::LeftHand, -69);
+	checkThrow("the pack, left arm wounded", EquipmentSlotType::General, -66);
+	state.agent_equipment.erase(gun->id);
+	state.current_battle = nullptr;
+	return true;
+}
+
+// TACP 0x76EC8: a cloaking field works in either hand, whatever the unit does. 0x64960: it adds
+// 2000 / (2 x tiles + 3) to the spread of shots at the unit, 87 thousandths at 10 tiles.
+static bool test_cloaking_field()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	const StateRef<AEquipmentType> field = {&state, "AEQUIPMENTTYPE_PERSONAL_CLOAKING_FIELD"};
+	for (auto slot :
+	     {EquipmentSlotType::LeftHand, EquipmentSlotType::RightHand, EquipmentSlotType::General})
+	{
+		auto unit = makeSturdyUnit(state, battle, state.getAliens(), findSoldierType(state), 80);
+		unit->agent->equipment.clear();
+		unit->updateCloak(state);
+		TEST_REQUIRE(!unit->isCloaked(), "cloaked by nothing");
+		TEST_REQUIRE((bool)unit->agent->addEquipmentByType(state, field, slot, false),
+		             "no room for the field");
+		unit->updateCloak(state);
+		TEST_REQUIRE(unit->isCloaked() == (slot != EquipmentSlotType::General),
+		             "slot {0}: cloaked is {1}", (int)slot, unit->isCloaked());
+	}
+	const auto from = Vec3<float>{5.5f, 5.5f, 1.5f} * VELOCITY_SCALE_BATTLE;
+	const auto aim = Vec3<float>{15.5f, 5.5f, 1.5f} * VELOCITY_SCALE_BATTLE;
+	const int shots = 4000;
+	double sum = 0;
+	for (int i = 0; i < shots; i++)
+	{
+		auto target = aim;
+		Battle::accuracyAlgorithmBattle(state, from, target, 100, true);
+		const double aside = (target.y - aim.y) / VELOCITY_SCALE_BATTLE.y;
+		sum += aside * aside;
+	}
+	const double spread = std::sqrt(sum / shots);
+	TEST_CHECK(spread > 0.82 && spread < 0.92, "shots stray {0} tiles, want 0.87", spread);
+	state.current_battle = nullptr;
+	return true;
+}
+
+// TACP 0x64A84: a shot strays by its length times its spread, level and upright, and upright counts
+// a third. Steps are 24 to a tile and 40 to a level.
+static bool test_shots_stray_both_ways()
+{
+	auto &state = *g_state;
+	struct Case
+	{
+		Vec3<float> line, stray;
+	};
+	const std::vector<Case> cases = {{{10, 0, 0}, {0, 1.0f, 0.2f}}, {{0, 0, 3}, {0.5f, 0.5f, 0}}};
+	for (const auto &c : cases)
+	{
+		const auto from = Vec3<float>{20, 20, 5} * VELOCITY_SCALE_BATTLE;
+		const auto aim = from + c.line * VELOCITY_SCALE_BATTLE;
+		const int shots = 4000;
+		Vec3<float> sum = {0, 0, 0};
+		for (int i = 0; i < shots; i++)
+		{
+			auto target = aim;
+			Battle::accuracyAlgorithmBattle(state, from, target, 0, false);
+			const auto miss = (target - aim) / VELOCITY_SCALE_BATTLE;
+			sum += miss * miss;
+		}
+		const auto stray = glm::sqrt(sum / (float)shots);
+		TEST_CHECK(glm::length(stray - c.stray) < 0.06f, "shot along {0} strays {1}, want {2}",
+		           c.line, stray, c.stray);
+	}
+	return true;
+}
+
+// TACP 0x9BF90: a squad that is all but beaten makes for an exit, though never in a raid on the
+// aliens' own buildings. 0x224AC: a unit under psionic control does not leave.
+static bool test_beaten_squads_withdraw()
+{
+	auto &state = *g_state;
+	for (const auto type : {Battle::MissionType::UfoRecovery, Battle::MissionType::RaidAliens})
+	{
+		auto alien = startUfoBattle(state, {&state, "AGENTTYPE_ANTHROPOD"});
+		TEST_REQUIRE((bool)alien, "no battle");
+		auto &battle = *state.current_battle;
+		battle.mode = Battle::Mode::RealTime;
+		battle.mission_type = type;
+		TEST_REQUIRE(!battle.exits.empty(), "no exits");
+		auto soldier =
+		    battle.spawnUnit(state, state.getPlayer(), {&state, "AGENTTYPE_X-COM_AGENT_HUMAN"},
+		                     *battle.exits.rbegin(), {1, 0}, BodyState::Standing);
+		TEST_REQUIRE((bool)soldier, "no soldier");
+		alien->agent->current_stats.health = 200;
+		alien->agent->modified_stats.health = 1;
+		alien->agent->modified_stats.morale = 100;
+		bool ordered = false;
+		// Two minutes: an order comes after 19 seconds on average
+		for (int i = 0; i < 120 * 4 && !ordered; i++)
+		{
+			for (auto &unit : {alien, soldier})
+			{
+				unit->agent->equipment.clear();
+				unit->fatalWounds.clear();
+			}
+			state.update(TICKS_PER_SECOND / 4);
+			TEST_REQUIRE(state.current_battle && alien->isConscious(), "battle over");
+			ordered = alien->isWithdrawing();
+		}
+		TEST_CHECK(ordered == (type == Battle::MissionType::UfoRecovery),
+		           "mission type {0}: withdrawal ordered {1}", (int)type, ordered);
+		state.current_battle = nullptr;
+	}
+
+	struct Case
+	{
+		bool turnBased, controlled;
+	};
+	for (const auto &[turnBased, controlled] :
+	     std::vector<Case>{{false, false}, {false, true}, {true, false}})
+	{
+		auto alien = startUfoBattle(state, {&state, "AGENTTYPE_ANTHROPOD"});
+		TEST_REQUIRE((bool)alien, "no battle");
+		auto &battle = *state.current_battle;
+		battle.mode = turnBased ? Battle::Mode::TurnBased : Battle::Mode::RealTime;
+		battle.currentActiveOrganisation = state.getAliens();
+		auto soldier =
+		    battle.spawnUnit(state, state.getPlayer(), {&state, "AGENTTYPE_X-COM_AGENT_HUMAN"},
+		                     *battle.exits.rbegin(), {1, 0}, BodyState::Standing);
+		TEST_REQUIRE((bool)soldier, "no soldier");
+		alien->agent->equipment.clear();
+		soldier->agent->equipment.clear();
+		// The battle began without a soldier, so it was about to end
+		battle.missionEndTimer = 0;
+		if (controlled)
+		{
+			alien->psiAttackers["BATTLEUNIT_NOBODY"] = PsiStatus::Control;
+		}
+		const auto movement =
+		    UnitAIHelper::getRetreatMovement(state, {StateRef<BattleUnit>(&state, alien->id)});
+		TEST_REQUIRE((bool)movement, "no way out");
+		alien->executeAIMovement(state, *movement);
+		TEST_REQUIRE(alien->isWithdrawing(), "order refused");
+		int turns = 0;
+		// A turn based battle counts updates, not ticks, to see that a side has finished
+		const int step = turnBased ? 4 : TICKS_PER_SECOND / 4;
+		for (int i = 0;
+		     i < 180 * (int)TICKS_PER_SECOND / step && alien->isWithdrawing() && !alien->retreated;
+		     i++)
+		{
+			state.update(step);
+			if (turnBased && battle.currentActiveOrganisation == state.getPlayer())
+			{
+				battle.endTurn(state);
+				turns++;
+			}
+		}
+		TEST_CHECK(!turnBased || turns > 1, "left within {0} turns", turns);
+		TEST_CHECK(alien->retreated == !controlled,
+		           "turn based {0}, controlled {1}, turns {2}: left {3}, at {4}, exit {5}",
+		           turnBased, controlled, turns, alien->retreated, alien->position,
+		           movement->targetLocation);
+		alien->psiAttackers.clear();
+		state.current_battle = nullptr;
+	}
+	return true;
+}
+
+// Attack table at 0x1C6F20 (Probe, Control, Stun, Panic: 8 32 16 10 to begin, 3 4 5 3 to go on).
+// Real time 0x8879C: a check every 19 ticks, the first at once, takes 8. Turn based 0x89B8C: a
+// tenth of the time units, then steps from 17 to 400 by 18 that take 4. 0xB8D85 adds 21 checks in a
+// round.
+static bool test_psionic_attacks()
+{
+	auto &state = *g_state;
+	auto target = startUfoBattle(state, {&state, "AGENTTYPE_ANTHROPOD"});
+	TEST_REQUIRE((bool)target, "no battle");
+	auto &battle = *state.current_battle;
+	auto attacker =
+	    battle.spawnUnit(state, state.getPlayer(), {&state, "AGENTTYPE_X-COM_AGENT_HUMAN"},
+	                     target->position, {1, 0}, BodyState::Standing);
+	TEST_REQUIRE((bool)attacker, "no soldier");
+	const StateRef<BattleUnit> victim = {&state, target->id};
+	const StateRef<AEquipmentType> bender = {&state, "AEQUIPMENTTYPE_MIND_BENDER"};
+	attacker->agent->equipment.clear();
+	TEST_REQUIRE((bool)attacker->agent->addEquipmentByType(state, bender,
+	                                                       EquipmentSlotType::RightHand, true),
+	             "no mind bender in hand");
+	auto &energy = attacker->agent->modified_stats.psi_energy;
+	auto &morale = target->agent->modified_stats.morale;
+	auto reset = [&](bool turnBased)
+	{
+		attacker->stopAttackPsi(state);
+		battle.mode = turnBased ? Battle::Mode::TurnBased : Battle::Mode::RealTime;
+		battle.participants = {state.getPlayer(), state.getAliens()};
+		battle.currentActiveOrganisation = state.getPlayer();
+		attacker->agent->current_stats.psi_energy = energy = 100;
+		attacker->agent->modified_stats.psi_attack = 100;
+		attacker->restoreTU();
+		target->agent->modified_stats.psi_defence = 0;
+		target->agent->current_stats.health = target->agent->modified_stats.health = 200;
+		target->stunDamage = 0;
+		morale = 100;
+		attacker->visibleUnits = {victim};
+	};
+	auto now = [&](int wantEnergy, int wantStun, int wantMorale, const char *when)
+	{
+		TEST_CHECK(energy == wantEnergy && target->stunDamage == wantStun && morale == wantMorale,
+		           "{0}: energy {1}, stun {2}, morale {3}; want {4}, {5}, {6}", when, energy,
+		           target->stunDamage, morale, wantEnergy, wantStun, wantMorale);
+		return true;
+	};
+
+	reset(false);
+	TEST_REQUIRE(attacker->startAttackPsi(state, victim, PsiStatus::Stun, bender), "missed");
+	now(79, 8, 100, "stun begins");
+	attacker->updatePsi(state, vanillaTicks(19) - 1);
+	now(79, 8, 100, "stun, too early");
+	attacker->updatePsi(state, 1);
+	now(74, 16, 100, "stun goes on");
+
+	reset(false);
+	TEST_REQUIRE(attacker->startAttackPsi(state, victim, PsiStatus::Panic, bender), "missed");
+	now(87, 0, 92, "panic begins");
+	morale = 7;
+	attacker->updatePsi(state, vanillaTicks(19));
+	now(87, 0, 7, "panic with little morale left");
+
+	reset(false);
+	TEST_REQUIRE(attacker->startAttackPsi(state, victim, PsiStatus::Control, bender), "missed");
+	TEST_CHECK(target->owner == state.getPlayer(), "not controlled");
+	attacker->updatePsi(state, vanillaTicks(19) * 16);
+	TEST_CHECK(energy == 0 && target->owner == state.getPlayer(), "energy {0}, owner {1}", energy,
+	           target->owner.id);
+	attacker->updatePsi(state, vanillaTicks(19));
+	TEST_CHECK(target->owner == state.getAliens() && attacker->psiStatus == PsiStatus::NotEngaged,
+	           "controlled without energy");
+
+	// A failure costs as much, and ends the attack before it
+	reset(false);
+	TEST_REQUIRE(attacker->startAttackPsi(state, victim, PsiStatus::Probe, bender), "missed");
+	target->agent->modified_stats.psi_defence = 100;
+	TEST_CHECK(!attacker->startAttackPsi(state, victim, PsiStatus::Panic, bender) &&
+	               attacker->psiStatus == PsiStatus::NotEngaged && energy == 79,
+	           "against defence 100: energy {0}", energy);
+	attacker->visibleUnits.clear();
+	target->agent->modified_stats.psi_defence = 0;
+	TEST_CHECK(attacker->getPsiChanceForEquipment(victim, PsiStatus::Panic, bender) == 0,
+	           "attacked a unit it does not see");
+
+	reset(true);
+	const int timeUnits = attacker->agent->modified_stats.time_units;
+	TEST_REQUIRE(attacker->startAttackPsi(state, victim, PsiStatus::Stun, bender), "missed");
+	now(4, 64, 100, "turn based stun");
+	TEST_CHECK(attacker->agent->modified_stats.time_units == timeUnits - timeUnits / 10 &&
+	               attacker->psiStatus == PsiStatus::NotEngaged,
+	           "{0} of {1} time units left", attacker->agent->modified_stats.time_units, timeUnits);
+
+	reset(true);
+	TEST_REQUIRE(attacker->startAttackPsi(state, victim, PsiStatus::Panic, bender), "missed");
+	now(24, 0, 12, "turn based panic");
+
+	for (const auto &[left, spent] : std::map<int, int>{{100, 323}, {32, 17}})
+	{
+		reset(true);
+		energy = left;
+		TEST_REQUIRE(attacker->startAttackPsi(state, victim, PsiStatus::Control, bender), "missed");
+		TEST_CHECK(target->agent->modified_stats.time_units == target->initialTU * spent / 400,
+		           "energy {0} gave {1} of {2} time units", left,
+		           target->agent->modified_stats.time_units, target->initialTU);
+		battle.endTurn(state);
+		TEST_CHECK(target->owner == state.getPlayer(), "control ended before the round did");
+		battle.endTurn(state);
+		TEST_CHECK(target->owner == state.getAliens(), "control outlived the round");
+	}
+	state.current_battle = nullptr;
+	return true;
+}
+
+// 0x88F50, 0x66598
+static bool test_psionic_defence()
+{
+	auto &state = *g_state;
+	const auto chance = BattleUnit::getPsiAttackChance;
+	TEST_CHECK(chance(50, 100, PsiStatus::Panic, true) == 0, "defence 100 is not immune");
+	TEST_CHECK(chance(50, 60, PsiStatus::Panic, true) == 57, "chance {0}, want 57",
+	           chance(50, 60, PsiStatus::Panic, true));
+	TEST_CHECK(chance(0, 60, PsiStatus::Probe, true) == 20, "a probe has {0}%, want 20",
+	           chance(0, 60, PsiStatus::Probe, true));
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	auto unit = makeUnit(state, battle, state.getPlayer(), findSoldierType(state));
+	unit->agent->current_stats.psi_defence = unit->agent->modified_stats.psi_defence = 40;
+	unit->agent->equipment.clear();
+	auto shield = unit->agent->addEquipmentByType(state, {&state, "AEQUIPMENTTYPE_MIND_SHIELD"},
+	                                              EquipmentSlotType::RightHand, true);
+	TEST_REQUIRE((bool)shield, "no mind shield in hand");
+	unit->updateRegen(state, TICKS_PER_SECOND);
+	TEST_CHECK(unit->getEffectivePsiDefence() == 70, "defence {0} behind the shield, want 70",
+	           unit->getEffectivePsiDefence());
+	unit->agent->removeEquipment(state, shield);
+	unit->updateRegen(state, 10 * TICKS_PER_SECOND);
+	TEST_CHECK(unit->getEffectivePsiDefence() == 60, "defence {0} ten seconds later, want 60",
+	           unit->getEffectivePsiDefence());
+	state.current_battle = nullptr;
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -1072,7 +2008,9 @@ int main(int argc, char **argv)
 	    {"gate_victory_requires_last_generator", test_gate_victory_requires_last_generator},
 	    {"spawn_objectives_can_recover", test_spawn_objectives_can_recover},
 	    {"stunned_objective_unit_is_neutralised", test_stunned_objective_unit_is_neutralised},
+	    {"battle_experience", test_battle_experience},
 	    {"only_a_won_recovery_unlocks", test_only_a_won_recovery_unlocks},
+	    {"only_the_craft_sent_salvages_a_ufo", test_only_the_craft_sent_salvages_a_ufo},
 	    {"building_battle_aliens_do_not_return", test_building_battle_aliens_do_not_return},
 	    {"battle_units_scale_with_difficulty", test_battle_units_scale_with_difficulty},
 	    {"natural_armour_is_on_the_right_part", test_natural_armour_is_on_the_right_part},
@@ -1081,11 +2019,26 @@ int main(int argc, char **argv)
 	     test_wearer_modifier_applies_behind_worn_armour},
 	    {"shields_add_up_and_break", test_shields_add_up_and_break},
 	    {"a_part_is_wounded_once_by_the_whole_hit", test_a_part_is_wounded_once_by_the_whole_hit},
+	    {"weight_and_leg_wounds_slow_units", test_weight_and_leg_wounds_slow_units},
+	    {"wounds_bleed_while_a_medikit_closes_them", test_wounds_bleed_while_a_medikit_closes_them},
+	    {"low_morale_brings_panic_and_recovery", test_low_morale_brings_panic_and_recovery},
+	    {"wounds_and_deaths_move_morale", test_wounds_and_deaths_move_morale},
+	    {"unspent_time_units_give_stamina_back", test_unspent_time_units_give_stamina_back},
+	    {"turn_based_rounds_run_400_ticks", test_turn_based_rounds_run_400_ticks},
+	    {"enzyme_eats_armour_then_items", test_enzyme_eats_armour_then_items},
 	    {"hit_location", test_hit_location},
 	    {"blasts", test_blasts},
 	    {"older_saves_get_the_right_parts", test_older_saves_get_the_right_parts},
+	    {"base_turrets_carry_real_guns", test_base_turrets_carry_real_guns},
+	    {"older_saves_get_real_turrets", test_older_saves_get_real_turrets},
 	    {"reinforcement_items_can_be_drawn", test_reinforcement_items_can_be_drawn},
 	    {"ai_does_not_reuse_a_thrown_grenade", test_ai_does_not_reuse_a_thrown_grenade},
+	    {"what_spoils_a_shot", test_what_spoils_a_shot},
+	    {"cloaking_field", test_cloaking_field},
+	    {"shots_stray_both_ways", test_shots_stray_both_ways},
+	    {"beaten_squads_withdraw", test_beaten_squads_withdraw},
+	    {"psionic_attacks", test_psionic_attacks},
+	    {"psionic_defence", test_psionic_defence},
 	});
 	// The synthetic battles carry no mission location; ~GameState() would exit them.
 	g_state->current_battle = nullptr;

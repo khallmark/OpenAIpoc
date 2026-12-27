@@ -66,6 +66,35 @@ vec3 finish(vec3 rgb, vec3 n, vec3 world) {
     return mix(rgb,fog,min(.75,1.-exp(-far*haze)));
 }`;
 
+/** The checklist row of an item of battle.js or arsenal.js. `key` is the game's
+ *  own name for the item. Without one its Equip Unit picture decides, and that
+ *  finds the first of the models that share a picture. */
+export const rowOf = (rows, {key, icon}) => rows.find(r => key ? r.key===key : r.art===`item${icon}`);
+// What a loaded item's model is kept under.
+const tag = ({key, icon}) => key ?? icon;
+
+/** Fit the equipment a link names into a craft's mounts. `read` loads a model
+ *  by name and `attach` is stage.js's. A mount inside the hull keeps its item
+ *  out of sight, as in the gallery and the city, whatever an older link names.
+ *  An engine there still burns: its widest fire starts at the hull's exhaust. */
+export async function fit(model, params, read, attach) {
+    const {slots, hidden} = model.info, out = model.root.getObjectByName('exhaust');
+    for (const slot of Object.keys(slots ?? {})) {
+        if (!params.has(slot)) continue;
+        const item = await read(params.get(slot));
+        if (!hidden?.includes(slot)) { attach(model, slot, item, 'mount'); continue; }
+        // Named nodes only: three.js adds a child of its own for every material.
+        const fires = item.root.children.filter(o => o.isMesh && /^flame/.test(o.name));
+        for (const f of fires) f.geometry.computeBoundingBox();
+        const fire = fires.sort((a, b) => b.geometry.boundingBox.max.x - a.geometry.boundingBox.max.x)[0];
+        if (!fire || !out || item.info.fits !== 'engine') continue;
+        // A fire runs along -Z from its mouth, in the craft's axes as in the engine's.
+        fire.position.copy(out.position).z -= fire.geometry.boundingBox.max.z;
+        fire.quaternion.identity();
+        out.parent.add(fire);
+    }
+}
+
 // `redraw` is called when a unit that was left out has loaded.
 export async function openUnits(gl, redraw) {
     const [{T, load, bounds, steady, indexBarrel}, {createPen}, rows] = await Promise.all([import('../models/stage.js'), import('../models/live.js'),
@@ -109,15 +138,16 @@ export async function openUnits(gl, redraw) {
     const worn = WORN.map(name => finished.find(r => r.name===name)?.model), spare = worn.find(Boolean);
     if (!spare) throw Error('No suit is finished.');
     const people = await Promise.all(worn.map(id => open(id ?? spare)));
-    // Models of weapons, rounds and devices, by the number of their icon.
+    // Models of weapons, rounds and devices, by the game's key of the item or
+    // else the number of its icon. What a weapon fires is known by its icon.
     const stock = new Map();
     async function fetchItems(items) {
-        const done = await Promise.allSettled(items.flatMap(({icon, ammo}) => [icon, ammo ?? icon]).map(async icon => {
+        const done = await Promise.allSettled(items.flatMap(item => item.ammo ? [item, {icon: item.ammo}] : [item]).map(async item => {
             try {
-                const model = await open(finished.find(r => r.art===`item${icon}`).model);
+                const model = await open(rowOf(finished, item).model);
                 model.root.updateMatrixWorld(true);
-                stock.set(icon, model);
-            } catch (cause) { throw Error(`The model of item ${icon} could not be loaded.`, {cause}); }
+                stock.set(tag(item), model);
+            } catch (cause) { throw Error(`The model of item ${item.icon} could not be loaded.`, {cause}); }
         }));
         const failed = done.find(d => d.reason);
         if (failed) throw failed.reason;
@@ -126,8 +156,8 @@ export async function openUnits(gl, redraw) {
     await fetchItems(Object.values(weapons));
     // The game says which weapons take both hands. The rest use the clips that
     // leave the left arm free.
-    const both = new Set(rows.filter(r => r.hands===2).map(r => r.art));
-    const twoHanded = item => both.has(`item${item.icon}`);
+    const hands = new Map();
+    const twoHanded = item => hands.get(tag(item)) ?? (hands.set(tag(item), rowOf(rows, item)?.hands===2), hands.get(tag(item)));
     const clip = (item, name) => twoHanded(item) ? name : `${name}_one_handed`;
 
     // Blend clips given as [name, seconds, weight]. Nothing carries over from
@@ -184,7 +214,7 @@ export async function openUnits(gl, redraw) {
         const person = u.alien ? enemy() : people[suits.indexOf(u.suit)];
         if (!person) return;
         const place = stance(person, u), grip = person.root.getObjectByName('grip_r');
-        const tip = stock.get(u.item.icon)?.root.getObjectByName('muzzle');
+        const tip = stock.get(tag(u.item))?.root.getObjectByName('muzzle');
         const at = tip && u.swing===null ? tip.getWorldPosition(new T.Vector3()) : new T.Vector3();
         return at.applyMatrix4(grip.matrixWorld).applyMatrix4(place).toArray();
     }
@@ -213,11 +243,12 @@ export async function openUnits(gl, redraw) {
     // The view has no perspective, so all copies of a model share its level of detail.
     let size = Infinity;
     const draw = (model, place, cloak) => pen.draw(model, place, size, model.held ??= new WeakMap(), cloak);
-    function light({rig, hazy, front, angle, scale, pan, center, sceneLight = groundLight(rig, RISE, [])}) {
+    function light({rig, haze, front, angle, scale, pan, center, optics = [0,0,0,0], eye, sceneLight = groundLight(rig, RISE, [])}) {
         const [cos, sin, tilt, rise] = angle;
-        size = scale[0]*gl.drawingBufferWidth/Math.SQRT2;
-        pen.use({angle, scale, pan, center, room: rig.room, open: rig.sky, key: rig.key, fog: rig.fog, haze: hazy ? rig.haze[0] : 0, front,
-            sceneLight, ortho: true, eye: [cos*rise, sin*rise, tilt]});
+        // At eye level a figure two tiles away decides.
+        size = scale[0]*gl.drawingBufferWidth/Math.SQRT2/(eye ? 68 : 1);
+        pen.use({angle, scale, pan, center, room: rig.room, open: rig.sky, key: rig.key, fog: rig.fog, haze, front,
+            sceneLight, optics, ortho: !eye, eye: eye ?? [cos*rise, sin*rise, tilt]});
     }
 
     function stance(person, u) {
@@ -236,8 +267,8 @@ export async function openUnits(gl, redraw) {
 
     function fight({units: soldiers, items}, view) {
         light(view);
-        for (const {icon, at, dir, roll} of items) {
-            const model = stock.get(icon);
+        for (const {icon, key, at, dir, roll} of items) {
+            const model = stock.get(key ?? icon);
             if (!model) continue;
             // Missiles stand on their tails in the library. Lay them along the way.
             const place = stand(at, Math.atan2(dir[1], dir[0]));
@@ -247,7 +278,7 @@ export async function openUnits(gl, redraw) {
         for (const u of soldiers) {
             const see = u.fade ?? 1;
             if (!u.visible || see<.01) continue;
-            const person = u.alien ? enemy() : people[suits.indexOf(u.suit)], gun = !u.empty && stock.get(u.item.icon);
+            const person = u.alien ? enemy() : people[suits.indexOf(u.suit)], gun = !u.empty && stock.get(tag(u.item));
             if (!person) continue; // still loading
             const place = stance(person, u);
             const hold = twoHanded(u.item) && gun?.root?.getObjectByName('support');
@@ -277,7 +308,7 @@ export async function openUnits(gl, redraw) {
             return load(id, `${LIBRARY}${fitted ? 'humans/' : ''}glb/`);
         };
         const id = params.get('dancer'), model = await read(id, id.includes('.') && !id.endsWith('.damaged'));
-        const {body, kind, slots} = model.info;
+        const {body, kind} = model.info;
         if (kind === 'agent') {
             model.legs = params.get('legs') ?? undefined;
             for (const part of ['helmet','body','left_arm','right_arm','legs']) {
@@ -286,7 +317,7 @@ export async function openUnits(gl, redraw) {
             }
             if (params.has('weapon')) attach(model, 'grip_r', await read(params.get('weapon')), 'grip');
         }
-        for (const slot of Object.keys(slots ?? {})) if (params.has(slot)) attach(model, slot, await read(params.get(slot)), 'mount');
+        await fit(model, params, read, attach);
         return Object.assign(model, pen.upload(model.root));
     }
     // Stand the line-up near a point: the largest first and the rest beside

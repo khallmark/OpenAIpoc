@@ -86,15 +86,23 @@ def brick(m, x0, x1, c, along, out, low, high, mat=STEEL):
 
 
 def wheel(m, s, u, z, r, teeth=0, faces=(-1, 1), sides=16):
-    """Hub, dished rim and chrome cap; teeth reach into the belt."""
+    """Hub, dished rim and chrome cap; teeth reach into the belt. One closed
+    drum: the frame plate does not cover every wheel, and the far track shows
+    the backs of its wheels. A side without a dish is a flat disc."""
     x = s * TRACK
-    for t in faces:
+    profile = []
+    for t in (-1, 1):
         w = t * HALF
-        m.lathe([(w * 0.6, r), (w * 0.90, r), (w * 0.90, r), (w * 0.74, r * 0.80), (w * 0.74, r * 0.80), (w * 0.74, r * 0.46), (w * 0.74, r * 0.46, CHROME), (w * 1.08, r * 0.40, CHROME), (w * 1.08, r * 0.40, CHROME), (w * 1.12, 0, CHROME)], STEEL, axis="x", at=(x, *AT(u, z)), sides=sides, caps=False)
-        for k in range(teeth):
-            a = k * TAU / teeth
-            out = Vector((0, cos(a), sin(a)))
-            brick(m, x + w * 0.80 - 0.07, x + w * 0.80 + 0.07, Vector((0, *AT(u, z))), Vector((0, -sin(a), cos(a))) * 0.08, out, r * 0.8, r + 0.14)
+        half = [(w * 0.6, r), (w * 0.6, r), (w * 0.6, 0)]
+        if t in faces:
+            half = [(w * 0.6, r), (w * 0.90, r), (w * 0.90, r), (w * 0.74, r * 0.80), (w * 0.74, r * 0.80), (w * 0.74, r * 0.46), (w * 0.74, r * 0.46, CHROME), (w * 1.08, r * 0.40, CHROME), (w * 1.08, r * 0.40, CHROME), (w * 1.12, 0, CHROME)]
+            for k in range(teeth):
+                a = k * TAU / teeth
+                out = Vector((0, cos(a), sin(a)))
+                brick(m, x + w * 0.80 - 0.07, x + w * 0.80 + 0.07, Vector((0, *AT(u, z))), Vector((0, -sin(a), cos(a))) * 0.08, out, r * 0.8, r + 0.14)
+        # From one end to the other; the doubled stations keep each band's metal.
+        profile += half[::-1] if t < 0 else half
+    m.lathe(profile, STEEL, axis="x", at=(x, *AT(u, z)), sides=sides, caps=False, flow=1)
 
 
 def side(m, outline, lo, hi, bevel=0.06, mat=RED):
@@ -125,7 +133,7 @@ def build():
     # Chrome roll bar with two heavy ends on brackets.
     m.lathe([(-1.5, 0.24), (1.5, 0.24)], CHROME, axis="x", at=(0, -F(0.95), Z(2.05)), sides=14)
     for s in (-1, 1):
-        m.lathe([(s * 0.95, 0.30), (s * 0.98, 0.40), (s * 1.1, 0.42), (s * 2.25, 0.42), (s * 2.5, 0.34), (s * 2.62, 0.15), (s * 2.64, 0)], CHROME, axis="x", at=(0, -F(0.95), Z(2.05)), sides=18, caps=False)
+        m.lathe([(s * 0.95, 0.22), (s * 0.95, 0.30), (s * 0.98, 0.40), (s * 1.1, 0.42), (s * 2.25, 0.42), (s * 2.5, 0.34), (s * 2.62, 0.15), (s * 2.64, 0)], CHROME, axis="x", at=(0, -F(0.95), Z(2.05)), sides=18, caps=False)
         m.prism([(-F(0.95), Z(1.95)), (-F(0.95), Z(2.75)), (-F(1.35), Z(2.78)), (-F(2.4), Z(2.4)), (-F(2.4), Z(1.8))], s * 1.75 - 0.13, s * 1.75 + 0.13, CHROME, bevel=0.05)
     # Closed rear, plain in every sprite.
     m.box((-2.5, -F(16.0), Z(2.2)), (2.5, -F(16.4), Z(2.45)), DARK, 0.05)

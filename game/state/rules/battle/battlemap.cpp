@@ -206,54 +206,36 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 		// Find which base is under attack
 		StateRef<Base> base = building->base;
 
-		// Add combat personnel
-		int playerAgentsCount = 0;
-
-		for (auto &v : base->building->currentVehicles)
+		// UFO2P.EXE file 0x10EE74: each finished Security Station leaves four defenders fewer, up
+		// to twelve. When more are present, soldiers and each kind of staff are cut in proportion.
+		int stations = 0;
+		for (const auto &f : base->facilities)
 		{
-			for (auto &agent : v->currentAgents)
+			if (f->buildTime == 0 && (f->type->sector == 38 || f->type->sector == 39))
 			{
-				player_agents.emplace_back(&state, agent);
-				if (++playerAgentsCount >= MAX_UNITS_PER_SIDE)
-				{
-					break;
-				}
+				stations++;
 			}
 		}
-		for (auto &agent : state.agents)
+		const int room = MAX_UNITS_PER_SIDE - std::min(12, 4 * stations);
+		const auto defenders = base->getDefenders(state);
+		const int present = defenders.size();
+		std::map<AgentType::Role, int> places;
+		for (const auto &agent : defenders)
 		{
-			if (agent.second->currentBuilding != base->building)
+			places[agent->type->role]++;
+		}
+		for (auto &[role, count] : places)
+		{
+			if (present > room)
 			{
-				continue;
-			}
-			if (agent.second->type->role != AgentType::Role::Soldier)
-			{
-				continue;
-			}
-			player_agents.emplace_back(&state, agent.first);
-			if (++playerAgentsCount >= MAX_UNITS_PER_SIDE)
-			{
-				break;
+				count = count * room / present;
 			}
 		}
-		// Add non-combat personnel
-		if (playerAgentsCount < MAX_UNITS_PER_SIDE)
+		for (const auto &agent : defenders)
 		{
-			for (auto &agent : state.agents)
+			if (places[agent->type->role]-- > 0)
 			{
-				if (agent.second->homeBuilding->base != base)
-				{
-					continue;
-				}
-				if (agent.second->type->role == AgentType::Role::Soldier)
-				{
-					continue;
-				}
-				player_agents.emplace_back(&state, agent.first);
-				if (++playerAgentsCount >= MAX_UNITS_PER_SIDE)
-				{
-					break;
-				}
+				player_agents.push_back(agent);
 			}
 		}
 
@@ -1131,23 +1113,17 @@ BattleMap::fillMap(std::vector<std::list<std::pair<Vec3<int>, sp<BattleMapPart>>
 						case BattleMapPartType::AutoConvert::Fire:
 						{
 							StateRef<DamageType> dt = {&state, "DAMAGETYPE_INCENDIARY"};
-							auto hazard = b->placeHazard(
-							    state, propertyOwner, nullptr, dt, pair.first + shift,
-							    // Keep the legacy visual state hot.
-							    dt->hazardType->getLifetime(state) * 2, 0, 1, false);
-							if (hazard)
-							{
-								// TACP FUN_0007aba0 converts preplaced feature marker 25
-								// with FUN_0007adac: 25 | 0x80 = fire overlay 0x99.
-								hazard->fireOverlay = BattleHazard::encodeFireOverlay(25);
-							}
+							// TACP.EXE v1.0 0x7ABA0
+							const auto position = pair.first + shift;
+							b->placeHazard(state, dt, position, (position.x + position.y) % 4 + 1,
+							               false);
 							break;
 						}
 						case BattleMapPartType::AutoConvert::Smoke:
 						{
 							StateRef<DamageType> dt = {&state, "DAMAGETYPE_SMOKE"};
-							b->placeHazard(state, propertyOwner, nullptr, dt, pair.first + shift,
-							               dt->hazardType->getLifetime(state), 1, 2, false);
+							b->placeHazard(state, dt, pair.first + shift, BattleHazard::MAX_VALUE,
+							               false);
 							break;
 						}
 						case BattleMapPartType::AutoConvert::None:

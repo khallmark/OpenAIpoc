@@ -20,16 +20,16 @@ def bar(name, shape, white, black, rim):
         for a in [pi * (1 + i / 16) for i in range(9)]:
             o = (cos(a), sin(a))
             path.append(((12 + 12 * o[0], 12 + 12 * o[1]), o, (12, 12), (-o[0], -o[1])))
-    m.loft(section(path, [(0, 0, 1), (-0.4, 0), (-0.4, 0.95), (-1.5, 0.95), (-1.5, 2.85), (-0.4, 2.85), (-0.4, 8.3), (0, 8.3, 1)]),
+    m.loft(section(path, [(0, 0, 1), (-0.4, 0), (-0.4, 0.95), (-1.5, 0.95), (-1.5, 2.85), (-0.4, 2.85), (-0.4, 9.5), (0, 9.5, 1)]),
            lambda j, i: recess if j in (2, 3, 4) else body, body)
-    m.loft(section(path, [(0, 8.2, 1), (0, 8.2), (0, 8.9), (0, 8.9, 1)]), lambda j, i: top if j == 2 else edge, edge, bevel=0.18)
+    m.loft(section(path, [(0, 9.4, 1), (0, 9.4), (0, 10.1), (0, 10.1, 1)]), lambda j, i: top if j == 2 else edge, edge, bevel=0.18)
     m.rod([((p[0] - 0.75 * o[0], p[1] - 0.75 * o[1], 1.9), o) for p, o, *_ in path], 0.35, rail)
     if shape == "drinks":
         bottle = look("bottle.glass", 0x4D8ADB, 0.12, alpha=0.8)
         glass = look("tumbler.glass", 0xC3DBEB, 0.08, alpha=0.6)
         for at in ((2.4, 4), (-0.4, 2.2)):
-            m.turned(at, [(0.8, 8.92), (0.9, 9.05), (0.9, 10.9), (0.35, 11.6), (0.35, 12.2), (0.45, 12.2), (0.45, 12.4)], bottle, 10)
-        m.turned((5.2, 2.4), [(0.5, 8.92), (0.72, 10.1), (0.6, 10.1), (0.42, 9.1)], glass, 10)
+            m.turned(at, [(0.8, 10.12), (0.9, 10.25), (0.9, 12.1), (0.35, 12.8), (0.35, 13.4), (0.45, 13.4), (0.45, 13.6)], bottle, 10)
+        m.turned((5.2, 2.4), [(0.5, 10.12), (0.72, 11.3), (0.6, 11.3), (0.42, 10.3)], glass, 10)
     m.finish()
 
 

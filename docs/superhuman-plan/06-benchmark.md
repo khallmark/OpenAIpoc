@@ -104,7 +104,7 @@ done
 
 - **Per run, already written** (`provenance.json`): git head, binary sha256, engine argv, seed. Argv matters: the two starting-base planner options change the start; the harness passes neither, and a run that does is not comparable.
 - **Per batch** (`manifest.txt`): git head, a clean-tree count outside `docs/` that must be 0, the binary hash and **one data hash**, the sha256 of `data/mods/base/base_gamestate`. The harness points the engine at the checkout's `data/` (`--Framework.Data`), so that file is loaded, not the copy inside the app bundle [ENGINE tools/oa_play.py `GameProcess.start`; framework/os/app_paths.cpp `applyDataRelativeModPath`]. It is generated and untracked: a data-only fix is invisible to the git head, and a re-extracted file may hash differently. On the checked build it is `bdf8b70a...8fe75b05`.
-- **Engine options.** The harness leaves `AllowNearbyVehicleLootPickup` and `CrashingDimensionGate` at their defaults (on). 04 wants both off in benchmarks (TD19, VC-8): a harness change, made between batches with a new baseline.
+- **Engine options.** The harness leaves `CrashingDimensionGate` at its default (on). 04 wants it off in benchmarks (VC-8): a harness change, made between batches with a new baseline.
 - **Read back from the run:** `<difficulty>` in the save must be 4; the start fingerprint (BM-9) tells a G4 binary from a fixed one.
 
 ### 2.4 The four additions (05 step A)

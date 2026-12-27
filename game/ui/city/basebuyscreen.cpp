@@ -90,7 +90,7 @@ void BaseBuyScreen::eventOccurred(Event *e)
 				{
 					LogError("We just bought {0}'s last building? WTF?", building->owner->name);
 				}
-				building->owner = state->getPlayer();
+				building->changeOwner(*state, state->getPlayer());
 				// Boot organisation's vehicles and agents
 				StateRef<Building> buildingRef = {state.get(), building};
 				for (auto &v : state->vehicles)

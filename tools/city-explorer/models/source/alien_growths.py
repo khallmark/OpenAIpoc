@@ -1,8 +1,10 @@
-"""The larger alien growths. Several stand in two or more tiles and floors.
+"""Alien growths on floors and walls. Several stand in two or more tiles and floors.
 Where a floor cuts one, the share of each floor is closed. The sprites show
 only the sides that face the map's camera, so the far sides repeat them."""
 
 from alien_growth_parts import *
+
+USES = ["alien_growth_parts.py", "creature_parts.py", "flesh_parts.py", "pod_parts.py"]
 
 
 def shelled_bulb(R):
@@ -329,3 +331,378 @@ TABLE = {
     "alien-corner-arm": ("45F212 45F213 45F214 45F215", arm, dict(a=(24, 24), b=(5.6, 5.6))),
 }
 MODELS = {R: (lambda R=R, f=f, kw=kw: f(R, **kw), prop(tags, GUESS)) for R, (tags, f, kw) in TABLE.items()}
+
+
+# ------------------------------------------------------- living wall edges
+# These grow from the storey's own zero. Draw an L wall with x running out
+# into the room and y along the wall. Reflect the mesh for the R wall.
+
+class WallGrowth(Growth):
+    def __init__(self, name, right):
+        super().__init__(name)
+        if right:
+            self.xf = Matrix(((0, -1, 0, 0), (-1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))
+            self.mirror = True
+
+    def at(self, p):
+        return Vector((p[0] - 12, 12 - p[1], p[2] * TALL))
+
+    def v(self, p, weight=None, mask=None):
+        # A wall has the whole storey, including the two steps of floor.
+        i = Mesh.v(self, p, weight, mask)
+        q = self.verts[i]
+        self.verts[i] = Vector((clamp(q.x, -12, 12), clamp(q.y, -12, 12), clamp(q.z, 0, 19.998 * TALL)))
+        return i
+
+
+# Crevices, hide, ribs and the waxy glint on them. The R sprites are much
+# paler, especially on the ridges. Sets 44 and 45 differ in their highlights.
+HIDES = {
+    "red": (0x591810, 0xA74130, 0xD18E73, 0xFFF6BF),
+    "gold": (0x47222A, 0x86502B, 0xDBAC57, 0xFFF2B2),
+    "brown": (0x531C18, 0x875025, 0xB18A56, 0xFBE6A4),
+    "wine": (0x310D10, 0x702523, 0xAF7844, 0xFFE990),
+    "pink": (0x522343, 0x8D4B79, 0xBE94C7, 0xFFFAFF),
+    "lime": (0x2F371B, 0x657332, 0xB2AE58, 0xFFF396),
+    "olive": (0x30371A, 0x687338, 0xAAA574, 0xF6EEC4),
+}
+
+
+def wall_finish(m):
+    ob = m.object()
+    ob.data.set_sharp_from_angle(angle=math.radians(66))
+    bake([ob], 256, occlusion=2.1, margin=3)
+
+
+# Positions, heights and reach of the flutes between the two common ends.
+# The artists shifted the peaks when they drew the opposite wall.
+THORNS = {
+    "R9": [(1, 12, 11), (4, 7, 7), (8, 10, 10), (10, 8, 8), (12, 12.6, 11),
+           (13.5, 9, 8), (15, 14.4, 12), (17, 13.8, 10), (21, 8.5, 8)],
+    "L9": [(1, 10, 9), (4, 10.5, 11), (7, 13, 9), (11, 12, 12), (15, 13.8, 10),
+           (17, 13.4, 13), (20, 11.5, 10), (23.6, 17.8, 11)],
+    "R11": [(2, 9, 8), (6, 12, 8), (8, 13, 10), (10.5, 18.6, 8), (13, 15.8, 9),
+            (16, 11.6, 8), (20, 15, 10), (23.5, 16.5, 8)],
+    "L11": [(1, 12, 8), (3.8, 17.4, 10), (6, 13, 9), (9, 9.6, 8), (11, 13, 11),
+            (13, 12, 8), (15.4, 16.4, 9), (17, 13, 8), (19, 16.5, 10), (23, 15, 8)],
+    "R12": [(1.5, 12.6, 17), (3, 9.8, 11), (6, 12, 16), (8, 10, 12), (10, 13, 17),
+            (13, 8, 12), (16, 13, 16), (19, 10, 12), (22, 12, 14)],
+    "L12": [(1, 11.4, 17.5), (3, 7.5, 11), (7, 13.7, 15), (10, 10, 11),
+            (14.5, 15.5, 16), (17, 13, 12), (19, 15, 15), (21, 12, 11), (23, 17.6, 13)],
+    "R10": [(2, 11.5, 10), (4, 10, 8), (6, 13, 11), (10, 11.8, 10), (12, 8, 7),
+            (15, 12.4, 10), (18, 8, 8), (21, 9, 10), (23, 13, 9)],
+    "L10": [(1, 13.4, 10), (5, 11, 8), (8, 14.2, 11), (12, 12, 8), (15, 14.8, 10),
+            (18, 9.6, 8), (20, 10.5, 10), (22, 15, 9)],
+}
+
+
+def thorns(name, form, tone):
+    right = form[0] == "R"
+    m = WallGrowth(name, right)
+    dark, body, rib, glint = HIDES[tone]
+
+    def streaks(s):
+        crest = s.n.attr()
+        s.over(s.ramp(crest, 0.12, 0.72), rib, 0.98 if right else 0.42)
+        shine = s.mul(s.ramp(crest, 0.24 if right else 0.52, 0.84), s.blot(0.5, 0.29 if right else 0.44, 0.57))
+        s.over(shine, glint, 1.0 if right or form == "L11" else 0.75)
+        s.over(s.ramp(crest, 0.46, 0), dark, 0.86)
+
+    mat = hide(f"{name}.hide", body, 0.32, dark=dark, light=rib, size=0.65, depth=0.13, extra=streaks)
+    peaks = [(0, 11.5, 9), *THORNS[form], (24, 11.5, 9)]
+    rows = []
+    for i, ((a, h, r), (b, H, R)) in enumerate(zip(peaks, peaks[1:])):
+        # The blade stands nearly vertical, then rolls out into a long toe.
+        for t in (0, 0.28, 0.6, 0.83, 1):
+            if i and not t:
+                continue
+            y = lerp(a, b, t)
+            furrow = sin(pi * t) ** 2
+            rise = lerp(h, H, t) - 2.0 * furrow
+            foot = lerp(r, R, t) - 1.9 * furrow
+            edge = y == 0 or y == 24
+            base = 1.7
+            profile = [(0, base, 0.18), (foot, base, 0.42), (foot * 0.94, base + 0.55, 0.85)]
+            for u in (0.16, 0.29, 0.45, 0.63, 0.82, 0.96, 1):
+                slope = (1 - u) ** (1.7 if form.endswith("12") and not edge else 2.1)
+                bulge = sin(pi * u) * (1.4 - furrow + (0 if edge else 0.52 * sin(y * 1.5 + u * 6)))
+                x = 0.3 + (foot - 0.3) * slope + bulge
+                profile.append((x, lerp(base, rise, u), 0.26 if edge else (1 - furrow) * (1.1 - 0.55 * u)))
+            profile.append((0, rise - 0.28, 0.18))
+            # The far face folds inward behind each cleft. Let it flatten
+            # again at both ends so any two patches share a cross section.
+            for u in (0.78, 0.52, 0.27):
+                fold = 0 if edge else furrow * sin(pi * u) * (1.45 - u)
+                profile.append((fold, lerp(base, rise, u), 0.12 + 0.4 * furrow))
+            rows.append([m.v(m.at((x, y, z)), mask=shine) for x, z, shine in profile])
+    m.grid(rows, mat, wrap=True)
+    m.cap(rows[0], mat, flip=True)
+    m.cap(rows[-1], mat)
+    wall_finish(m)
+
+
+def snail(name, tone):
+    """A tall curled lip, a pearl tucked against it and a fleshy trailing foot."""
+    m = WallGrowth(name, False)
+    dark, body, rim, pale = HIDES[tone]
+    if tone == "gold":
+        body, rim = 0x978833, 0xD1B064
+    skin = hide(f"{name}.hide", body, 0.39, dark=dark, light=rim, size=0.32, depth=0.07)
+    wax = hide(f"{name}.lip.skin", rim, 0.24, dark=body, light=pale, size=0.3, depth=0.045)
+    pearl = hide(f"{name}.pearl.skin", 0xDCB986, 0.19, dark=rim, light=pale, depth=0.03)
+    m.limb([(1.3, 23.7, 2.1, 1.3), (2, 20, 2.05, 2.2), (2.7, 15, 2.6, 2.8),
+            (3.2, 12, 3.6, 3.3), (3.8, 7, 3.4, 3.1), (5.6, 3.2, 2.6, 3.3)], 10, skin, fine=2)
+    m.limb([(4.6, 3.7, 2.5, 2.8), (5.7, 2.8, 4.2, 4.1), (5, 2.6, 8, 3.4),
+            (3.4, 3.8, 11, 3.1), (1.9, 4.4, 13.1, 2.1), (0.75, 2.9, 15, 0.85),
+            (0.85, 2.4, 16.6, 1.28), (0.36, 0.9, 19.98, 0.34)], 11, skin, fine=2)
+    m.limb([(7.9, 3, 3.4, 2.2), (8, 3.3, 5.6, 1.7), (6.9, 4, 9, 1.65),
+            (4.7, 5.1, 11.8, 1.9), (2, 5.2, 13.1, 1.4)], 8, wax, fine=2)
+    m.limb([(3.4, 4.6, 11.8, 1.5), (4.1, 6, 9, 1.4), (4, 7.4, 5.7, 1.85),
+            (3.1, 8.8, 4.1, 1.4)], 8, skin, fine=2)
+    m.ball(m.at((3.1, 11.1, 8.4)), (3.1, 4.3, 5.2), wax, 11, 7)
+    m.ball(m.at((5, 11.8, 9.6)), (1.72, 2.7, 3), pearl, 10, 6)
+    m.ball(m.at((7, 3.25, 2.25)), (3, 3.1, 2.8), wax, 10, 6)
+    m.limb([(2, 22, 2.9, 0.45), (3.5, 17, 3.6, 0.9), (4.8, 13, 4.4, 1.5),
+            (4.4, 11.3, 4.3, 0.7)], 7, wax)
+    wall_finish(m)
+
+
+def register_wall(build, family, tone, forms, tileset):
+    for form in forms.split():
+        name = f"alien-{family}-{tone}-{form.lower()}"
+        tags = tileset + form
+        MODELS[name] = (lambda name=name, form=form: build(name, form, tone), prop(tags, GUESS))
+
+
+for tone, tileset, forms in (
+    ("olive", "45", "R9 L11 R12 L10 L12 L9 R11 R10"),
+    ("pink", "43", "R9 R10 R12 L11 R11 L10 L9 L12"),
+    ("gold", "40", "L12 L10 R11 L9 R12 L11 R10 R9"),
+    ("wine", "42", "L10 L9 R9 R12 L11 R11"),
+    ("lime", "44", "L9 R12 L11 R9 L10 R10 R11"),
+    ("red", "39", "L12 L10 L11"),
+):
+    register_wall(thorns, "thorns", tone, forms, tileset)
+
+for tone, tags in (
+    ("olive", "45L19 45R19 47L19"), ("brown", "41L19 41R19"), ("lime", "44L19 44R19"),
+    ("pink", "43L19 43R19"), ("gold", "40L19 40R19"), ("red", "39L19 39R19"),
+):
+    name = f"alien-snail-{tone}"
+    MODELS[name] = (lambda name=name, tone=tone: snail(name, tone), prop(tags, GUESS))
+
+
+# The open walls share a thick selvage and a thin fringe. Paths run along
+# the wall, up it and give a radius in true lengths. At each joint the strand meets
+# its neighbour square on, even beside the other weave.
+SELVAGE = [
+    [(2, 20, 1.1), (2, 18.5, 1.8), (4, 16, 2), (3.3, 14.5, 1.7), (4, 12, 2),
+     (4.7, 10, 1.5), (3.1, 8, 2.1), (3.6, 6, 1.6), (2, 3, 1.4), (2, 0, 1.1)],
+    [(6, 20, 0.85), (6, 18, 1.45), (9, 16.8, 1.7), (8.1, 14.7, 1.6), (8, 13.8, 1.75)],
+    [(0, 17.7, 0.53), (1.8, 19, 1.1), (6, 18, 1.8), (10, 18.9, 1.6), (11, 20, 0.9)],
+    [(14, 20, 0.72), (13.8, 18, 1.75), (11.8, 18.3, 1.7), (10, 19.1, 1.3)],
+    [(0, 15.4, 0.55), (2, 16, 1.45), (4, 16, 2), (8.8, 16.8, 1.5), (12, 18.2, 1.25)],
+    [(0, 13.9, 0.64), (2, 12, 1.6), (4, 12, 1.4), (8, 14, 2), (12.4, 14.6, 1.55)],
+    [(0, 10.5, 0.68), (2, 9, 1.9), (5.8, 10, 1.9), (8, 13.9, 1.4)],
+    [(0, 8.65, 0.58), (1.5, 6, 1.4), (5, 8, 1.9), (7, 9.8, 1.8)],
+    [(0, 5.5, 0.58), (2, 3, 1.6), (4.7, 2.3, 1.45), (7.7, 4, 1.7)],
+    [(2, 1, 1.2), (6, 1.2, 1.3), (6, 0, 0.85)],
+]
+ROUND_WEB = [
+    [(13.8, 18, 1.3), (15, 16.9, 1.55), (15.7, 15.4, 1.5), (12, 14.6, 1.7),
+     (9.6, 12.1, 1.25), (7, 10, 1.9), (5.5, 9.4, 1.9)],
+    [(15.6, 15.8, 1.4), (17.4, 14.4, 1.4), (17.7, 12.1, 1.45), (15, 10, 1.3),
+     (11.3, 8.5, 1.8), (7.2, 9.9, 1.7)],
+    [(11.3, 8.5, 1.5), (10, 5, 1.75), (8, 4, 1.8), (8, 2, 1.2), (6, 1, 1.45)],
+    [(3, 3, 1.4), (7.8, 4.3, 1.7), (12, 5.6, 1.7), (16, 6.5, 1.8),
+     (17.4, 5, 1.45), (16.8, 3.1, 1.25), (14, 1.9, 1.15), (14, 0, 0.72)],
+    [(11, 0, 0.9), (10, 2.3, 0.85), (8.2, 3, 1.1)],
+    [(14, 18, 1.45), (15, 18.2, 1.3), (19, 20, 0.55)],
+    [(15.5, 16.2, 1.4), (19, 18, 0.9), (22, 19.4, 0.5)],
+    [(24, 17.7, 0.53), (22, 19, 0.72), (18, 17, 1.1), (15.5, 16, 1.4)],
+    [(24, 15.4, 0.55), (22, 16, 0.88), (17.3, 14, 1.3)],
+    [(24, 13.9, 0.64), (22, 13.3, 0.8), (18, 12.2, 1.3)],
+    [(24, 10.5, 0.68), (22, 10, 0.85), (18, 8.2, 1.1), (16, 6, 1.6)],
+    [(24, 8.65, 0.58), (22, 7.65, 0.75), (18, 5.2, 1.3), (16.5, 4.8, 1.35)],
+    [(24, 5.5, 0.58), (22, 5, 0.7), (19.2, 3.5, 1.1), (16.7, 3, 1.2)],
+    [(19, 0, 0.55), (19.5, 2, 0.85), (19, 4, 1.2)],
+]
+CROSS_WEB = [
+    [(13.8, 18, 1.5), (10.5, 16.3, 1.5), (8, 14, 1.4), (10.5, 13.3, 1.45),
+     (14, 13.9, 1.8), (17, 14.6, 1.6), (20.3, 16, 1.3)],
+    [(6, 10, 1.7), (11, 12.7, 1.4), (12.5, 10, 1.25), (16, 10.3, 1.65),
+     (19, 11.7, 1.5), (19, 14.8, 1.45)],
+    [(6, 9, 1.8), (10, 8.6, 1.6), (12.6, 10, 1.55)],
+    [(4, 5.8, 1.5), (8, 5.5, 1.65), (10, 8.7, 1.4), (14, 7, 1.55),
+     (17.4, 7, 1.6), (19.8, 10.2, 1.65), (19, 12, 1.6)],
+    [(11, 0, 0.9), (10.1, 1.6, 1.1), (7.4, 3.6, 1.1), (6, 5.4, 1.3)],
+    [(14, 0, 0.72), (14, 2, 1.5), (14, 3.5, 1.4), (15, 5, 1.25), (17, 7, 1.35)],
+    [(24, 17.7, 0.53), (20.2, 18.4, 0.8), (16, 18, 1.66), (13.8, 18, 1.5)],
+    [(19, 20, 0.55), (19, 18.3, 0.92)],
+    [(24, 15.4, 0.55), (22, 16, 1), (18, 16, 1.3), (16, 18, 1.4)],
+    [(24, 13.9, 0.64), (22, 13.3, 1), (18.5, 12, 1.6)],
+    [(24, 10.5, 0.68), (22, 10, 1), (18, 10, 1.5)],
+    [(24, 8.65, 0.58), (22, 7.8, 0.9), (17, 7, 1.4)],
+    [(24, 5.5, 0.58), (21, 4.8, 1), (17.8, 4.4, 1.8), (14, 4.6, 1.4)],
+    [(19, 0, 0.55), (17.5, 2.8, 1.1), (14, 2, 1.5)],
+]
+
+
+def lattice(name, form, tone):
+    m = WallGrowth(name, form[0] == "R")
+    mat = hide(f"{name}.hide", 0x94603D if tone == "brown" else 0x805E4C, 0.45,
+               dark=0x3D1313, light=0xB99463, size=0.6, depth=0.11, amount=0.8)
+    # A flattened hexagonal section keeps light on the narrowest threads.
+    for path in SELVAGE + (CROSS_WEB if form == "R28" else ROUND_WEB):
+        rings = []
+        for i, (y, z, r) in enumerate(path):
+            a, b = path[max(0, i - 1)], path[min(len(path) - 1, i + 1)]
+            angle = math.atan2((b[1] - a[1]) * TALL, b[0] - a[0])
+            if y == 0 or y == 24:
+                angle = 0 if b[0] > a[0] else pi
+            elif z == 0 or z == 20:
+                angle = pi / 2 if b[1] > a[1] else -pi / 2
+            ring = []
+            for j in range(6):
+                t = j * TAU / 6
+                w = r * sin(t)
+                ring.append((0.73 + min(0.7, r * 0.61) * cos(t), y - w * sin(angle), z + w * cos(angle) / TALL))
+            rings.append(ring)
+        m.skin(rings, mat)
+    wall_finish(m)
+
+
+register_wall(lattice, "lattice", "brown", "R29 R28", "41")
+register_wall(lattice, "lattice", "wine", "L28", "42")
+
+
+def fringe(name, form, tone):
+    """A wall ending in an arch, with a fan of roots at the sill."""
+    right = form == "R8"
+    m = WallGrowth(name, right)
+    dark, body, rib, glint = HIDES[tone]
+
+    def bloom(s):
+        low = s.ramp(s.z, 17, 4)
+        s.over(s.mul(low, s.blot(0.45, 0.32, 0.67)), rib, 0.9)
+        s.over(s.mul(low, s.ramp(s.n.attr(), 0.15, 0.86)), glint, 0.94 if right else 0.42)
+
+    mat = hide(f"{name}.hide", body if right else 0x485124, 0.58, dark=dark, light=rib,
+               size=0.72, grain=1.2, depth=0.21, amount=0.8, extra=bloom)
+    arch = [(0, 20), (6, 20), (11, 18.9), (15, 17), (19, 14), (22, 12), (24, 7.5)]
+    rows = []
+    for i in range(49):
+        y = i / 2
+        high, = curve(arch, y)
+        wave = (0.5 + 0.5 * cos(y * 1.72 + 0.6 * sin(y * 0.91))) ** 1.4
+        foot = 7.4 + 4.6 * wave + 0.7 * sin(y * 3.7)
+        spread = smoothstep(0, 5, y)
+        foot = lerp(8.9 if right else 7.4, foot, spread)
+        base = 2.05 if right else 0.85
+        profile = [(0, base, 0), (foot, base, 0.2), (foot * 0.94, base + 0.65, wave)]
+        for t in (0.15, 0.28, 0.41, 0.57, 0.74, 0.9, 1):
+            z = lerp(base, high, t)
+            x = 1.15 + 0.56 * sin(1.3 * y + 5 * t) + (foot - 1.6) * (1 - t) ** 4
+            x = lerp(0.4 + (foot - 0.4) * (1 - t) ** 8, x, spread)
+            profile.append((x, z, wave))
+        profile.append((0, high, 0.1))
+        for t in (0.7, 0.45, 0.23):
+            profile.append((0.42 * wave * spread, lerp(base, high, t), 0.2))
+        rows.append([m.v(m.at((x, y, z)), mask=k) for x, z, k in profile])
+    m.grid(rows, mat, wrap=True)
+    m.cap(rows[0], mat, flip=True)
+    m.cap(rows[-1], mat)
+    wall_finish(m)
+
+
+register_wall(fringe, "fringe", "olive", "L7 R8", "46")
+register_wall(fringe, "fringe", "lime", "L7", "44")
+
+
+# Each sac hangs through the floor. Its two halves use the very same
+# equator. Heights are relative to the joint, width is along the wall.
+SACS = {
+    "L": [(-12.5, 11, 1, 0.55), (-11, 10, 5.4, 3), (-8, 11, 8.5, 3.6), (-4, 14, 10, 4),
+          (0, 13.5, 10.5, 1.35), (3, 13.7, 10.3, 4), (6, 12, 11.8, 4.5), (9, 12, 10.5, 4),
+          (12, 14, 7, 2.9), (14, 17, 3, 1.6), (15.5, 18, 0.6, 0.4)],
+    "R": [(-18.5, 19, 2, 1.3), (-17.5, 16, 6.8, 3), (-16, 15.6, 8.2, 3.8), (-12, 16, 8, 3.9),
+          (-8, 16.5, 7.5, 4.2), (-4, 15, 8.6, 3.5), (0, 12, 8, 1.1), (2, 12, 8.4, 4),
+          (4, 12, 8.7, 4.2), (7, 14, 6.5, 3.1), (11, 14, 7.6, 3.4), (14, 11, 6, 3.2), (16, 8, 4.8, 2), (17, 6, 1, 0.6)],
+}
+
+
+def sac(name, form, tone):
+    right, upper = form[0] == "R", form.endswith("24")
+    m = WallGrowth(name, right)
+    dark, body, rib, glint = HIDES[tone]
+
+    def glaze(s):
+        s.over(s.ramp(s.n.attr(), 0.1, 0.71), rib, 0.88)
+        s.over(s.ramp(s.n.attr(), 0.6, 1), glint, 0.92 if right or upper else 0.52)
+
+    mat = hide(f"{name}.hide", body, 0.34, dark=dark, light=rib, size=0.65, depth=0.18, extra=glaze)
+    keys = SACS[form[0]]
+    low, high = (0, keys[-1][0]) if upper else (keys[0][0], 0)
+    rows = []
+    for i in range(round(2 * low), round(2 * high) + 1):
+        z = i / 2
+        y, wide, deep = curve(keys, z)
+        row = []
+        for j in range(16):
+            a = -TAU * j / 16
+            bulge = 0.5 + 0.5 * cos(z * 2.5 + 1.3 * sin(a) + 0.4 * sin(3 * a))
+            x = deep * (0.85 + 0.15 * bulge) * (1 + cos(a)) / 2
+            along = y + wide * (0.95 + 0.05 * bulge) * sin(a)
+            k = max(0, cos(a + 0.1)) ** 3 * (0.25 + 0.75 * bulge)
+            row.append(m.v(m.at((x, along, z if upper else z + 20)), mask=k))
+        rows.append(row)
+    m.grid(rows, mat, wrap=True)
+    m.cap(rows[0], mat, flip=True)
+    m.cap(rows[-1], mat)
+    # Short hooks peeling off the sides of the upper lip.
+    if upper:
+        if right:
+            m.limb([(2, 9, 15, 2), (1.6, 4, 14, 1.6), (1, 3.7, 12, 1.85), (1, 3.2, 7, 0.48)], 7, mat)
+        else:
+            for y, z, reach in ((17, 14, 22), (18, 12, 24), (20, 9, 24), (19, 6, 24)):
+                m.limb([(1.5, y, z, 1.5), (1.1, reach - 1.5, z + 0.6, 1.1), (0.6, reach, z + 2, 0.18)], 6, mat)
+    wall_finish(m)
+
+
+def bud(name, form, tone):
+    right = form == "R23"
+    m = WallGrowth(name, right)
+    dark, body, rib, glint = HIDES[tone]
+    hide_mat = hide(f"{name}.hide", 0x591923, 0.52, dark=dark, light=body, size=0.62, depth=0.18)
+    red = hide(f"{name}.wart.hide", body, 0.35, dark=dark, light=rib, depth=0.1)
+    gold = hide(f"{name}.knob.skin", rib, 0.18, dark=body, light=glint, depth=0.05)
+    if right:
+        # The two knobs of alien_wall_growths.warts, here in wine-red
+        # crust. The small warts sit around the perimeter of each lobe.
+        lobes = [(14.5, 14.25, 6.3), (15.2, 11.6, 6.8), (19.9, 7.5, 5.5), (11.3, 7.6, 4.9)]
+        for i, (y, z, r) in enumerate(lobes):
+            m.ball(m.at((1.8, y, z)), (1.8, r, r), hide_mat, 9, 5)
+            for j in range(7):
+                a = (j + 0.3 * i) * TAU / 7
+                m.orb((1.65 + sin(4 * a), y + r * cos(a), z + r * sin(a) / TALL), 1.55 + 0.35 * sin(5 * a), red, 6, 4)
+        for y, z, r in ((15, 14.6, 3.3), (20, 8.1, 2.7)):
+            m.orb((4.45, y, z), r, gold, 10, 6)
+    else:
+        # An eye held by a loop of sinew. Below it, the cord branches.
+        m.ball(m.at((2.2, 10.6, 16.9)), (2.2, 5.8, 4.9), red, 12, 7)
+        m.ball(m.at((4.3, 11.8, 18)), (1.9, 3.3, 2.5), gold, 10, 6)
+        m.limb([(1.5, 10, 16, 2), (1.7, 15, 16, 1.85), (1.4, 17, 13.5, 1.7),
+                (1.4, 15, 11, 1.3), (1, 9, 9.3, 1.1), (1, 4, 10.2, 1.25),
+                (1, 2.5, 13.5, 1.1), (1.5, 5, 16, 1.7)], 7, hide_mat, fine=2)
+        m.limb([(1, 6, 16, 1.8), (1, 4, 19, 1.2), (0.5, 1, 19.9, 0.35)], 7, hide_mat)
+        m.limb([(1.2, 9, 9.4, 1), (1.5, 10, 7, 1.2), (1.5, 11, 5.7, 2)], 7, hide_mat)
+        for j, (y, z) in enumerate(((3, 4), (3, 7), (6, 1.5), (9, 2), (15, 4),
+                                    (16, 8), (21, 8), (12, 3), (5, 6))):
+            m.limb([(2, 11, 5.6, 1.8), (2.2, (11 + y) / 2, (6 + z) / 2 + sin(j), 1.5),
+                    (1.4, y, z, 0.4)], 6, red if j % 3 == 0 else hide_mat)
+        m.orb((3, 11, 5.8), 2.4, red, 9, 5)
+    wall_finish(m)
+
+
+register_wall(sac, "sac", "wine", "L24 L25 R24 R25", "42")
+register_wall(bud, "bud", "wine", "L23 R23", "42")

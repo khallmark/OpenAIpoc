@@ -113,6 +113,23 @@ BakedCity BakedCity::decode(std::istream &input)
 	if (scene.flow.size() % 260 ||
 	    scene.flow.find_first_not_of("0123456789abcdef") != std::string::npos)
 		throw std::runtime_error("Invalid MPD3 currents");
+	if (auto cuts = presets.get_child_optional("cuts"))
+	{
+		std::vector<int> v;
+		for (auto &entry : *cuts)
+			v.push_back(entry.second.get_value<int>());
+		if (v.size() % 3)
+			throw std::runtime_error("Invalid MPD3 cuts");
+		for (size_t i = 0; i < v.size(); i += 3)
+		{
+			const Scene::Cut cut{v[i], v[i + 1], v[i + 2]};
+			if (cut.left < 0 || cut.left + Scene::Cut::width > 4096 || cut.top < 0 ||
+			    cut.top + Scene::Cut::height > int(area / 4096) || cut.material < 0 ||
+			    cut.material > 7)
+				throw std::runtime_error("Invalid MPD3 cut");
+			scene.cuts.push_back(cut);
+		}
+	}
 	if (auto views = presets.get_child_optional("views"))
 		presets = boost::property_tree::ptree(*views);
 	for (auto &[key, row] : presets)

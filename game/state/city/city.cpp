@@ -104,7 +104,9 @@ void City::initCity(GameState &state)
 			this->map->addObjectToMap(s);
 		}
 		// A save can be taken mid-collapse.
-		if (s->ticksUntilCollapse > 0 || s->falling)
+		const bool inColumn = std::any_of(fallingColumns.begin(), fallingColumns.end(),
+		                                  [&s](auto &column) { return column.claim(s); });
+		if (!inColumn && (s->ticksUntilCollapse > 0 || s->falling))
 		{
 			s->activate();
 		}
@@ -257,9 +259,9 @@ void City::handleProjectileHit(GameState &state, sp<Projectile> projectile, bool
 		for (auto &p : projectile->splitIntoTypesCity)
 		{
 			auto direction = (float)randBoundsInclusive(state.rng, 0, 628) / 100.0f;
-			auto velocity = glm::normalize(
-			    VehicleType::directionToVector(VehicleType::getDirectionLarge(direction)));
-			velocity *= p->speed * PROJECTILE_VELOCITY_MULTIPLIER;
+			auto velocity = Projectile::cityVelocity(
+			    VehicleType::directionToVector(VehicleType::getDirectionLarge(direction)),
+			    p->speed);
 			auto newProj = mksp<Projectile>(
 			    p->guided ? Projectile::Type::Missile : Projectile::Type::Beam,
 			    projectile->firerVehicle, projectile->trackedVehicle, projectile->targetPosition,
@@ -392,6 +394,7 @@ void City::update(GameState &state, unsigned int ticks)
 			s->activate();
 		}
 	}
+	updateCollapse(state, ticks);
 	for (auto it = this->doodads.begin(); it != this->doodads.end();)
 	{
 		auto d = *it++;
@@ -420,7 +423,7 @@ void City::dailyLoop(GameState &state)
 		// check if employment situation changes in the building
 		for (auto &b : buildings)
 		{
-			b->updateWorkforce();
+			b->updateWorkforce(state);
 		}
 	}
 }
@@ -836,11 +839,28 @@ void City::repairScenery(GameState &state, bool debugRepair)
 	             config().getFloat("OpenApoc.Mod.SceneryRepairCostFactor"));
 	config().set("OpenApoc.Mod.MaxTileRepair", config().getInt("OpenApoc.Mod.MaxTileRepair"));
 
+	// Clear away rubble that fell where nothing stood
+	scenery.erase(std::remove_if(scenery.begin(), scenery.end(),
+	                             [this, &state](const sp<Scenery> &s)
+	                             {
+		                             if (!s->rubble || s->falling ||
+		                                 initial_tiles.count(s->initialPosition))
+		                             {
+			                             return false;
+		                             }
+		                             if (s->tileObject)
+		                             {
+			                             s->remove(state);
+		                             }
+		                             return true;
+	                             }),
+	              scenery.end());
+
 	// Step 01: Repair damaged scenery one by one
 	std::list<sp<Scenery>> sceneryToUndamage;
 	for (auto &s : scenery)
 	{
-		if (s->damaged && s->isAlive())
+		if (s->damaged && !s->rubble && s->isAlive())
 		{
 			sceneryToUndamage.push_back(s);
 		}
@@ -872,7 +892,7 @@ void City::repairScenery(GameState &state, bool debugRepair)
 		std::set<sp<Scenery>> sceneryToRepair;
 		for (auto &s : scenery)
 		{
-			if (!s->isAlive())
+			if ((!s->isAlive() || s->rubble) && !s->falling)
 			{
 				sceneryToRepair.insert(s);
 			}
@@ -957,7 +977,7 @@ void City::repairScenery(GameState &state, bool debugRepair)
 			}
 			// check if sufficient funds are available, the tile is still dead and a construction
 			// vehicle is available
-			if (buildingOwner->balance < initialType->value || s->isAlive() ||
+			if (buildingOwner->balance < initialType->value || (s->isAlive() && !s->rubble) ||
 			    (currentVehicle == NULL && !debugRepair))
 			{
 				repairQueue.pop();
@@ -1028,7 +1048,7 @@ void City::repairVehicles(GameState &state [[maybe_unused]])
 		// Players get repaired according to facilities
 		if (b->base)
 		{
-			int repairPoints = b->base->getCapacityTotal(FacilityType::Capacity::Repair);
+			const int repairPoints = b->base->getCapacityTotal(FacilityType::Capacity::Repair);
 			std::list<StateRef<Vehicle>> vehiclesToRepair;
 			for (auto &v : b->currentVehicles)
 			{
@@ -1037,26 +1057,13 @@ void City::repairVehicles(GameState &state [[maybe_unused]])
 					vehiclesToRepair.push_back(v);
 				}
 			}
-			if (!vehiclesToRepair.empty())
+			if (repairPoints > 0 && !vehiclesToRepair.empty())
 			{
-				int repairPerVehicle = std::max(1, repairPoints / (int)vehiclesToRepair.size());
-				// Twice since we can have a situation like 1 repair bay and 7 vehicles,
-				// in this case we repair them for 1 and we have 5 points remaining
-				// which we assign again
-				for (int i = 0; i < 2; i++)
+				// UFO2P.EXE file 0xCF104: every damaged craft gets the same share, 1 to 12 points
+				const int share = std::clamp(repairPoints / (int)vehiclesToRepair.size(), 1, 12);
+				for (auto v : vehiclesToRepair)
 				{
-					for (auto &v : vehiclesToRepair)
-					{
-						if (repairPoints == 0)
-						{
-							break;
-						}
-						int repair = std::min(std::min(repairPoints, repairPerVehicle),
-						                      v->getMaxHealth() - v->getHealth());
-						auto veh = v;
-						veh->health += repair;
-						repairPoints -= repair;
-					}
+					v->health += std::min(share, v->getMaxHealth() - v->getHealth());
 				}
 			}
 		}
@@ -1163,6 +1170,15 @@ void City::initialSceneryLinkUp()
 			}
 		}
 	} while (foundSupport);
+
+	// The original only drops what loses its footing, so its cities may hang where they like
+	if (config().getBool("OpenApoc.NewFeature.OriginalCollapse"))
+	{
+		for (auto &s : this->scenery)
+		{
+			s->cancelCollapse();
+		}
+	}
 
 	// Report unlinked parts
 	for (auto &mp : this->scenery)
@@ -1292,21 +1308,9 @@ template <> const UString &StateObject<City>::getId(const GameState &state, cons
 }
 
 void City::accuracyAlgorithmCity(GameState &state, Vec3<float> firePosition, Vec3<float> &target,
-                                 int accuracy, bool cloaked)
+                                 int dispersion)
 {
-	float dispersion = 100 - accuracy;
-	// Introduce minimal dispersion?
-	dispersion = std::max(0.0f, dispersion);
-
-	if (cloaked)
-	{
-		dispersion *= dispersion;
-		float cloakDispersion = 2000.0f / (glm::length(firePosition - target) + 3.0f);
-		dispersion += cloakDispersion * cloakDispersion;
-		dispersion = sqrtf(dispersion);
-	}
-
-	auto delta = (target - firePosition) * dispersion / 1000.0f;
+	auto delta = (target - firePosition) * (float)dispersion / 1000.0f;
 	if (delta.x == 0.0f && delta.y == 0.0f && delta.z == 0.0f)
 	{
 		return;

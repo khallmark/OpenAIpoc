@@ -7,7 +7,7 @@ set(TEST_SUPPORT_SOURCES test_windows_report_mode.cpp)
 set (TEST_LIST test_rect test_voxel test_tilemap test_rng test_images
 		test_unicode test_colour test_backtrace test_strings
 		test_gravlift_lineoffire test_gravlift_floor_overlap test_zero_cost_map_part
-		test_squad_assignment test_battle_reinforcements test_starting_base)
+		test_squad_assignment test_starting_base)
 
 foreach(TEST ${TEST_LIST})
 		add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
@@ -66,8 +66,19 @@ add_openapoc_test(test_alien_behaviour_option)
 add_openapoc_test(test_game_event_pause)
 add_openapoc_test(test_city_damage_score)
 add_openapoc_test(test_city_explorer)
-target_sources(test_city_explorer PRIVATE city_explorer_compare.cpp)
-target_link_libraries(test_city_explorer OpenApoc_GameUI)
+target_sources(test_city_explorer PRIVATE city_explorer_compare.cpp
+	"${CMAKE_SOURCE_DIR}/game/ui/tileview/live3d/toronto.cpp")
+target_link_libraries(test_city_explorer OpenApoc_GameUI OpenApoc_Miniz)
+if(CITY_NODE)
+	add_test(NAME test_city_parts COMMAND "${CMAKE_COMMAND}" -E env
+		"CITY_PARTS_TEST=$<TARGET_FILE:test_city_explorer>" "${CITY_NODE}" --test
+		"${CMAKE_SOURCE_DIR}/tools/city-explorer/cityparts.test.mjs")
+endif()
+add_openapoc_test(test_battle_effects)
+# The effects of the live 3D battle's module need no graphics, so they are tested as they are.
+target_sources(test_battle_effects PRIVATE
+	"${CMAKE_SOURCE_DIR}/game/ui/tileview/live3d/effects.cpp")
+target_link_libraries(test_battle_effects OpenApoc_GameUI)
 if(TARGET OpenApoc_Voxel)
 	file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/tile-fixture/models.dat"
 		"OAM1\nTEST:3:Idle 4 2 1 -9 7\n\nskipabcdefgh")
@@ -80,6 +91,11 @@ if(TARGET OpenApoc_Voxel)
 	add_dependencies(test_tile_renderer OpenApoc_Voxel)
 	if(scene_module)
 		add_dependencies(test_tile_renderer OpenApoc_Live3d)
+		add_dependencies(test_city_explorer OpenApoc_Live3d)
+		target_sources(test_city_explorer PRIVATE
+			"${CMAKE_SOURCE_DIR}/game/ui/tileview/groundlighting.cpp")
+		target_include_directories(test_city_explorer PRIVATE "${CMAKE_BINARY_DIR}/game/ui/live3d")
+		target_compile_definitions(test_city_explorer PRIVATE TEST_GROUND_LIGHTING)
 		# Mesa then needs no display.
 		set_tests_properties(test_tile_renderer PROPERTIES ENVIRONMENT "EGL_PLATFORM=surfaceless")
 	endif()
@@ -107,7 +123,9 @@ add_openapoc_test(test_diplomacy)
 add_openapoc_test(test_research)
 add_openapoc_test(test_agent_mission)
 add_openapoc_test(test_vehicle_mission)
-add_openapoc_test(test_battle_hazard)
+add_openapoc_test(test_battle_hazard ARGS
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
 add_openapoc_test(test_battle_use_item)
 add_openapoc_test(test_game_end)
 add_openapoc_test(test_harness)
@@ -137,6 +155,9 @@ add_openapoc_test(test_city_rules ARGS
 		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
 		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
 add_openapoc_test(test_alien_campaign ARGS
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
+add_openapoc_test(test_battle_reinforcements ARGS
 		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
 		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
 add_openapoc_test(test_battle_large_unit ARGS
@@ -181,6 +202,12 @@ add_openapoc_test(test_battle_disruptor_shield ARGS
 		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
 		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
 add_openapoc_test(test_city_turbo ARGS
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
+add_openapoc_test(test_city_gunnery ARGS
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
+add_openapoc_test(test_city_timing ARGS
 		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
 		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
 add_openapoc_test(test_battle_original_rules ARGS

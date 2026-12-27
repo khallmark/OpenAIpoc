@@ -260,7 +260,8 @@ export function check(buffer, id, { stale = true } = {}) {
 
     // Sockets, slots and axes.
     const at = (name) => (names.has(name) ? world[names.get(name)].slice(12, 15) : null);
-    const sockets = [...SPEC.sockets[info.kind], ...Object.keys(info.slots ?? {})];
+    // A weapon that one hand holds in the game may leave out the point for the other.
+    const sockets = [...SPEC.sockets[info.kind].filter((s) => s !== "support" || info.hands !== 1), ...Object.keys(info.slots ?? {})];
     for (const s of sockets) {
       if (!bad(names.has(s), `no socket ${s}`)) continue;
       const m = world[names.get(s)];
@@ -392,7 +393,12 @@ export function together(models) {
     if (m?.variantOf) {
       const base = models.get(m.variantOf);
       if (!base) errors.push(`${id}: no base model ${m.variantOf}`);
-      else for (const s of Object.keys(base.socketsAt ?? {})) if (!m.socketsAt?.[s] || far(base.socketsAt[s], m.socketsAt[s])) errors.push(`${id}: socket ${s} moved from ${m.variantOf}`);
+      else {
+        for (const s of Object.keys(base.socketsAt ?? {})) if (!m.socketsAt?.[s] || far(base.socketsAt[s], m.socketsAt[s])) errors.push(`${id}: socket ${s} moved from ${m.variantOf}`);
+        // A viewer swaps the hulls and keeps the equipment, so what one hides the other must hide.
+        const inside = (info) => [...(info.hidden ?? [])].sort().join();
+        if (inside(base) !== inside(m)) errors.push(`${id}: mounts inside the hull differ from ${m.variantOf}`);
+      }
     }
   }
   return errors;

@@ -1,9 +1,8 @@
-// The original paint, in the frame every shape shares: a map point (x, y, z)
-// projects to (x - y, (x + y) / 2 - z). A sprite cell starts 32 to the left of
-// its tile's corner and 16 above it.
+// The original paint. The ground takes it from the player's own map, so its GLB
+// holds only places in these pictures, see source/ground.py.
 export const width = 4096;
 const cellWidth = 65, cellHeight = 49, cell = cellWidth*cellHeight;
-export const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
+const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
 
 export function readMap(bytes) {
     const at = (type,offset,count) => new type(bytes.buffer.slice(bytes.byteOffset+offset,bytes.byteOffset+offset+count*type.BYTES_PER_ELEMENT));
@@ -53,19 +52,6 @@ export function painter({layout,colors,art}) {
         pictures.push({picture,left,top});
         return (u,v)=>[left+clamp(u,.5,picture.w-.5),top+clamp(v,.5,picture.h-.5)];
     }
-    const tiles = new Map();
-    /** A tile's sprite, painted onto points given in the tile's own cell. */
-    function tile(id) {
-        if (!tiles.has(id)) {
-            const picture=new Picture(cellWidth,cellHeight),tube=id>=50&&id<=58||id===61;
-            // A gray rim and a dark mouth end each tube. Its skin is green or yellow.
-            const rim=c=>{const [r,g,b]=rgb(c);return tube&&Math.max(r,g,b)-Math.min(r,g,b)<22};
-            for (let i=0;i<cell;i++) if (art[id*cell+i]&&!rim(art[id*cell+i])) picture.set(i%cellWidth,Math.floor(i/cellWidth),rgb(art[id*cell+i]));
-            const at=sheet(picture.extend());
-            tiles.set(id,(x,y,z)=>at(32+x-y,16+(x+y)/2-z));
-        }
-        return tiles.get(id);
-    }
     /** The pixel a tile shows at a sprite position, or nothing. */
     const pixel = (id,u,v) => {
         const c=u>=0&&v>=0&&u<cellWidth&&v<cellHeight?art[id*cell+Math.floor(v)*cellWidth+Math.floor(u)]:0;
@@ -77,6 +63,17 @@ export function painter({layout,colors,art}) {
         for (let v=0;v<h;v++) for (let u=0;u<w;u++) {const c=sample(u,v);if(c)picture.set(u,v,c)}
         return picture.extend();
     }
+    // Upright stone, from the unshadowed cliff sprite. Straighten its slant.
+    const wall = id => patch(32,16,(u,v)=>pixel(id,28+u,18+u/2-15+v)).soften(.45);
+    const extra = {960:()=>wall(22),961:()=>wall(25),962:()=>patch(4,4,()=>[9,10,12])};
+    const cells = new Map();
+    /** A place in the ground's pictures, 32 to a row in cells of 128 by 64: the sprite of each tile, then two walls and the dark. */
+    function ground(u,v) {
+        const id=32*Math.floor(v/64)+Math.floor(u/128);
+        for (const id of cells.size?[]:[960,961,962]) cells.set(id,sheet(extra[id]()));
+        if (!cells.has(id)) cells.set(id,sheet(patch(cellWidth,cellHeight,(x,y)=>pixel(id,x,y))));
+        return cells.get(id)(u%128,v%64);
+    }
     /** Everything reserved so far as one RGBA sheet. */
     function paint() {
         const height=y+row+8,pixels=new Uint8Array(width*height*4);
@@ -85,5 +82,5 @@ export function painter({layout,colors,art}) {
         }
         return pixels;
     }
-    return {sheet,tile,pixel,patch,paint};
+    return {sheet,ground,paint};
 }

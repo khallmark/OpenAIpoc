@@ -11,7 +11,7 @@ import {bindings, families, modelsOf, objects, propModels} from './props.js';
 
 const library = new URL('../models/glb/', import.meta.url);
 // What turns the CD into parts, and models into props. Any edit to these counts.
-const sources = ['assemble.py', 'live.mjs', 'model.js', 'scenery.js', 'vehicles.js', 'library.js', 'props.js', 'enhanced.js',
+const sources = ['assemble.py', 'live.mjs', 'model.js', 'scenery.js', 'backs.js', 'vehicles.js', 'library.js', 'props.js', 'enhanced.js',
     'shapes.js', 'chairs.js', 'surfaces.js', ...readdirSync(new URL('../materials/', import.meta.url)).sort().map(file => `../materials/${file}`),
     '../../bake_battle3d.py'];
 
@@ -54,7 +54,7 @@ export function peopleStamp() {
     for (const name of readdirSync(library).filter(name => name.endsWith('.glb')).sort()) {
         const file = readFileSync(new URL(name, library));
         const {kind} = JSON.parse(file.subarray(20, 20 + file.readUInt32LE(12))).scenes[0].extras?.openapoc ?? {};
-        if (name === 'humanoid-clips.glb' || ['agent', 'alien', 'turret', 'weapon', 'item'].includes(kind)) hash.update(name).update(file);
+        if (name === 'humanoid-clips.glb' || name === 'debris.glb' || ['agent', 'alien', 'turret', 'weapon', 'item'].includes(kind)) hash.update(name).update(file);
     }
     return short(hash);
 }

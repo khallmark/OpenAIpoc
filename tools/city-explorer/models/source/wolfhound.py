@@ -61,7 +61,7 @@ def build():
             lens = [(a, b) for a, b in ring(w, 0.27, 2.8, 20)]
             shell = lambda k, f: [m.v((a * k, f, b * k)) for a, b in lens]
             m.grid([shell(0.92, 0.35), shell(1.08, 0.0), shell(1.08, -0.10), shell(0.90, -0.12), shell(0.88, -0.04)], CHROME, wrap=True, flip=False)
-            m.grid([shell(0.90, -0.05), shell(0.6, -0.12), shell(0.02, -0.15)], f"{R}.lens.trim", wrap=True, flip=False)
+            m.grid([shell(0.90, -0.05), shell(0.6, -0.12), shell(0, -0.15)], f"{R}.lens.trim", wrap=True, flip=False)
             m.xf = Matrix()
         eye = [(0.42, 1.30, 2.40), (0.75, 1.32, 2.86), (1.6, 1.62, 2.99), (2.6, 2.05, 3.0), (2.96, 2.45, 2.98)]
         m.tube([(s * x, -F(u), Z(z)) for x, u, z in eye], 0.075, CHROME, sides=6)
@@ -74,9 +74,12 @@ def build():
         # Side pipe in red and chrome sleeves.
         for u0, u1, r, mat in ((2.6, 4.6, 0.30, RED), (4.6, 5.5, 0.22, CHROME), (5.5, 7.2, 0.30, RED), (7.2, 8.1, 0.22, CHROME), (8.0, 8.7, 0.30, RED)):
             turned(m, [(F(u0), r), (F(u1), r)], mat, (s * 2.72, 0, Z(1.05)), 14, flow=1)
-        # Louvres in the ram.
-        for z, u in ((0.86, 0.62), (1.10, 0.78)):
-            slit((s * 0.55, u + 0.2, z), (s * 1.5, u + 0.62, z), (s * 0.35, 1.0, 0.4), 0.05)
+        # Follow the centre facet of the undercut ram, not the recessed lamp box.
+        for z in (0.86, 1.10):
+            t = (z - 0.80) / (1.35 - 0.80)
+            u, side, w = lerp(0.42, 0.78, t), lerp(1.55, 1.75, t), lerp(2.85, 2.62, t)
+            slope = (side - u) * 0.42 / (w * 0.55)
+            slit((s * 0.40, u + slope * 0.40, z), (s * 1.43, u + slope * 1.43, z), (s * slope, 1.0, 0.6), 0.05)
         # Roof hatches, tail fins and rear lamps.
         m.box((s * 1.0 - 0.5, -F(9.75), Z(5.36)), (s * 1.0 + 0.5, -F(11.4), Z(5.50)), RED, 0.05)
         upright(m, s * 1.72, [(F(11.6), Z(5.35)), (F(14.2), Z(5.78)), (F(14.6), Z(5.66)), (F(14.5), Z(4.9)), (F(12.4), Z(5.1))], 0.14, RED, 0.05)

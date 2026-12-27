@@ -44,6 +44,7 @@
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "library/strings_format.h"
 #include <algorithm>
+#include <array>
 #include <ctime>
 #include <map>
 #include <random>
@@ -108,6 +109,29 @@ void repairHitLayouts(GameState &state)
 					swapHeadAndLegs(unit.second->remainingNaturalArmour);
 				}
 			}
+		}
+	}
+}
+
+// Older saves arm base turrets with invented guns and leave them without armour.
+void repairBaseTurrets(GameState &state)
+{
+	for (const auto &[id, oldGun, gun] : std::initializer_list<std::array<UString, 3>>{
+	         {"AGENTTYPE_X-COM_BASE_TURRET_LASER", "AEQUIPMENTTYPE_X-COM_BASE_TURRET_LASER",
+	          "AEQUIPMENTTYPE_MEGAPOL_PLASMA_GUN"},
+	         {"AGENTTYPE_X-COM_BASE_TURRET_DISRUPTOR", "AEQUIPMENTTYPE_X-COM_BASE_TURRET_DISRUPTOR",
+	          "AEQUIPMENTTYPE_DISRUPTOR_GUN"}})
+	{
+		auto type = state.agent_types.find(id);
+		if (type == state.agent_types.end() || type->second->built_in_weapon_right.id != oldGun)
+		{
+			continue;
+		}
+		type->second->built_in_weapon_right = {&state, gun};
+		type->second->equipment_layout = {&state, "AGENTEQUIPMENTLAYOUT_FULL"};
+		for (auto &part : type->second->armor)
+		{
+			part.second = 35;
 		}
 	}
 }
@@ -467,6 +491,7 @@ void GameState::initState()
 		a.second->gravLiftSfx = battle_common_sample_list->gravlift;
 	}
 	repairHitLayouts(*this);
+	repairBaseTurrets(*this);
 	for (auto &a : this->agents)
 	{
 		a.second->leftHandItem = a.second->getFirstItemInSlot(EquipmentSlotType::LeftHand, false);
@@ -848,16 +873,18 @@ void GameState::fillOrgStartingProperty()
 	dispatchPolice(*this);
 }
 
-void GameState::startGame()
+void GameState::startGame(uint64_t fixedSeed)
 {
 	// An explicit seed wins over everything: it is what makes a run reproducible on demand and
 	// still freely variable, which comparing two AIs over the same campaign requires. Zero keeps
 	// the previous behaviour exactly, so nothing that did not ask for a seed changes.
-	const auto explicitSeed = config().getInt("OpenApoc.NewFeature.RngSeed");
+	const auto explicitSeed =
+	    fixedSeed ? fixedSeed
+	              : static_cast<uint64_t>(config().getInt("OpenApoc.NewFeature.RngSeed"));
 	if (explicitSeed != 0)
 	{
 		LogInfo("Seeding game RNG with explicit seed {0}", explicitSeed);
-		rng.seed(static_cast<uint64_t>(explicitSeed));
+		rng.seed(explicitSeed);
 	}
 	else if (config().getBool("OpenApoc.NewFeature.SeedRng"))
 	{
@@ -1327,6 +1354,42 @@ void launchUfo(GameState &state, Vehicle &ufo, StateRef<City> city, int withdraw
 	ufo.setMission(state, VehicleMission::arriveFromDimensionGate(state, ufo, 1));
 }
 
+// UFO2P role 10. A craft that finds no open ground has no orders and goes home.
+void bringOverspawn(GameState &state, Vehicle &ufo)
+{
+	const auto ground = VehicleMission::findOverspawnDropPoint(state, *ufo.city);
+	// Games saved by older versions do not know the Overspawn
+	if (ground.z >= 0 && state.vehicle_types.count("VEHICLETYPE_OVERSPAWN"))
+	{
+		// 0x71131: three tiles and its own height above the ground
+		auto above = ground;
+		above.z = std::min(ground.z + 3 + ufo.type->size.begin()->second.z, ufo.city->size.z - 1);
+		ufo.addMission(state, VehicleMission::dropOverspawnAt(above), true);
+	}
+}
+
+// UFO2P's stock at VA 0x143D40: the craft in the dimension, by type, less those owed.
+std::map<UString, std::list<sp<Vehicle>>> dimensionStock(GameState &state)
+{
+	std::map<UString, std::list<sp<Vehicle>>> stock;
+	for (const auto &v : state.vehicles)
+	{
+		if (v.second->owner == state.getAliens() && v.second->city.id == "CITYMAP_ALIEN")
+		{
+			stock[v.second->type.id].push_back(v.second);
+		}
+	}
+	for (const auto &owed : state.ufosOwed)
+	{
+		auto &craft = stock[owed.first];
+		for (int i = 0; i < owed.second && !craft.empty(); i++)
+		{
+			craft.pop_back();
+		}
+	}
+	return stock;
+}
+
 sp<Vehicle> placeInDimension(GameState &state, StateRef<VehicleType> type)
 {
 	auto &city = state.cities["CITYMAP_ALIEN"];
@@ -1353,14 +1416,7 @@ bool GameState::launchMassAssault()
 	{
 		return false;
 	}
-	std::map<UString, int> stock;
-	for (auto &v : vehicles)
-	{
-		if (v.second->owner == getAliens() && v.second->city.id == "CITYMAP_ALIEN")
-		{
-			stock[v.second->type.id]++;
-		}
-	}
+	auto stock = dimensionStock(*this);
 	// UFO2P FUN_00070938 takes one craft of each type in turn. It leaves out the Probe.
 	std::vector<std::pair<UString, int>> wave;
 	for (auto &type : limit->second->vehicleTypeList)
@@ -1376,7 +1432,7 @@ bool GameState::launchMassAssault()
 		found = false;
 		for (auto &type : wave)
 		{
-			if (type.second < stock[type.first] && total < MAX_CRAFT)
+			if (type.second < static_cast<int>(stock[type.first].size()) && total < MAX_CRAFT)
 			{
 				type.second++;
 				total++;
@@ -1395,7 +1451,13 @@ bool GameState::launchMassAssault()
 			// The original counts the stock but does not take the wave out of it.
 			auto ufo = placeInDimension(*this, {this, type.first});
 			launchUfo(*this, *ufo, city, WITHDRAW_PERCENT);
-			if (const auto target = city->pickAlienTarget(*this))
+			// FUN_0006da88 at 0x6db76: half of the Motherships bring an Overspawn instead.
+			if (type.first == "VEHICLETYPE_ALIEN_MOTHERSHIP" &&
+			    randBoundsInclusive(rng, 0, 100) > 50)
+			{
+				bringOverspawn(*this, *ufo);
+			}
+			else if (const auto target = city->pickAlienTarget(*this))
 			{
 				ufo->addMission(
 				    *this, VehicleMission::attackBuilding(*this, *ufo, target, ATTACK_COUNT), true);
@@ -1433,20 +1495,7 @@ void GameState::invasion()
 		return;
 	}
 
-	auto invadingCity = StateRef<City>{this, "CITYMAP_ALIEN"};
-	auto invadingOrg = StateRef<Organisation>{this, "ORG_ALIEN"};
-
-	// Set a list of possible participants
-	std::map<UString, int> vehicleLimits;
-	std::map<UString, std::list<sp<Vehicle>>> invaders;
-	for (auto &v : vehicles)
-	{
-		if (v.second->owner == invadingOrg && v.second->city == invadingCity)
-		{
-			vehicleLimits[v.second->type.id]++;
-			invaders[v.second->type.id].push_back(v.second);
-		}
-	}
+	auto invaders = dimensionStock(*this);
 	// Select a random mission type
 	int week = this->gameTime.getWeek();
 	auto preference = this->ufo_mission_preference.find(
@@ -1477,33 +1526,17 @@ void GameState::invasion()
 			incursions[e.second->priority] = e.second;
 		}
 	}
-	// Find first incursion by type that fits
+	// Find first incursion by type that fits. UFO2P 0x6d0eb compares each slot with the whole
+	// stock, so two slots of the same type can share one craft.
 	sp<UFOIncursion> currentIncursion;
+	const auto inStock = [&](const std::pair<UString, int> &slot)
+	{ return static_cast<int>(invaders[slot.first].size()) >= slot.second; };
 	for (auto &inc : incursions)
 	{
-		auto limits = vehicleLimits;
-		for (auto &v : inc.second->primaryList)
-		{
-			limits[v.first] -= v.second;
-		}
-		for (auto &v : inc.second->attackList)
-		{
-			limits[v.first] -= v.second;
-		}
-		for (auto &v : inc.second->escortList)
-		{
-			limits[v.first] -= v.second;
-		}
-		bool enoughVehicles = true;
-		for (auto &v : limits)
-		{
-			if (v.second < 0)
-			{
-				enoughVehicles = false;
-				break;
-			}
-		}
-		if (enoughVehicles)
+		const auto &package = *inc.second;
+		if (std::all_of(package.primaryList.begin(), package.primaryList.end(), inStock) &&
+		    std::all_of(package.attackList.begin(), package.attackList.end(), inStock) &&
+		    std::all_of(package.escortList.begin(), package.escortList.end(), inStock))
 		{
 			currentIncursion = inc.second;
 			break;
@@ -1568,6 +1601,12 @@ void GameState::invasion()
 	{
 		const auto slot = index < slots.size() ? slots[index] : UFOIncursionSlot{};
 		auto &available = invaders[type];
+		// FUN_0006da88 launches every craft of the package, even past the end of the stock.
+		if (available.empty())
+		{
+			available.push_back(placeInDimension(*this, {this, type}));
+			ufosOwed[type]++;
+		}
 		auto invader = available.front();
 		available.pop_front();
 
@@ -1613,7 +1652,7 @@ void GameState::invasion()
 					break;
 				}
 				case UFOIncursion::PrimaryMission::Overspawn:
-					infiltrate(*invader, slot);
+					bringOverspawn(*this, *invader);
 					break;
 			}
 			escorted.emplace(this, invader);
@@ -1703,6 +1742,14 @@ bool checkCityTurbo(const GameState &state, TurboBlockers *counts)
 	// every frame, and comparing StateRefs compares id strings.
 	const auto onMap = [thisCity](const Vehicle &v)
 	{ return v.tileObject && !v.isDead() && v.city.get() == thisCity; };
+	// An incursion launches between dimensions and reaches the map a moment later. One more turbo
+	// step would play the whole visit before anybody saw it.
+	const auto arriving = [thisCity](const Vehicle &v)
+	{
+		return v.betweenDimensions && v.city.get() == thisCity && !v.missions.empty() &&
+		       v.missions.front().type == VehicleMission::MissionType::ArriveFromDimensionGate &&
+		       v.missions.front().timeToSnooze < TURBO_TICKS;
+	};
 	const auto &player = state.getPlayer();
 	const auto &groups = state.getVehiclesByOwner();
 	const auto playerGroup = std::find_if(groups.begin(), groups.end(), [&](const auto &group)
@@ -1715,6 +1762,13 @@ bool checkCityTurbo(const GameState &state, TurboBlockers *counts)
 		for (const auto &entry : group.vehicles)
 		{
 			const auto &v = entry.second;
+			if (hostileOwner && arriving(*v))
+			{
+				if (!counts)
+					return false;
+				counts->hostiles++;
+				continue;
+			}
 			if (!onMap(*v))
 			{
 				continue;
@@ -1887,7 +1941,47 @@ const std::vector<GameState::OwnedVehicles> &GameState::getVehiclesByOwner() con
 	return vehiclesByOwner;
 }
 
-void GameState::update(unsigned int ticks)
+void GameState::updateCityCountdowns(unsigned ticks, bool turbo)
+{
+	const bool counting = current_city.id == "CITYMAP_HUMAN" && !turbo;
+	const auto end = gameTime.getTicks() + ticks;
+	// Saves store absolute deadlines. Move them with the clock while a countdown is frozen.
+	if (!counting)
+	{
+		nextInvasion += ticks;
+	}
+	// UFO2P 0xCFA51: normal expiry precedes the calendar, including on a fifth minute.
+	else if (nextInvasion <= end)
+	{
+		invasion();
+		// The clock has not moved yet, and the new delay starts at the end of this step.
+		nextInvasion += ticks;
+	}
+
+	auto company = organisations.find("ORG_TRANSTELLAR");
+	if (company == organisations.end())
+	{
+		return;
+	}
+	for (auto &m : company->second->recurring_missions[{this, "CITYMAP_HUMAN"}])
+	{
+		if (!m.usesSpaceLinerSchedule())
+		{
+			continue;
+		}
+		if (!counting)
+		{
+			m.time += ticks;
+		}
+		else if (m.time <= end)
+		{
+			m.execute(*this, current_city, {this, company->first});
+			m.time += ticks;
+		}
+	}
+}
+
+void GameState::update(unsigned int ticks, bool turbo)
 {
 	if (this->current_battle)
 	{
@@ -1912,7 +2006,7 @@ void GameState::update(unsigned int ticks)
 			{
 				const unsigned untilBoundary = interval - gameTime.getTicks() % interval;
 				const unsigned step = std::min(ticks, untilBoundary);
-				update(step);
+				update(step, turbo);
 				ticks -= step;
 			}
 			return;
@@ -1992,14 +2086,12 @@ void GameState::update(unsigned int ticks)
 			current_city->dispatchAmbientTraffic(*this);
 		}
 
+		updateCityCountdowns(ticks, turbo);
+
 		const uint64_t secondsCrossed =
 		    GameTime::intervalsCrossed(gameTime.getTicks(), ticks, TICKS_PER_SECOND);
 		gameTime.addTicks(ticks);
 
-		if (gameTime.getTicks() > nextInvasion)
-		{
-			invasion();
-		}
 		// Once per second crossed, not once per call: a turbo step crosses 300 seconds, and the
 		// per-second work is fuel burn, so one call per step let craft fly turbo on 1/300th of
 		// their fuel. The per-second hooks accumulate and are safe to repeat at one timestamp.
@@ -2055,6 +2147,33 @@ void GameState::updateEndOfSecond()
 
 void GameState::updateEndOfFiveMinutes()
 {
+	if (current_city.id == "CITYMAP_HUMAN")
+	{
+		// UFO2P 0xAD1DF: reset both liners before the independent five-minute debit.
+		auto company = organisations.find("ORG_TRANSTELLAR");
+		if (company != organisations.end())
+		{
+			for (auto &m : company->second->recurring_missions[current_city])
+			{
+				if (m.usesSpaceLinerSchedule())
+				{
+					m.time = gameTime.getTicks() + vanillaTicks(randBoundsInclusive(rng, 0, 10000));
+				}
+			}
+		}
+
+		// The calendar takes five minutes more off the countdown, even after a partial turbo jump.
+		// Equality leaves zero until the next check.
+		if (nextInvasion < gameTime.getTicks() + TURBO_TICKS)
+		{
+			invasion();
+		}
+		else
+		{
+			nextInvasion -= TURBO_TICKS;
+		}
+	}
+
 	// TakeOver calculation stops when org is taken over.
 	// FUN_0006fd9c never checks X-COM (slot 0) or the Aliens (slot 1).
 	for (auto &o : this->organisations)
@@ -2288,15 +2407,24 @@ void GameState::updateEndOfDay()
 			}
 		}
 	}
+	// Raids compare relations with the last snapshot, which updateRelations replaces below. The
+	// original goes by organisation index, so the Government and Megapol come before the Cult.
+	std::multimap<int, sp<Organisation>> raiders;
+	for (const auto &o : this->organisations)
+	{
+		if (o.second->initiatesDiplomacy)
+		{
+			raiders.emplace(o.second->exeOrgIndex, o.second);
+		}
+	}
+	for (const auto &o : raiders)
+	{
+		o.second->setRaidMissions(*this, current_city);
+	}
 	for (auto &o : this->organisations)
 	{
 		o.second->updateVehicleAgentPark(*this);
 		o.second->updateDailyInfiltrationHistory();
-		if (o.second->initiatesDiplomacy)
-		{
-			// Must run before updateRelations overwrites long_term with current.
-			o.second->setRaidMissions(*this, current_city);
-		}
 		const float relationshipDelta = o.second->updateRelations(player);
 
 		if (o.second->initiatesDiplomacy)
@@ -2344,19 +2472,18 @@ void GameState::updateUfoGrowth()
 		return;
 	}
 
-	std::map<UString, std::vector<sp<Vehicle>>> stock;
-	for (const auto &v : vehicles)
-	{
-		if (v.second->owner == getAliens() && v.second->city.id == "CITYMAP_ALIEN")
-		{
-			stock[v.second->type.id].push_back(v.second);
-		}
-	}
 	std::map<UString, int> added;
 	for (const auto &entry : growth->vehicleTypeList)
 	{
 		added[entry.first] += entry.second;
 	}
+	for (auto &owed : ufosOwed)
+	{
+		const int repaid = std::min(owed.second, added[owed.first]);
+		owed.second -= repaid;
+		added[owed.first] -= repaid;
+	}
+	auto stock = dimensionStock(*this);
 	std::map<UString, int> limits;
 	for (const auto &entry : limit->second->vehicleTypeList)
 	{
@@ -2372,10 +2499,10 @@ void GameState::updateUfoGrowth()
 			added[entry.first]--;
 		}
 		// Nothing disappears in front of the player.
-		for (int i = entry.second;
-		     current_city.id != "CITYMAP_ALIEN" && i < static_cast<int>(craft.size()); i++)
+		while (current_city.id != "CITYMAP_ALIEN" && static_cast<int>(craft.size()) > entry.second)
 		{
-			craft[i]->die(*this, true);
+			craft.back()->die(*this, true);
+			craft.pop_back();
 		}
 	}
 }
@@ -2573,29 +2700,37 @@ void GameState::updateOrgFinances()
 	government->income = 0;
 
 	// Step 1. Everybody gets paid according to the current rates
+	// UFO2P.EXE file 0xF69B9: what the buildings earn is paid to whoever owns them now, and does
+	// not raise the organisation's fixed income
 	int totalCivilianIncome = 0;
+	std::map<UString, int> earned;
+	for (auto &b : humanCity->buildings)
+	{
+		if (b->owner == player || b->owner == aliens)
+		{
+			continue;
+		}
+		// validate the original data
+		if (b->currentWage < 0)
+			b->currentWage = 0;
+
+		earned[b->owner.id] += b->calculateIncome();
+		humanCity->populationWorking += b->currentWorkforce;
+		totalCivilianIncome += b->currentWage * b->currentWorkforce;
+	}
 	for (auto &[id, org] : organisations)
 	{
-		if (id != player.id && id != aliens.id)
+		if (id != player.id && id != aliens.id && org->balance < 2000000000)
 		{
-			for (auto &b : org->buildings)
-			{
-				// validate the original data
-				if (b->currentWage < 0)
-					b->currentWage = 0;
-
-				org->income += b->calculateIncome();
-				humanCity->populationWorking += b->currentWorkforce;
-				totalCivilianIncome += b->currentWage * b->currentWorkforce;
-			}
-			org->balance += org->income;
+			org->balance += org->income + earned[id];
 		}
 	}
 	humanCity->averageWage =
 	    (humanCity->populationWorking) ? totalCivilianIncome / humanCity->populationWorking : 1;
 
 	// Step 2. Government additionally gets 10% of civilian income as taxes
-	government->balance += totalCivilianIncome / 10;
+	government->income = totalCivilianIncome / 10;
+	government->balance += government->income;
 
 	// Step 3. Calculate civilians leaving work because of the low wage
 	const int minimumWage = std::max(humanCity->averageWage, 30);
@@ -2733,7 +2868,7 @@ void GameState::updateTurbo()
 	{
 		ticksToUpdate -= align;
 	}
-	this->update(ticksToUpdate);
+	this->update(ticksToUpdate, true);
 	this->updateAfterTurbo();
 }
 

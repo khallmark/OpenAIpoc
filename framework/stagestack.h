@@ -98,6 +98,7 @@ class StageStack
 
 	bool isEmpty();
 	void clear();
+	void enterBackground();
 	uint64_t getGeneration() const { return generation; }
 
 	StageCommandDrainResult drainCommands(std::list<StageCmd> &commands,

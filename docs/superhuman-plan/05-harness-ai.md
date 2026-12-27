@@ -172,7 +172,7 @@ Work: use the objective table of 02 section 6.3 (only raid 7 has unit objectives
 - Never order a craft that cannot cross to a gate: `CrashingDimensionGate` is on by default [ENGINE framework/options.cpp].
 - The lab sweep every 3 game hours (RS-1), checking the item a topic needs at the lab's base (H-23); it rides on step C.
 
-Engine keys: none to build it. No victory claim before the endgame group lands (TD12, T4/F14, the growth stop and wave together, BD02).
+Engine keys: none. The endgame group has landed.
 
 ### Step F - Income pillars, each behind a probe
 
@@ -291,6 +291,6 @@ H-34 to H-41 are the hidden reads of section 5.
 
 **Engine today:**
 
-- Nearby-craft loot pickup and crashing at gates are on by default and are not original rules (TD19, VC-8); 06 leaves both on for the first baseline (04 section 7). Provenance records the argv either way.
+- Crashing at gates is on by default and is not an original rule (VC-8); 06 leaves it on for the first baseline (04 section 7). Provenance records the argv either way.
 
 **Open measurements.** Game hours per wall second at each speed (A timeline rows); the probes of D7, F1, F2 and F3; sweeps per week and their losses under the ladder (D timeline). 07 lists them with their owners.

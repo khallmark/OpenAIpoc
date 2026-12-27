@@ -11,7 +11,6 @@
 #include "game/state/rules/battle/damage.h"
 #include "game/state/rules/doodadtype.h"
 #include "game/state/tilemap/tilemap.h"
-#include "game/state/tilemap/tileobject_battlehazard.h"
 #include "game/state/tilemap/tileobject_battleitem.h"
 #include "game/state/tilemap/tileobject_battlemappart.h"
 #include "game/state/tilemap/tileobject_battleunit.h"
@@ -43,25 +42,6 @@ void BattleExplosion::die(GameState &state)
 			damage(state, map, pos.first, pos.second);
 		}
 	}
-	// Hack to make all hazards update at once
-	auto &map = *state.current_battle->map;
-	for (auto &pos : locationsVisited)
-	{
-		auto tile = map.getTile(pos.x, pos.y, pos.z);
-		sp<BattleHazard> existingHazard;
-		for (auto &obj : tile->ownedObjects)
-		{
-			if (obj->getType() == TileObject::Type::Hazard)
-			{
-				existingHazard = std::static_pointer_cast<TileObjectBattleHazard>(obj)->getHazard();
-				break;
-			}
-		}
-		if (existingHazard)
-		{
-			existingHazard->nextUpdateTicksAccumulated = 0;
-		}
-	}
 }
 
 void BattleExplosion::update(GameState &state, unsigned int ticks)
@@ -83,21 +63,6 @@ void BattleExplosion::update(GameState &state, unsigned int ticks)
 void BattleExplosion::damage(GameState &state, const TileMap &map, Vec3<int> pos, int damage)
 {
 	auto tile = map.getTile(pos);
-	// Explosions with no hazard spawn smoke with half ttl
-	if (!damageType->hazardType)
-	{
-		StateRef<DamageType> dtSmoke = {&state, "DAMAGETYPE_SMOKE"};
-		state.current_battle->placeHazard(state, ownerOrganisation, ownerUnit, dtSmoke, pos,
-		                                  dtSmoke->hazardType->getLifetime(state), damage, 2,
-		                                  false);
-	}
-	// Explosions with no custom explosion doodad spawn hazards when dealing damage
-	else if (!damageType->explosionDoodad)
-	{
-		state.current_battle->placeHazard(state, ownerOrganisation, ownerUnit, damageType, pos,
-		                                  damageType->hazardType->getLifetime(state), damage, 1,
-		                                  false);
-	}
 	// Gas does no direct damage
 	if (damageType->doesImpactDamage())
 	{
@@ -114,14 +79,18 @@ void BattleExplosion::damage(GameState &state, const TileMap &map, Vec3<int> pos
 			    obj->getType() == TileObject::Type::RightWall)
 			{
 				auto mp = std::static_pointer_cast<TileObjectBattleMapPart>(obj)->getOwner();
-				switch (damageType->effectType)
+				const bool fire = damageType->effectType == DamageType::EffectType::Fire;
+				if (fire && damage < BattleHazard::MIN_BLAST_POWER)
 				{
-					case DamageType::EffectType::Fire:
-						// Nothing, map parts are not damaged by fire at explosion time
-						break;
-					default:
-						mp->applyDamage(state, damage, damageType);
-						break;
+					continue;
+				}
+				// 0x7DF1A..0x7DF4A: every part an explosive destroys adds to the smoke
+				if (mp->applyDamage(state, fire ? damage / 2 : damage, damageType) && !fire)
+				{
+					const int smoke = state.current_battle->getSmoke(pos);
+					state.current_battle->placeHazard(
+					    state, {&state, "DAMAGETYPE_SMOKE"}, pos,
+					    smoke < 15 ? smoke + 15 : BattleHazard::MAX_VALUE, false);
 				}
 			}
 			else if (obj->getType() == TileObject::Type::Unit)
@@ -144,6 +113,21 @@ void BattleExplosion::damage(GameState &state, const TileMap &map, Vec3<int> pos
 					auto i = std::static_pointer_cast<TileObjectBattleItem>(obj)->getItem();
 					i->applyDamage(state, damage, damageType);
 				}
+			}
+		}
+	}
+	if (damageType->effectType == DamageType::EffectType::Fire &&
+	    damage >= BattleHazard::MIN_BLAST_POWER)
+	{
+		// 0x7DD91: only a tile with a floor or a feature left catches fire
+		for (auto &obj : tile->ownedObjects)
+		{
+			if (obj->getType() == TileObject::Type::Ground ||
+			    obj->getType() == TileObject::Type::Feature)
+			{
+				state.current_battle->placeHazard(state, damageType, pos,
+				                                  1 + randBoundsInclusive(state.rng, 0, 4), false);
+				break;
 			}
 		}
 	}
@@ -258,12 +242,7 @@ void BattleExplosion::expand(GameState &state, const TileMap &map, const Vec3<in
 	int distance = (1 + (dir.x != 0 ? 1 : 0) + (dir.y != 0 ? 1 : 0) + (dir.z != 0 ? 2 : 0));
 	nextPower -= depletionRate * distance / 2;
 
-	// If we reach the tile, and our type has no range dissipation, just apply power
 	int thisPower = nextPower - depletionThis;
-	if (thisPower > 0 && !damageType->hasDamageDissipation())
-	{
-		thisPower = power;
-	}
 	nextPower -= depletionNext;
 
 	// Add this tile to those which will be visited in the future
@@ -314,11 +293,11 @@ void BattleExplosion::grow(GameState &state)
 		// Deal damage and expand in four straight directions
 		for (auto &pos : locationsToExpand[0])
 		{
-			if (damageType->hazardType && damageType->explosionDoodad)
+			// 0x7D7C2: gas fills the tile with as much as got there
+			if (damageType->hazardType && !damageType->hazardType->fire &&
+			    pos.second.x >= BattleHazard::MIN_BLAST_POWER)
 			{
-				state.current_battle->placeHazard(
-				    state, ownerOrganisation, ownerUnit, damageType, pos.first,
-				    damageType->hazardType->getLifetime(state), pos.second.x);
+				state.current_battle->placeHazard(state, damageType, pos.first, pos.second.x);
 			}
 			if (damageInTheEnd)
 			{

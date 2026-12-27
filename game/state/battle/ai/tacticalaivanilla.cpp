@@ -6,21 +6,54 @@
 #include "game/state/battle/battleunit.h"
 #include "game/state/gamestate.h"
 #include <algorithm>
+#include <cmath>
 #include <glm/glm.hpp>
+#include <map>
 
 namespace OpenApoc
 {
 
 TacticalAIVanilla::TacticalAIVanilla() { type = Type::Vanilla; }
 
-int TacticalAIVanilla::retreatChancePercent(int unitsTotal, int unitsActive)
+namespace
 {
-	if (unitsTotal <= 0)
+// The original's planner looks at one squad at a time and needs at least 12 frames for each
+constexpr int PLANNER_FRAMES_PER_SQUAD = 12;
+// What the squad's best order is expected to bring: 0 bad, 1 even, 2 good. The original asks its
+// learned model, which no live battle calls here (see docs/original-game/subsystems/battle-ai.md).
+constexpr float EXPECTED_OUTCOME = 1.0f;
+
+using Squad = std::list<StateRef<BattleUnit>>;
+
+// Units the AI can order about, by squad. A unit without a squad stands alone.
+std::map<std::pair<int, UString>, Squad> getSquads(GameState &state, const Organisation &org)
+{
+	std::map<std::pair<int, UString>, Squad> squads;
+	for (auto &[id, u] : state.current_battle->units)
 	{
-		return 0;
+		if (u->owner->id != org.id || !u->isConscious() || u->getAIType() == AIType::None ||
+		    u->moraleState != MoraleState::Normal)
+		{
+			continue;
+		}
+		squads[{u->squadNumber, u->squadNumber < 0 ? id : ""}].emplace_back(&state, id);
 	}
-	const int neutralizedPercent = ((unitsTotal - unitsActive) * 100) / unitsTotal;
-	return std::max(0, neutralizedPercent - 50);
+	return squads;
+}
+} // namespace
+
+float TacticalAIVanilla::withdrawChance(int sideTotal, int sideActive, int squadMaxHealth,
+                                        int squadHealth, int squadMorale, int aiSquads, float ticks)
+{
+	if (sideTotal <= 0 || squadMaxHealth <= 0 || aiSquads <= 0)
+	{
+		return 0.0f;
+	}
+	const float strength =
+	    (float)sideActive / sideTotal * squadHealth / squadMaxHealth * squadMorale / 100.0f;
+	const float exponent =
+	    (2.0f - EXPECTED_OUTCOME) * ticks / 300.0f / (PLANNER_FRAMES_PER_SQUAD * aiSquads);
+	return 1.0f - std::pow(strength, exponent);
 }
 
 void TacticalAIVanilla::beginTurnRoutine(GameState &state, StateRef<Organisation> o)
@@ -31,8 +64,27 @@ void TacticalAIVanilla::beginTurnRoutine(GameState &state, StateRef<Organisation
 		{
 			continue;
 		}
+		// A unit on its way out ran short of time units and goes on to the same exit
+		sp<AIMovement> withdrawal;
+		if (u.second->isWithdrawing())
+		{
+			withdrawal = mksp<AIMovement>();
+			withdrawal->type = AIMovement::Type::Retreat;
+			withdrawal->movementMode = MovementMode::Running;
+			for (auto &m : u.second->missions)
+			{
+				if (m->allowRunningAway)
+				{
+					withdrawal->targetLocation = m->targetLocation;
+				}
+			}
+		}
 		u.second->cancelMissions(state);
 		u.second->aiList.beginTurnRoutine(state, *u.second);
+		if (withdrawal)
+		{
+			u.second->executeAIMovement(state, *withdrawal);
+		}
 	}
 }
 
@@ -49,25 +101,57 @@ TacticalAIVanilla::think(GameState &state, StateRef<Organisation> o)
 		state.current_battle->turnEndAllowed = true;
 	}
 
-	int unitsTotal = 0;
-	int unitsActive = 0;
-	for (auto &u : state.current_battle->units)
+	// Nobody withdraws from a raid on the aliens' own buildings
+	if (state.current_battle->mission_type != Battle::MissionType::RaidAliens)
 	{
-		if (u.second->owner != o)
+		int aiSquads = 0;
+		for (auto &ai : state.current_battle->aiBlock.aiList)
 		{
-			continue;
+			aiSquads += getSquads(state, *ai.first).size();
 		}
-		unitsTotal++;
-		if (u.second->isConscious())
+		int total = 0;
+		int active = 0;
+		for (auto &u : state.current_battle->units)
 		{
-			unitsActive++;
+			total += u.second->owner == o;
+			active += u.second->owner == o && u.second->isConscious();
+		}
+		for (auto &[id, units] : getSquads(state, *o))
+		{
+			int maxHealth = 0;
+			int health = 0;
+			int morale = 0;
+			bool withdrawing = false;
+			for (auto &u : units)
+			{
+				maxHealth += u->agent->current_stats.health;
+				health += u->agent->getHealth();
+				morale += u->agent->modified_stats.morale;
+				withdrawing |= u->isWithdrawing();
+			}
+			const int size = units.size();
+			const float chance =
+			    withdrawChance(total, active, maxHealth / size, health / size, morale / size,
+			                   aiSquads, (float)TACTICAL_AI_THINK_INTERVAL / TICKS_MULTIPLIER);
+			if (withdrawing || randBoundsExclusive(state.rng, 0, 1000000) >= chance * 1000000)
+			{
+				continue;
+			}
+			units.remove_if([](const StateRef<BattleUnit> &u) { return !u->canMove(); });
+			if (units.empty())
+			{
+				continue;
+			}
+			if (auto movement = UnitAIHelper::getRetreatMovement(state, units))
+			{
+				result.emplace_back(units, AIDecision{nullptr, movement});
+			}
+		}
+		if (!result.empty())
+		{
+			return result;
 		}
 	}
-	LogAssert(unitsTotal > 0);
-	// Chance to retreat is [0 to 50]% as number of neutralised allies goes [50 to 100]%.
-	// Integer division of the old (active - total/2)/total form was always zero.
-	const int retreatChance = retreatChancePercent(unitsTotal, unitsActive);
-	bool retreat = randBoundsExclusive(state.rng, 0, 100) < retreatChance;
 
 	// Find an idle unit that needs orders
 	for (auto &u : state.current_battle->units)
@@ -97,11 +181,7 @@ TacticalAIVanilla::think(GameState &state, StateRef<Organisation> o)
 		}
 
 		// If unit found, try to get orders for him
-		auto decisions =
-		    retreat ? std::make_tuple(
-		                  std::list<StateRef<BattleUnit>>{StateRef<BattleUnit>(&state, u.first)},
-		                  UnitAIHelper::getRetreatMovement(state, *u.second, true))
-		            : getPatrolMovement(state, *u.second);
+		auto decisions = getPatrolMovement(state, *u.second);
 
 		auto units = std::get<0>(decisions);
 		if (units.empty())

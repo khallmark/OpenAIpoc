@@ -132,17 +132,11 @@ Aliens move into an unmanned base's building and are then detected there. The te
 base survives both steps, and that detection marks the building as detected, as it would any other
 building.
 
-### Still divergent
+### No longer divergent
 
-- `vehiclemission.cpp`: an infiltration UFO landing on a base rolls exposure and deposits its
-  aliens in the building. The original goes straight to the drop-table attack.
-- `Building::alienMovement`'s relation bonus:
-
-  | | Owner it tests | Threshold | Moved count |
-  |---|---|---|---|
-  | OpenApoc | the destination's | "Friendly" | not required |
-  | Original | the source's | taken over, or relation above 74, adds 20 percentage points | at least 3 |
-- `organisation.cpp`'s attack incident types 2 and 3 match the original.
+- A UFO that lands on a base attacks it at once with its own crew, and nobody moves in
+  (`test_alien_campaign`, `landing_on_a_base`).
+- `Building::alienMovement` tests the owner of the building the aliens leave, as the original does.
 
 ## Not determined
 

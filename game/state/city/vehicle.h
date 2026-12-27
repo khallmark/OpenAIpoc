@@ -376,6 +376,8 @@ class Vehicle : public StateObject<Vehicle>,
 	// This is the 'sum' of all armors?
 	int getArmor() const;
 	int getAccuracy() const;
+	// How far a shot may stray, in thousandths of the distance to its target
+	int getShotDispersion(const VEquipmentType &weapon, StateRef<Vehicle> target) const;
 	int getTopSpeed() const;
 	int getAcceleration() const;
 	int getWeight() const;
@@ -435,6 +437,9 @@ class Vehicle : public StateObject<Vehicle>,
 	bool cargoDeliverableAtCurrentBuilding(const Cargo &c) const;
 
 	// Following members are not serialized, but rather setup during game
+
+	// The Overspawn's current frame seen from this side: shadow, lower part, upper part
+	std::vector<sp<Image>> getWalkingLayers(VehicleType::Direction direction) const;
 
 	up<VehicleMover> mover;
 	sp<Doodad> smokeDoodad;

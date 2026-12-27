@@ -40,30 +40,36 @@ const LAMPS = 6; // a model's own point lights, such as an engine's fire
 // bind their own textures again before they read them.
 const UNITS = { base: 11, surface: 12, bumps: 15 };
 
-const vertex = (project) => `#version 300 es
-${project}
-layout(location=0) in vec3 position;
-layout(location=1) in vec3 normal;
-layout(location=2) in vec2 uv;
+const skinGLSL = `
 layout(location=3) in vec4 joints;
 layout(location=4) in vec4 weights;
-uniform mat4 place,local;
 uniform vec4 bones[${BONES * 3}];
-uniform mat3 upright;
-uniform vec3 squash;
-uniform float bend;
 uniform bool skinned;
-out vec3 world,n,within;
-out vec2 st;
-out vec4 own,shifted;
 mat4 bone(float joint) {
   int i=int(joint)*3;
   return transpose(mat4(bones[i],bones[i+1],bones[i+2],vec4(0.,0.,0.,1.)));
 }
+mat4 skin() {
+  return bone(joints.x)*weights.x+bone(joints.y)*weights.y+bone(joints.z)*weights.z+bone(joints.w)*weights.w;
+}`;
+
+const vertex = (project) => `#version 300 es
+${project}
+${skinGLSL}
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 normal;
+layout(location=2) in vec2 uv;
+uniform mat4 place,local;
+uniform mat3 upright;
+uniform vec3 squash;
+uniform float bend;
+out vec3 world,n,within;
+out vec2 st;
+out vec4 own,shifted;
 void main() {
   mat4 m=local;
   if (skinned) {
-    m=(bone(joints.x)*weights.x+bone(joints.y)*weights.y+bone(joints.z)*weights.z+bone(joints.w)*weights.w)*local;
+    m=skin()*local;
   }
   within=(m*vec4(position,1.)).xyz;
   world=(place*vec4(within,1.)).xyz;

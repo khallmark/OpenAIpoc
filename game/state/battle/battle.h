@@ -10,9 +10,11 @@
 #include "library/sp.h"
 #include "library/vec.h"
 #include "library/xorshift.h"
+#include <deque>
 #include <functional>
 #include <list>
 #include <map>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -148,6 +150,9 @@ class Battle : public std::enable_shared_from_this<Battle>
 	bool buildingCanBeDisabled = false;
 	bool buildingDisabled = false;
 	bool playerWon = false;
+	// Map parts broken so far, whoever broke them. A part that breaks into its damaged version
+	// and then falls counts twice.
+	int brokenParts = 0;
 	StateRef<Organisation> locationOwner;
 	bool loserHasRetreated = false;
 	bool winnerHasRetreated = false;
@@ -163,16 +168,35 @@ class Battle : public std::enable_shared_from_this<Battle>
 	StateRefMap<BattleDoor> doors;
 	std::set<sp<BattleExplosion>> explosions;
 	std::set<sp<BattleHazard>> hazards;
+	// What broke lately, oldest first, for whoever draws the pieces. Nothing in the game reads it
+	// and saves leave it out.
+	struct Break
+	{
+		unsigned id; // counts up through the battle
+		uint64_t tick;
+		UString type; // as it was before it broke
+		Vec3<float> position;
+		std::optional<Vec3<int>> blast; // the middle of the explosion that broke it
+		bool fell;                      // it broke where it landed
+	};
+	std::deque<Break> breaks;
+	void recordBreak(const GameState &state, const BattleMapPart &part);
 	// TACP FUN_0007b7f8 global fire scheduler state.
 	unsigned fireSchedulerTicksAccumulated = 0;
 	int fireSchedulerRowY = 0;
 	int fireSchedulerRowZ = 0;
 	unsigned fireSchedulerContactCounter = 0;
 
+	// Whether this battle collapses by the original game's rules. Set when it begins.
+	bool originalCollapse = false;
+	// Cells whose surroundings may have lost support, the last one checked first
+	std::vector<Vec3<int>> collapseChecks;
+	unsigned collapseTicksAccumulated = 0;
+	void queueCollapseCheck(Vec3<int> position);
+
 	up<TileMap> map;
 
 	std::list<StateRef<Organisation>> participants;
-	std::map<StateRef<Organisation>, int> leadershipBonus;
 
 	AIBlockTactical aiBlock;
 
@@ -231,6 +255,7 @@ class Battle : public std::enable_shared_from_this<Battle>
 	bool initialMapCheck(GameState &state, std::list<StateRef<Agent>> agents);
 	void initialMapPartRemoval(GameState &state);
 	void initialMapPartLinkUp();
+	void updateCollapse(GameState &state, unsigned int ticks);
 
 	// Save and load messages from cityscape
 	void saveMessages(GameState &state);
@@ -266,13 +291,9 @@ class Battle : public std::enable_shared_from_this<Battle>
 	void checkMissionEnd(GameState &state, bool retreated, bool forceReCheck = false);
 	void checkIfBuildingDisabled(GameState &state);
 	bool tryDisableBuilding();
-	void refreshLeadershipBonus(StateRef<Organisation> org);
-	void spawnReinforcements(GameState &state);
-	// Draws up to `count` distinct tiles from `locations` and calls `spawnAt` on each, in draw
-	// order. Stops early when the tiles run out or `spawnAt` returns false.
-	static void spawnAtRandomLocations(Xorshift128Plus<uint32_t> &rng,
-	                                   std::set<Vec3<int>> locations, int count,
-	                                   const std::function<bool(Vec3<int>)> &spawnAt);
+	void updateReinforcements(GameState &state, unsigned int ticks);
+	void spawnReinforcement(GameState &state);
+	std::optional<Vec3<int>> findReinforcementPad(Xorshift128Plus<uint32_t> &rng) const;
 
 	void handleProjectileHit(GameState &state, sp<Projectile> projectile, bool displayDoodad,
 	                         bool playSound, bool expired);
@@ -315,16 +336,27 @@ class Battle : public std::enable_shared_from_this<Battle>
 	sp<BattleUnit> placeUnit(GameState &state, StateRef<Agent> agent);
 	sp<BattleUnit> placeUnit(GameState &state, StateRef<Agent> agent, Vec3<float> position);
 	sp<BattleItem> placeItem(GameState &state, sp<AEquipment> item, Vec3<float> position);
-	sp<BattleHazard> placeHazard(GameState &state, StateRef<Organisation> owner,
-	                             StateRef<BattleUnit> unit, StateRef<DamageType> type,
-	                             Vec3<int> position, int ttl, int power,
-	                             int initialAgeTTLDivizor = 1, bool delayVisibility = true);
+	sp<BattleHazard> getHazard(Vec3<int> position) const;
+	// Density of the smoke on a tile, 0 if it holds anything else
+	int getSmoke(Vec3<int> position) const;
+	// Sets what a tile holds, whatever was there before. A value of 0 clears it.
+	sp<BattleHazard> placeHazard(GameState &state, StateRef<DamageType> type, Vec3<int> position,
+	                             int value, bool delayVisibility = true);
+	void removeHazard(GameState &state, sp<BattleHazard> hazard);
+	// Smoke given off by a unit or by falling scenery
+	void addSmoke(GameState &state, Vec3<int> position, int amount);
+	// Moves half of a cloud to a random neighbour. Returns what is left of it.
+	int spreadGas(GameState &state, StateRef<DamageType> type, Vec3<int> position, int density);
+	// Lets a fire or a burning unit set light to a random neighbour
+	void spreadFire(GameState &state, Vec3<int> position, int power);
+	// Fires and burning units at the edges of the map or on its top level never spread
+	bool canFireSpreadFrom(Vec3<int> position) const;
+	void updateHazard(GameState &state, Vec3<int> position);
 	sp<BattleScanner> addScanner(GameState &state, AEquipment &item);
 	void removeScanner(GameState &state, AEquipment &item);
 
 	static void accuracyAlgorithmBattle(GameState &state, Vec3<float> firePosition,
-	                                    Vec3<float> &target, int accuracy, bool cloaked,
-	                                    bool thrown = false);
+	                                    Vec3<float> &target, int accuracy, bool cloaked);
 
 	// Turn based functions
 

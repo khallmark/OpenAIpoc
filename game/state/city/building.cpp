@@ -95,6 +95,15 @@ bool Building::hasAliens() const
 	return false;
 }
 
+void Building::changeOwner(GameState &state, StateRef<Organisation> newOwner)
+{
+	const StateRef<Building> self{&state, getId(state, shared_from_this())};
+	auto &old = owner->buildings;
+	old.erase(std::remove(old.begin(), old.end(), self), old.end());
+	owner = newOwner;
+	owner->buildings.push_back(self);
+}
+
 void Building::initBuilding(GameState &state)
 {
 	// Initialize economy data, done in the map/city editor or when game starts for the first time
@@ -108,12 +117,15 @@ void Building::initBuilding(GameState &state)
 	prestige = function->prestige;
 }
 
-void Building::updateWorkforce()
+void Building::updateWorkforce(const GameState &state)
 {
-	maximumWorkforce = countActiveTiles() * function->workersPerTile / 2;
+	// UFO2P.EXE file 0xF69F3: nobody else works in X-COM's buildings, and those who lose their
+	// place are out of work
+	maximumWorkforce =
+	    owner == state.getPlayer() ? 0 : countActiveTiles() * function->workersPerTile / 2;
 	if (maximumWorkforce < currentWorkforce)
 	{
-		city->populationUnemployed -= currentWorkforce - maximumWorkforce;
+		city->populationUnemployed += currentWorkforce - maximumWorkforce;
 		currentWorkforce = maximumWorkforce;
 	}
 }
@@ -1147,6 +1159,23 @@ void Building::underAttack(GameState &state, StateRef<Organisation> attacker)
 
 void Building::collapse(GameState &state)
 {
+	if (config().getBool("OpenApoc.NewFeature.OriginalCollapse"))
+	{
+		// UFO2P 0xB3D4C knocks out the level that stands on the ground and leaves the rest to fall
+		for (int y = bounds.p0.y; y < bounds.p1.y; y++)
+		{
+			for (int x = bounds.p0.x; x < bounds.p1.x; x++)
+			{
+				const Vec3<int> cell{x, y, 2};
+				city->breakScenery(state, cell);
+				if (const auto left = city->map->getTile(cell)->presentScenery)
+				{
+					left->remove(state);
+				}
+			}
+		}
+		return;
+	}
 	std::list<sp<Scenery>> sceneryToCollapse;
 	for (auto &p : buildingParts)
 	{

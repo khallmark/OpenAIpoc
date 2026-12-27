@@ -1,5 +1,6 @@
-import {effects, sceneFx, LIGHT_WALLS} from './effects.js';
+import {effects, sceneFx, lensGLSL, LIGHT_WALLS} from './effects.js';
 import {RISE} from './battle.js';
+import {BACK, backGLSL} from './backs.js';
 import {casinoGLSL, GAME_CODES} from './casino.js';
 import {piles, settle} from './remains.js';
 import {groundLight, nearbyGLSL, bindNearby} from '../scene-light.js';
@@ -10,8 +11,14 @@ import {LAMP_LIGHT, LAMP_GLOW, beamAt, lampGLSL, haloVertex, haloFragment, haloS
 // City explorer's light projection, fitted to the current tactical map.
 // Tactical z steps project to twice the height of a horizontal texel.
 const COATS = 28; // Texture units above those of the ray tracers.
+const eyeGLSL = `
+uniform vec4 eyeAt; // Where the eye stands, on equal axes, and 1. Zero without perspective.
+vec3 eyeward(vec3 p) {
+    return eyeAt.w==0. ? vec3(angle.xy*angle.w,angle.z) : normalize(eyeAt.xyz-p*vec3(1.,1.,1.633));
+}`;
 const lighting = `
 uniform vec4 angle;
+${eyeGLSL}
 uniform vec3 center;
 uniform bool casting, glazing, overhead;
 const vec3 sun=vec3(-.72,.46,1.);
@@ -57,6 +64,7 @@ vec3 octDecode(vec2 e) {
 
 const projection = `
 ${lighting}
+${lensGLSL}
 layout(location=2) in vec4 cell;
 uniform vec2 scale, pan;
 out vec2 fieldUV;
@@ -68,7 +76,7 @@ vec4 project(vec3 p) {
     float depth = dot(v.xy,angle.xy);
     vec2 screen = vec2(dot(v.xy,vec2(angle.y,-angle.x)), v.z*angle.w-depth*angle.z);
     fieldUV=screen*vec2(1.,-1.);
-    return vec4(screen*scale+pan, -(depth*angle.w+v.z*angle.z)/6000.,1.);
+    return throughLens(screen*scale+pan, depth*angle.w+v.z*angle.z);
 }`;
 
 const vertex = `#version 300 es
@@ -82,6 +90,8 @@ layout(location=5) in float weave;
 layout(location=6) in vec3 sheet; // Smooth color of an unframed pane, or black
 layout(location=7) in uvec2 coat; // Place on a library model's picture, and its layer from 1
 uniform vec2 floors;
+uniform sampler2D atlas;
+${backGLSL}
 uniform bool walls, classic, decal, frames;
 uniform int metal;
 uniform vec3 shell;
@@ -117,8 +127,10 @@ void main() {
         gl_Position=vec4(2.,2.,2.,1.);
         return;
     }
-    bool curtain=glazing && spriteUV.x==-251.;
-    if (cell.z<floors.x || cell.z>floors.y || (!walls && (kind==1 || kind==2 || curtain))) {
+    bool curtain=glazing && spriteUV.x==-251. && spriteUV.y<.5;
+    // A falling part is on the floor it has not yet left, as the game counts it.
+    float storey=floor(cell.z);
+    if (storey<floors.x || storey>floors.y || (!walls && (kind==1 || kind==2 || curtain))) {
         gl_Position=vec4(2.,2.,2.,1.);
         return;
     }
@@ -127,10 +139,18 @@ void main() {
     bool rear=!classic && !decal && spriteUV.y<127.5 && ((kind==1 && surface.x<-.9) || (kind==2 && surface.y<-.9));
     float id = rear ? behind : floor(cell.w/8.);
     sprite=int(id);
+    // Sides that the original never drew have paint of their own, see backs.js.
+    vec2 spot=spriteUV;
+    if (spot.y<127.5 && spot.x>=${BACK}.) {
+        spot.x-=${BACK}.;
+        if (!rear) id=backOf(atlas,id);
+    } else if (!classic && !decal && kind==3 && spot.x>=0. && spot.y<127.5) id=shadeOf(atlas,id,surface,angle.y);
     vec2 base = vec2(mod(id,32.)*64.,floor(id/32.)*80.)+vec2(8.,16.);
     vec3 origin = cell.xyz*vec3(24.,24.,20.);
     normal=vec3(0.,0.,1.);
     finish=0;
+    // A card leaves before the props are told apart, so it says that it isn't one.
+    coating=-1;
     if (classic || decal) {
         vec2 q = vec2(gl_VertexID & 1, (gl_VertexID >> 1) & 1);
         if (classic) {
@@ -185,7 +205,7 @@ void main() {
         normal=normal*c+cross(axle,normal)*s+axle*dot(axle,normal)*(1.-c);
     }
     // Panes show both sides. A solid membrane shows only its near side.
-    vec3 toward=casting ? sun*vec3(1.,1.,1.633) : vec3(angle.xy*angle.w,angle.z);
+    vec3 toward=casting ? sun*vec3(1.,1.,1.633) : eyeward(origin+point);
     if ((glazing || frames) && !curtain && metal!=3 && dot(normal,toward)<0.) normal=-normal;
     if (!overhead && dot(normal,toward)<=0.) {
         gl_Position=vec4(2.,2.,2.,1.);
@@ -194,14 +214,30 @@ void main() {
     gl_Position=project(origin+point);
     // Break exact ties between coplanar features, walls and floors. Decor
     // wins on a wall's inner face. The wall wins on its outer face and top,
-    // so goods stacked against it don't show on the outside. Masonry blocks
-    // are part of the building and keep their own faces.
-    bool outer=kind==3 && ((behind<65535. && ((normal.x<-.9 && point.x<.01) || (normal.y<-.9 && point.y<.01))) ||
-                           (behind<65534. && normal.z>.5 && point.z>19.99));
-    gl_Position.z-=(outer ? .5 : float(kind))*.000001;
+    // so goods stacked against it don't show on the outside. The maps also
+    // line solid blocks with walls on these two sides. A block keeps its top,
+    // and its sides on the edge of the map, where there is no room to line.
+    // The narrow end of a wall reaches the other outer side of its tile. It is
+    // no lining, so what fills the tile wins there.
+    bvec2 lines=bvec2(behind!=65533. || cell.x>0.,behind!=65533. || cell.y>0.);
+    bool outer=kind==3 && ((behind<65535. && ((lines.x && normal.x<-.9 && point.x<.01) || (lines.y && normal.y<-.9 && point.y<.01))) ||
+                           (behind<32768. && normal.z>.5 && point.z>19.99));
+    bool end=(kind==1 && normal.y<-.9 && point.y<.01) || (kind==2 && normal.x<-.9 && point.x<.01);
+    gl_Position.z-=(outer ? .667 : end ? .333 : float(kind))*.000001*gl_Position.w;
     finish=int(max(0.,-spriteUV.x));
-    uv=finish>0 ? vec2(-8.*spriteUV.x+4.,4.) : base+spriteUV;
-    coating=-1;
+    uv=finish>0 ? vec2(-8.*spriteUV.x+4.,4.) : base+spot;
+    // The far side of a beveled block in a lined room, see linedBevels(). Its
+    // steps stand for one flat face, so they also share one normal.
+    if (kind==3 && finish==0 && spriteUV.y<127.5 && behind>=32768. && behind<65000.) {
+        int code=int(behind)-32768, way=code&3;
+        vec2 away=vec2(way==1 ? 1. : -1.,way==2 ? 1. : -1.);
+        if (dot(surface.xy,away)>.9) {
+            sprite=code>>2;
+            uv=vec2(sprite&31,sprite>>5)*vec2(64.,80.)+vec2(8.,16.)
+              +vec2(way==3 ? 24.+position.x-position.y : position.x+position.y,52.-2.*position.z);
+            normal=vec3(away*.70710678,0.);
+        }
+    }
     if (spriteUV.y>127.5) {
         // Enhanced props. enhanced.js packs the surface into the two numbers.
         int bits=int(spriteUV.y)-128, look=int(abs(spriteUV.x));
@@ -245,7 +281,7 @@ void main() {
         padXY=position.xy-24.*vec2(quarter&1,quarter>>1);
         // All vertices on a lens belong to the same spoke. Interpolate
         // the offset across the dome, including across the quadrant join.
-        if (finish==216) {
+        if (finish==216 || finish==217) {
             if (length(padXY)<4.) padXY/=3.85;
             else {
                 vec2 p=abs(padXY);
@@ -310,7 +346,8 @@ void main() {
         vec2 axis=angle.xy*front+right*((i&1)==0 ? side : -side);
         vec4 start=project(p+vec3(foot.x*axis,foot.y));
         vec4 end=project(p+vec3(mouth.x*axis,mouth.y));
-        vec2 line=(end.xy-start.xy)/scale;
+        ahead(start,end);
+        vec2 line=(end.xy/end.w-start.xy/start.w)/scale;
         float len=length(line);
         strength=.94*smoothstep(0.,.5,side);
         float t=q.y*.5+.5;
@@ -349,16 +386,20 @@ void main() {
     gl_Position=project(p);
 }`;
 
+// A field without blue is the plain green one of People Tubes.
+const liftTone = `uniform vec2 liftColor;
+vec3 liftTone(vec3 bright) { return liftColor.y>0. ? bright : vec3(bright.r,.86*bright.g,.12*bright.b); }`;
+
 const fluxFragment = `#version 300 es
 precision highp float;
 in vec2 q;
 flat in int kind;
 flat in float strength;
-uniform vec2 liftColor;
+${liftTone}
 uniform float phase;
 out vec4 color;
 void main() {
-    vec3 glow=mix(vec3(.04,.98,.97),vec3(0.,liftColor),.45);
+    vec3 glow=mix(liftTone(vec3(.04,.98,.97)),vec3(0.,liftColor),.45);
     float light;
     float opacity=0.;
     if (kind==0 || kind==4) {
@@ -461,7 +502,7 @@ uniform vec4 source;
 ${globalThis.relief}
 ${weatherNoise}
 vec3 shadingNormal;
-uniform vec2 liftColor;
+${liftTone}
 uniform float phase, clock;
 uniform int effect;
 // Dynamic lighting rig, chosen per setting: 0 open-air city block,
@@ -580,7 +621,7 @@ ${detailGLSL}
 vec3 surfaceLight(vec3 paint, vec3 even, vec3 key, float direct, vec3 lamps) {
     if (known==17) return paint;
     vec4 m=finishes[known-1];
-    vec3 eye=vec3(angle.xy*angle.w,angle.z), n=shadingNormal, p=world*vec3(1.,1.,1.633);
+    vec3 eye=eyeward(world), n=shadingNormal, p=world*vec3(1.,1.,1.633);
     materialDetail(known,p,n,1.-smoothstep(.2,1.,length(fwidth(world))),paint,m);
     vec3 base=toLinear(paint), dim=toLinear(even);
     vec3 sun1=toLinear(even+key)-dim, glow=toLinear(even+lamps)-dim;
@@ -640,7 +681,7 @@ vec3 lightMaterial(vec3 paint, int number) {
                        textureOffset(sunDepth,p,ivec2(0,-1))+textureOffset(sunDepth,p,ivec2(0,1)));
     sunlit=visible;
     vec3 key=normalize(sun*vec3(1.,1.,1.633));
-    vec3 eye=vec3(angle.xy*angle.w,angle.z);
+    vec3 eye=eyeward(world);
     float direct=max(0.,dot(shadingNormal,key))*visible;
     vec3 ambient=vec3(.71,.76,.84)+.055*shadingNormal.z;
     vec3 keyColor=vec3(.36,.29,.19);
@@ -760,7 +801,7 @@ vec3 lightSurface(vec3 paint) { return lightMaterial(paint,0); }
 // bright ceiling strips slide along the ridges as the viewer turns.
 vec3 columnFinish(vec3 paint) {
     float r=length(spindle);
-    vec3 eye=vec3(angle.xy*angle.w,angle.z);
+    vec3 eye=eyeward(world);
     vec3 n=normal;
     bool gilt=finish==257;
     float crest=gilt ? 1. : smoothstep(7.,10.4,r);
@@ -797,12 +838,12 @@ vec3 columnFinish(vec3 paint) {
 // collar. Keep the machining fixed to the pad as the reflections move.
 vec3 liftFinish(vec3 base) {
     float r=length(padXY);
-    vec3 eye=vec3(angle.xy*angle.w,angle.z);
-    if (finish==-216) {
+    vec3 eye=eyeward(world);
+    if (finish==-216 || finish==-217) {
         vec3 lens=vec3(padXY,sqrt(max(0.,1.-r*r)));
         float glint=pow(max(0.,dot(lens,normalize(eye+normalize(sun)))),48.);
         float hot=smoothstep(.61,1.,dot(lens,eye));
-        vec3 amber=mix(base*.72,vec3(1.,.41,.035),1.-smoothstep(.18,.97,r));
+        vec3 amber=mix(base*.72,finish==-217 ? vec3(1.,.09,.03) : vec3(1.,.41,.035),1.-smoothstep(.18,.97,r));
         return mix(amber,vec3(1.,1.,.76),hot)+vec3(.4,.68,.95)*glint;
     }
     vec2 radial=padXY/max(.001,r);
@@ -854,7 +895,7 @@ vec3 bumped(vec3 n, vec3 p, vec2 bump) {
 }
 // Real materials for the enhanced props, in the order of enhanced.js.
 vec3 propSurface(vec3 paint) {
-    vec3 eye=vec3(angle.xy*angle.w,angle.z), n=normalize(smoothed);
+    vec3 eye=eyeward(world), n=normalize(smoothed);
     if (dot(n,eye)<.02) n=normalize(n+eye*(.02-dot(n,eye)));
     // Anchor the pattern to the prop, so a turned copy carries its grain along.
     vec3 p=(world-vec3(floor((world.xy-.01*normal.xy)/24.)*24.+12.,0.))*vec3(1.,1.,1.633);
@@ -944,7 +985,7 @@ ${casinoGLSL}
 // easy to see. Only a slanting view turns them into a mirror.
 uniform float paneAlpha; // The alpha of its material
 vec4 clearPane(vec3 paint) {
-    vec3 eye=vec3(angle.xy*angle.w,angle.z), n=normalize(smoothed);
+    vec3 eye=eyeward(world), n=normalize(smoothed);
     shadingNormal=n;
     pane=.5; // A lamp beside it must not hide what it covers.
     lightSurface(paint); // Finds the sky exposure.
@@ -969,11 +1010,11 @@ vec4 propLight(vec3 paint) {
         else`}
         rgb=rgb*1.18+.13*exp(-40.*roll*roll)+.03*sin(world.z*18.);
         // Enhanced screens sit behind curved glass.
-        if (coating>=0) rgb=rgb*1.08+.2*roomMirror(reflect(-vec3(angle.xy*angle.w,angle.z),normalize(smoothed+vec3(0.,0.,.18*sin(world.z*.9)))),.1,0.);
+        if (coating>=0) rgb=rgb*1.08+.2*roomMirror(reflect(-eyeward(world),normalize(smoothed+vec3(0.,0.,.18*sin(world.z*.9)))),.1,0.);
         return vec4(rgb,1.);
     }
     if (effect==2) return vec4(paint*(1.16+.1*sin(t*2.2))+.05,1.);
-    float facing=abs(dot(normal,vec3(angle.xy*angle.w,angle.z)));
+    float facing=abs(dot(normal,eyeward(world)));
     return vec4(paint,.12*facing*(.9+.1*sin(t*2.2)));
 }
 void shade() {
@@ -999,7 +1040,7 @@ void shade() {
     if (metal==4 && !mesh) {
         // The sprite holds one fixed view of the glass, and its clear texels
         // hold filler. Projecting either would smear them over the shell.
-        vec3 eye=vec3(angle.xy*angle.w,angle.z);
+        vec3 eye=eyeward(world);
         vec3 n=normalize(shellNormal);
         if (dot(n,eye)<0.) n=-n;
         shadingNormal=n;
@@ -1049,7 +1090,7 @@ void shade() {
         // in different directions on a quarter turn. At close range let
         // light through the lattice so the animated interior is visible.
         float spacing=max(.001,fwidth(fieldUV.x));
-        if (finish==251 || pixel.g-pixel.r>.45) {
+        if (finish==251 || finish==763 || pixel.g-pixel.r>.45) {
             vec2 dist=abs(mod(fieldUV-.5,2.)-1.);
             vec2 dotMask=clamp(.5+(.5-dist)/spacing,0.,1.);
             float coverage=mix(dotMask.x*dotMask.y,.25,smoothstep(1.,1.5,spacing));
@@ -1060,13 +1101,13 @@ void shade() {
             // Square access shafts have only cap and side sprites, no fan
             // or radial beam. Run a luminous wave along their actual sides.
             // Caps lie over each other and would hide the shaft below.
-            if (!mesh && finish==0 && abs(normal.z)<.5) {
+            if (!mesh && (finish==0 || finish==763) && abs(normal.z)<.5) {
                 float band=pow(wave,6.);
                 float strand=cos((world.x+world.y)*1.5707963);
                 coverage+=.055+.12*band+.08*strand*strand*close;
             }
             if (coverage==0.) discard;
-            vec3 field=mix(vec3(0.,liftColor),vec3(.08,1.,.94),.34+.28*wave);
+            vec3 field=mix(vec3(0.,liftColor),liftTone(vec3(.08,1.,.94)),.34+.28*wave);
             color=vec4(mesh ? vec3(.65,.72,.78) : field,min(1.,coverage));
             return;
         }
@@ -1103,14 +1144,14 @@ void shade() {
     if (finish>255 && !inked) color=vec4(columnFinish(rgb),1.);
     else color=vec4(lightMaterial(rgb,known),1.);
     if (glazing && cutout==0 && !inked) {
-        float facing=clamp(dot(normal,vec3(angle.xy*angle.w,angle.z)),0.,1.);
+        float facing=clamp(dot(normal,eyeward(world)),0.,1.);
         float rim=pow(1.-facing,3.);
         vec3 sky=vec3(.62,.83,1.);
         vec4 frame=color;
         // Alien tissue lets light through but doesn't reflect the sky.
         if (metal!=3) {
             if (relit) {
-                vec3 ray=reflect(-vec3(angle.xy*angle.w,angle.z),normal);
+                vec3 ray=reflect(-eyeward(world),normal);
                 vec3 environment=mix(roomLight,skyLight,exposure);
                 float horizon=smoothstep(-.28,.32,ray.z);
                 sky=environment*(.46+.68*horizon)+keyLight*pow(max(0.,dot(ray,normalize(sun*vec3(1.,1.,1.633)))),36.);
@@ -1163,10 +1204,10 @@ void main(){
     if (animated && (relit || layered) && passView==0 && !mesh) {
         local=nearbyLight(world,shadingNormal)*(.16+.84*color.rgb)*(sheer ? color.a : 1.);
         // Reflections add to a pane without making it more opaque.
-        if (pane>0. && nearbyCount>0) local=max(local,.58*pane*glassLight(world,shadingNormal,vec3(angle.xy*angle.w,angle.z)));
+        if (pane>0. && nearbyCount>0) local=max(local,.58*pane*glassLight(world,shadingNormal,eyeward(world)));
 #ifdef FIXED_LAMPS
         if (pane>0. && relit && lampRoom.w>0.) {
-            vec3 eye=vec3(angle.xy*angle.w,angle.z);
+            vec3 eye=eyeward(world);
             float rim=pow(1.-abs(dot(shadingNormal,eye)),3.);
             local+=(.3+.7*rim)*pane*lampRoom.w*lampMirror(world,reflect(-eye,shadingNormal));
         }
@@ -1195,12 +1236,13 @@ void main(){
 }`;
 
 // Rebuild the world point under a composite pixel from the scene depth.
-// This inverts project() above, including its 1/6000 depth scale.
+// This inverts project() above, including its depth.
 const viewMath = `
+${lensGLSL}
 uniform vec2 scale, pan, viewport;
 vec3 toWorld(vec2 frag, float d, out float near) {
-    vec2 s=((frag/viewport)*2.-1.-pan)/scale;
-    float z=-6000.*(2.*d-1.);
+    float z=nearness(2.*d-1.);
+    vec2 s=(((frag/viewport)*2.-1.)*(optics.y==0. ? 1. : optics.x-z)-pan)/scale;
     near=z*angle.w-s.y*angle.z;
     float h=z*angle.z+s.y*angle.w;
     vec2 xy=near*angle.xy+s.x*vec2(angle.y,-angle.x);
@@ -1210,7 +1252,7 @@ vec4 toClip(vec3 p) {
     vec3 v=(p-center)*vec3(1.41421356,1.41421356,2.30940108);
     float depth=dot(v.xy,angle.xy);
     vec2 screen=vec2(dot(v.xy,vec2(angle.y,-angle.x)),v.z*angle.w-depth*angle.z);
-    return vec4(screen*scale+pan,-(depth*angle.w+v.z*angle.z)/6000.,1.);
+    return throughLens(screen*scale+pan,depth*angle.w+v.z*angle.z);
 }`;
 
 const fullScreen = `#version 300 es
@@ -1224,6 +1266,7 @@ precision highp float;
 ${nearbyGLSL}
 uniform vec4 angle;
 uniform vec3 center;
+${eyeGLSL}
 ${viewMath}
 ${weatherNoise}
 uniform highp sampler2D image, normals, sceneDepth;
@@ -1278,7 +1321,7 @@ void main() {
     if (weather && n4!=vec4(0.)) {
         vec3 n=octDecode(n4.rg);
         float sky=n4.b, mirror=n4.a;
-        vec3 eye=vec3(angle.xy*angle.w,angle.z);
+        vec3 eye=eyeward(world);
         if (rain>0. && sky>0.) {
             if (n.z>.7) {
                 vec2 push=ripples(world.xy,time);
@@ -1309,11 +1352,11 @@ void main() {
                 if (i>=steps) break;
                 vec3 p=world+ray*stride*float(i+1)*(1.+.12*float(i));
                 vec4 clip=toClip(p);
-                vec2 st=clip.xy*.5+.5;
+                vec2 st=clip.xy/clip.w*.5+.5;
                 if (any(lessThan(st,vec2(0.))) || any(greaterThan(st,vec2(1.)))) break;
                 ivec2 probe=ivec2(st*viewport);
                 float scene=texelFetch(sceneDepth,probe,0).r;
-                if (clip.z*.5+.5>scene+.00002 && texelFetch(image,probe,0).a>0.) {
+                if (clip.z/clip.w*.5+.5>scene+.00002 && texelFetch(image,probe,0).a>0.) {
                     hit=texelFetch(image,probe,0).rgb;
                     break;
                 }
@@ -1346,7 +1389,7 @@ void main() {
     color.rgb=fxSurface(rgb,c.rgb,world,normal)+nearbyLight(world,normal)*(.16+.84*c.rgb);
 #ifdef SURFACES
     vec4 m=texelFetch(traits,px,0);
-    if (m.a>.5 && nearbyCount>0) color.rgb=toDisplay(toLinear(color.rgb)+(1.-min(1.,1.6*fxBurnt))*nearbySheen(world,normal,vec3(angle.xy*angle.w,angle.z),toLinear(c.rgb),vec4(1.-m.x,m.yz,0.)));
+    if (m.a>.5 && nearbyCount>0) color.rgb=toDisplay(toLinear(color.rgb)+(1.-min(1.,1.6*fxBurnt))*nearbySheen(world,normal,eyeward(world),toLinear(c.rgb),vec4(1.-m.x,m.yz,0.)));
 #endif
 }`;
 
@@ -1380,11 +1423,12 @@ void main() {
         float z=mix(top,ground,t/.88);
         vec3 tip=vec3(xy-wind*(z-ground),z), tail=tip+vec3(wind,1.)*10.;
         vec4 a=toClip(tip), b=toClip(tail);
-        vec2 line=(b.xy-a.xy)/pixel;
+        ahead(a,b);
+        vec2 line=(b.xy/b.w-a.xy/a.w)/pixel;
         float along=q.y*.5+.5;
         roofProbe=skySpace(vec3(mix(tip.xy,tail.xy,along),cut));
         gl_Position=mix(a,b,along);
-        gl_Position.xy+=pixel*vec2(-line.y,line.x)/max(.01,length(line))*q.x*.9;
+        gl_Position.xy+=pixel*vec2(-line.y,line.x)/max(.01,length(line))*q.x*.9*gl_Position.w;
         fade=.32+.3*h1(id+.5);
     } else {
         float s=(t-.88)/.12;
@@ -1441,10 +1485,11 @@ void main() {
     int corner=int[6](0,1,2,2,1,3)[gl_VertexID%6];
     q=vec2(corner&1,corner>>1)*2.-1.;
     vec4 a=toClip(from), b=toClip(to);
-    vec2 line=(b.xy-a.xy)/pixel;
+    ahead(a,b);
+    vec2 line=(b.xy/b.w-a.xy/a.w)/pixel;
     float len=max(.01,length(line));
     gl_Position=mix(a,b,q.y*.5+.5);
-    gl_Position.xy+=pixel*(vec2(-line.y,line.x)/len*q.x+line/len*q.y*.5)*style.x;
+    gl_Position.xy+=pixel*(vec2(-line.y,line.x)/len*q.x+line/len*q.y*.5)*style.x*gl_Position.w;
     power=style.y;
 }`;
 
@@ -1476,6 +1521,9 @@ export const rigs = {
           flash:[.72,.84,1], bolt:[.6,.74,1], skyColor:[.2,.27,.42], rain:true, storm:true, bio:[.35,.9,1], arcs:true},
 };
 // The fixed light of the Current view, for units that stand in it.
+// The haze of a map of about sixty tiles. A larger one is no thicker at its far corner,
+// or the middle of a base would lie in the dark.
+const hazeOver = (rig, front) => rig.haze[0]*Math.min(1, 1400/front);
 const plain = {sky:[.71,.76,.84], room:[.71,.76,.84], key:[.36,.29,.19], fog:[0,0,0], haze:[0,0]};
 const profiles = ['city','base','alien','ufo','interior'];
 const daylight = {sky:[.79,.84,.91], key:[.42,.36,.26], night:0, fog:[.58,.69,.78], skyColor:[.68,.8,.92]};
@@ -1576,13 +1624,29 @@ export const windowSprites = {
     '35TUBES': [82,120]
 };
 
+// Sprites of the hull blocks with a beveled corner in recovery sites whose rooms
+// have a lining: every direction of each block. Windows and membranes have the same
+// corners, but show their own material from all sides. See linedBevels().
+export const liningSprites = {
+    '51UFO1': [147,148,149,150,160,161,162,163,164,165,166,167,168,169,170],
+    '52UFO2': [107,108,109,110,121,122,123,124,125,126,127,128,129],
+    '53UFO3': [134,135,136,137,148,149,150,151,152,153,154,155,156],
+    '54UFO4': [153,154,155,156,166,167,168,169,170,171,172,173,174,175],
+    '55UFO5': [129,130,131,132,141,142,143,144,145,146,147,148,149,150,151,152],
+    '56UFO6': [128,129,140,141,142,143,144,145,146],
+    '57UFO7': [135,136,137,145,146,147,148,149],
+    '58UFO8': [181,182,195,196,197,198,199,279]
+};
+
 // Choose the paint for the side of each wall that the original never drew.
 // Outdoors it takes the finish of the same building's visible front. Indoors
 // it takes the finish of the wall that the same room shows across from it.
 // Doors, windows and partial walls keep their own paint on both sides.
-// Masonry blocks, and every object in packs without finishes, are marked 65535.
-// Objects that cover just the top edge of a wall are marked 65534.
-export function rearFinishes({size,instances,batches}, finishes, windows=[], tops=[]) {
+// Masonry blocks are marked 65533, and other objects that cover the top edge of
+// a wall 65534: they keep their top, but a wall on their outer side shows. In a
+// pack without finishes that wall has no paint of its own there, so every object
+// is marked 65535 and keeps its sides too.
+export function rearFinishes({size,instances,batches}, finishes, windows=[], tops=[], model, linings=[]) {
     const [w,h,d]=size, plane=w*h, n=instances.length/4;
     const behind=Uint16Array.from({length:n},(_,i)=>instances[4*i+3]>>3);
     const plain=new Set(finishes), rims=new Set(tops);
@@ -1593,7 +1657,8 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[], top
         const [x,y,z,c]=instances.subarray(4*i,4*i+4);
         if ((c&3)!==3) continue;
         const masonry=!plain.size || plain.has(c>>3);
-        if (masonry) behind[i]=65535;
+        if (!plain.size) behind[i]=65535;
+        else if (masonry) behind[i]=65533;
         else if (rims.has(c>>3)) behind[i]=65534;
         if (x<w && y<h && z<d) blocks[x+y*w+z*plane]=masonry ? 2 : 1;
     }
@@ -1759,7 +1824,73 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[], top
         });
         for (const [i,z] of cut) if (usual[z]>=0) behind[i]=usual[z];
     }
+    if (linings.length) linedBevels({size,instances,batches},model,new Set(linings),blocks,walls,behind);
     return behind;
+}
+
+// Which way the stepped diagonal of a beveled block looks: 0 for south-east,
+// which the original drew, 1 for north-east, 2 for south-west, 3 for north-west.
+// A side is stepped if it fills the tile and stays on the diagonal.
+function bevelOf(model, start, count) {
+    for (const [way,[sx,sy]] of [[1,1],[1,-1],[-1,1],[-1,-1]].entries()) {
+        const area=[0,0];
+        let off=false;
+        for (let i=start;i<start+count && !off;i+=3) {
+            const k=model[8*i+3]*sx>.9 ? 0 : model[8*i+4]*sy>.9 ? 1 : -1;
+            if (k<0) continue;
+            const [a,b,c]=[0,1,2].map(n=>model.subarray(8*(i+n),8*(i+n)+3)), h=1-k;
+            off=[a,b,c].some(p=>Math.abs((p[0]-12)*sx+(p[1]-12)*sy)>2);
+            area[k]+=Math.abs((b[h]-a[h])*(c[2]-a[2])-(b[2]-a[2])*(c[h]-a[h]))/2;
+        }
+        if (!off && Math.min(...area)>470) return way;
+    }
+    return -1;
+}
+
+// Recovery sites line their solid blocks with walls, but a block with a beveled
+// corner has the lining in its own sprite. The original drew that for the corner
+// that looks south-east only. In a lined room the other three take the paint of
+// the nearest such corner on the floor: 32768 + 4 * sprite + the way they look.
+// Only the blocks in liningSprites give and take paint.
+function linedBevels({size:[w,h,d],instances,batches}, model, linings, blocks, walls, behind) {
+    const plane=w*h, found=[], bare=[], drawn=Array.from({length:d},()=>[]), ways=new Map();
+    // Whether a wall lines a block at an open cell on the beveled side.
+    const lined=(x,y,z,sx,sy)=>{
+        for (let dy=-1;dy<2;dy++) for (let dx=-1;dx<2;dx++) {
+            const u=x+dx, v=y+dy;
+            if (dx*sx+dy*sy<0 || u<0 || v<0 || u>=w || v>=h) continue;
+            const at=u+v*w+z*plane;
+            if (blocks[at]===2) continue;
+            if (u>0 && blocks[at-1]===2 && walls[0][at]>=0 || u<w-1 && blocks[at+1]===2 && walls[0][at+1]>=0 ||
+                v>0 && blocks[at-w]===2 && walls[1][at]>=0 || v<h-1 && blocks[at+w]===2 && walls[1][at+w]>=0) return true;
+        }
+        return false;
+    };
+    for (const {start,count,offset,copies,glass} of batches) {
+        if (glass || !count || (instances[offset/2+3]&3)!==3) continue;
+        if (!ways.has(start)) ways.set(start,bevelOf(model,start,count));
+        const way=ways.get(start);
+        if (way<0) continue;
+        for (let i=offset/8;i<offset/8+copies;i++) {
+            const [x,y,z,c]=instances.subarray(4*i,4*i+4);
+            if (x>=w || y>=h || z>=d || !linings.has(c>>3)) continue;
+            const near=lined(x,y,z,way&2 ? -1 : 1,way&1 ? -1 : 1);
+            if (way) (near ? found : bare).push([i,x,y,z,way]);
+            else if (near) drawn[z].push([x,y,c>>3]);
+        }
+    }
+    // A bevel can stand between two others, out of reach of a straight wall.
+    for (const [,x,y,z,way] of found) for (let n=bare.length;n--;) {
+        const [,u,v,f,to]=bare[n];
+        if (f===z && to===way && Math.abs(u-x)<2 && Math.abs(v-y)<2) found.push(...bare.splice(n,1));
+    }
+    for (const [i,x,y,z,way] of found) {
+        let near=Infinity;
+        for (const [u,v,id] of drawn[z]) {
+            const far=(u-x)**2+(v-y)**2;
+            if (far<near) { near=far; behind[i]=32768+4*id+way; }
+        }
+    }
 }
 
 // Every second texel each way, averaged, for the pictures on a phone.
@@ -1798,7 +1929,7 @@ export function renderer(canvas) {
         gl.linkProgram(program);
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
         const uniforms = {program};
-        for (const name of ['angle','pan','scale','center','floors','walls','classic','decal','frames','casting','sunDepth','mesh','glazing','liftColor','phase','metal','shell','layer','overhead',...names]) {
+        for (const name of ['angle','pan','scale','center','optics','eyeAt','floors','walls','classic','decal','frames','casting','sunDepth','mesh','glazing','liftColor','phase','metal','shell','layer','overhead',...names]) {
             uniforms[name] = gl.getUniformLocation(program, name);
         }
         return uniforms;
@@ -1883,7 +2014,7 @@ export function renderer(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 3);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    const vertices = gl.createBuffer(), sprites = gl.createBuffer(), instances = gl.createBuffer(), rears = gl.createBuffer();
+    const vertices = gl.createBuffer(), sprites = gl.createBuffer(), instances = gl.createBuffer(), rears = gl.createBuffer(), drops = gl.createBuffer();
     for (const i of [2, 4]) {
         gl.enableVertexAttribArray(i);
         gl.vertexAttribDivisor(i, 1);
@@ -2256,7 +2387,7 @@ export function renderer(canvas) {
     }
     // What stands in the way of light: floors, and the walls on the low X and
     // low Y edges of each tile. Glass lets most of it through.
-    function lampWalls() {
+    function lampWalls(cells) {
         const [w, h, d] = map.size, stops = new Uint8Array(w*h*d*4);
         for (let i = 0; i < cells.length; i += 4) {
             const [x, y, z, c] = cells.subarray(i, i+4), kind = c&3;
@@ -2292,7 +2423,7 @@ export function renderer(canvas) {
             const whole = findLamps(setId, map.size, map.instances);
             // The fewer lamps a map has, the weaker they are.
             lampShare = whole.length && Math.min(1, .45+whole.length*70/(map.size[0]*map.size[1]));
-            rooms = lampRooms(map.size, whole);
+            rooms = lampRooms(map.size, lampWalls(map.instances), whole);
         }
         const changed = broken;
         broken = [];
@@ -2303,7 +2434,7 @@ export function renderer(canvas) {
         gl.bindBuffer(gl.ARRAY_BUFFER, instances);
         gl.activeTexture(gl.TEXTURE0+LAMP_LIGHT);
         gl.bindTexture(gl.TEXTURE_3D, lampTexture);
-        stops = lampWalls();
+        stops = lampWalls(cells);
         if (changed) {
             const part = retraceLamps(map.size, stops, lamps, changed);
             markRooms(map.size, rooms, part);
@@ -2367,7 +2498,7 @@ export function renderer(canvas) {
         storm.next = 0;
         storm.hullNext = 0;
         if (map.classic) upload(sprites, map.classic);
-        const behind = rearFinishes(map, finishes, panes, rims);
+        const behind = rearFinishes(map, finishes, panes, rims, model, liningSprites[setId]);
         upload(rears, behind);
         expandPanes(behind);
         hidden = null;
@@ -2487,6 +2618,28 @@ export function renderer(canvas) {
             if (metal) gl.uniform1i(pass.metal,0);
         }
     }
+    // Whole parts on their way down, those of one mesh together. The cached scene has let go of them.
+    function drawFalling(pass, level, solo, falling) {
+        const all = solid.concat(framedGlass), groups = new Map();
+        for (const {part, down} of falling) {
+            const [x, y, z, w] = map.instances.subarray(4*part, 4*part+4), at = z-down/20;
+            if (at > level-1 || solo && at < level-1) continue;
+            // What hangs on a wall shares its slot, and falls with it.
+            for (const batch of all) if (batch.count && part >= batch.offset/8 && part < batch.offset/8+batch.copies) {
+                if (!groups.has(batch)) groups.set(batch, []);
+                groups.get(batch).push(x, y, at, w, rearSprites[part]);
+            }
+        }
+        for (const [{start, count, effect, shell}, cells] of groups) {
+            upload(drops, new Float32Array(cells));
+            gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 20, 0);
+            gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 20, 16);
+            const metal = setFinish(pass, effect, shell);
+            gl.drawArraysInstanced(gl.TRIANGLES, start, count, cells.length/5);
+            if (metal) gl.uniform1i(pass.metal, 0);
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+    }
     // Window frames hide and shade like any solid part. Their panes blend later.
     function drawFrames(pass, level, solo) {
         gl.uniform1i(pass.frames, true);
@@ -2520,14 +2673,16 @@ export function renderer(canvas) {
     // the tallest exposed point near a random spot in view, then arcs that
     // crawl over the struck roof. Craft hulls arc on their own.
     const storm = {next: 0, strike: null, hullArc: null, hullNext: 0};
+    const chance = () => (window.chance ?? Math.random)();
+    window.calm = () => Object.assign(storm, {next: 0, strike: null, hullArc: null, hullNext: 0});
     function jagged(out, a, b, pieces, spread, width, power) {
         let p = a;
         const dx = b[0]-a[0], dy = b[1]-a[1], dz = b[2]-a[2];
         const length = Math.hypot(dx, dy, dz);
         for (let i = 1; i <= pieces; i++) {
             const t = i/pieces, wobble = i === pieces ? 0 : spread*length/pieces;
-            const q = [a[0]+dx*t+(Math.random()-.5)*wobble*2, a[1]+dy*t+(Math.random()-.5)*wobble*2,
-                       a[2]+dz*t+(Math.random()-.5)*wobble*.6];
+            const q = [a[0]+dx*t+(chance()-.5)*wobble*2, a[1]+dy*t+(chance()-.5)*wobble*2,
+                       a[2]+dz*t+(chance()-.5)*wobble*.6];
             out.push([p, q, width, power]);
             p = q;
         }
@@ -2535,12 +2690,12 @@ export function renderer(canvas) {
     }
     function surfacePoint(tile) {
         const w = map.size[0];
-        return [(tile%w+.2+.6*Math.random())*24, (Math.floor(tile/w)+.2+.6*Math.random())*24, tops[tile]];
+        return [(tile%w+.2+.6*chance())*24, (Math.floor(tile/w)+.2+.6*chance())*24, tops[tile]];
     }
     function nearbyPoint(tile, reach) {
         const [w, h] = map.size;
-        const x = Math.min(w-1, Math.max(0, tile%w+Math.round((Math.random()-.5)*2*reach)));
-        const y = Math.min(h-1, Math.max(0, Math.floor(tile/w)+Math.round((Math.random()-.5)*2*reach)));
+        const x = Math.min(w-1, Math.max(0, tile%w+Math.round((chance()-.5)*2*reach)));
+        const y = Math.min(h-1, Math.max(0, Math.floor(tile/w)+Math.round((chance()-.5)*2*reach)));
         return surfacePoint(x+y*w);
     }
     function strikeAt(area, rig, now, ceiling) {
@@ -2549,18 +2704,18 @@ export function renderer(canvas) {
         // Lightning favours the tallest of a few candidate spots in view,
         // skipping roofs that the floor cutaway hides.
         for (let i = 0; i < 24; i++) {
-            const x = Math.floor((area[0]+Math.random()*(area[2]-area[0]))/24);
-            const y = Math.floor((area[1]+Math.random()*(area[3]-area[1]))/24);
+            const x = Math.floor((area[0]+chance()*(area[2]-area[0]))/24);
+            const y = Math.floor((area[1]+chance()*(area[3]-area[1]))/24);
             const tile = Math.min(map.size[0]-1, Math.max(0, x))+Math.min(map.size[1]-1, Math.max(0, y))*w;
             if (tops[tile] <= ceiling && (best < 0 || tops[tile] > tops[best])) best = tile;
         }
         if (best < 0) return;
         const target = surfacePoint(best), cloud = map.size[2]*20+340;
-        const start = [target[0]+(Math.random()-.5)*160, target[1]+(Math.random()-.5)*160, cloud];
+        const start = [target[0]+(chance()-.5)*160, target[1]+(chance()-.5)*160, cloud];
         const channel = jagged([], start, target, 26, .45, 7, 1);
         for (let b = 0; b < 3; b++) {
-            const [from] = channel[6+Math.floor(Math.random()*14)];
-            const end = [from[0]+(Math.random()-.5)*130, from[1]+(Math.random()-.5)*130, from[2]-60-Math.random()*90];
+            const [from] = channel[6+Math.floor(chance()*14)];
+            const end = [from[0]+(chance()-.5)*130, from[1]+(chance()-.5)*130, from[2]-60-chance()*90];
             jagged(channel, from, end, 9, .5, 3.5, .55);
         }
         // Indoors the storm is outside the walls: no channel, only a
@@ -2596,7 +2751,7 @@ export function renderer(canvas) {
                 if (!storm.next) storm.next = now+1500;
                 if (now >= storm.next) {
                     strikeAt(area, rig, now, ceiling);
-                    storm.next = now+5500+Math.random()*8000;
+                    storm.next = now+5500+chance()*8000;
                 }
                 const strike = storm.strike;
                 if (strike) {
@@ -2608,7 +2763,7 @@ export function renderer(canvas) {
                             strike.crawl = now;
                             strike.arcs = [];
                             for (let i = 0; i < 3; i++)
-                                jagged(strike.arcs, strike.target, nearbyPoint(strike.tile, 1.2), 6, .6, 2.4, .5+.5*Math.random());
+                                jagged(strike.arcs, strike.target, nearbyPoint(strike.tile, 1.2), 6, .6, 2.4, .5+.5*chance());
                         }
                         const fade = 1-(age-120)/1380;
                         for (const s of strike.arcs) segments.push([s[0], s[1], s[2], s[3]*fade]);
@@ -2623,26 +2778,36 @@ export function renderer(canvas) {
         if (rig.arcs && hull.length && now !== null) {
             const shown = hull.filter(i => tops[i] <= ceiling);
             if (now >= storm.hullNext && shown.length) {
-                const tile = shown[Math.floor(Math.random()*shown.length)];
-                storm.hullArc = {tile, from: surfacePoint(tile), start: now, life: 280+Math.random()*420};
-                storm.hullNext = now+900+Math.random()*2200;
+                const tile = shown[Math.floor(chance()*shown.length)];
+                storm.hullArc = {tile, from: surfacePoint(tile), start: now, life: 280+chance()*420};
+                storm.hullNext = now+900+chance()*2200;
             }
             const arc = storm.hullArc;
             if (arc && now-arc.start < arc.life) {
                 if (!arc.shape || now-arc.shaped > 55) {
                     arc.shaped = now;
-                    arc.shape = jagged([], arc.from, nearbyPoint(arc.tile, 1.5), 7, .7, 2.6, .7+.3*Math.random());
+                    arc.shape = jagged([], arc.from, nearbyPoint(arc.tile, 1.5), 7, .7, 2.6, .7+.3*chance());
                 }
                 for (const s of arc.shape) segments.push(s);
-                if (!flash || flash[3] < .25) flash = [...arc.from, .22*(.6+.4*Math.random())];
+                if (!flash || flash[3] < .25) flash = [...arc.from, .22*(.6+.4*chance())];
             }
         }
         return {segments, flash};
     }
 
+    // At eye level the camera stands at one point, `eye` units toward the viewer
+    // from the map's middle, and `zoom` is how many pixels a unit takes one away.
+    function eyeOf({yaw, pitch, zoom, x, y, eye}) {
+        if (!eye) return null;
+        const cos = Math.cos(yaw), sin = Math.sin(yaw), tilt = Math.sin(pitch), rise = Math.cos(pitch);
+        const side = -x/zoom, up = y/zoom, ahead = eye*rise-up*tilt;
+        return [map.size[0]*12+(ahead*cos+side*sin)/Math.SQRT2, map.size[1]*12+(ahead*sin-side*cos)/Math.SQRT2, map.size[2]*10+(eye*tilt+up*rise)/(RISE*Math.SQRT2)];
+    }
+
     // World rectangle under the screen, for placing rain near the camera.
     function visibleArea(camera, w, h) {
-        const {yaw, pitch, zoom, x, y} = camera;
+        const {yaw, pitch, zoom, x, y} = camera, eye = eyeOf(camera);
+        if (eye) return [0, 1, 2, 3].map(i => Math.max(0, Math.min(map.size[i&1]*24, eye[i&1]+(i<2 ? -1 : 1)*240)));
         const cos = Math.cos(yaw), sin = Math.sin(yaw), tilt = Math.max(.05, Math.sin(pitch)), rise = Math.cos(pitch);
         const xs = [], ys = [];
         for (const px of [0, w]) for (const py of [0, h]) for (const z of [0, map.size[2]*20]) {
@@ -2658,11 +2823,12 @@ export function renderer(canvas) {
 
     // Enhanced lamps and screens light the room. The shaders take eight lights,
     // so the ones nearest the middle of the view win and fade in on the way.
-    function glowsNear({yaw,pitch,zoom,x,y,level,solo}) {
+    function glowsNear(camera) {
         if (!map.glows?.length) return [];
+        const {yaw,pitch,zoom,x,y,level,solo}=camera, eye=eyeOf(camera);
         const cos=Math.cos(yaw), sin=Math.sin(yaw), tilt=Math.max(.05,Math.sin(pitch));
         const rise=((level-.7)*20-map.size[2]*10)*2.30940108, a=(rise*Math.cos(pitch)-y/zoom)/tilt, b=-x/zoom;
-        const u=(a*cos+b*sin)/Math.SQRT2+map.size[0]*12, v=(a*sin-b*cos)/Math.SQRT2+map.size[1]*12;
+        const u=eye ? eye[0]-60*cos : (a*cos+b*sin)/Math.SQRT2+map.size[0]*12, v=eye ? eye[1]-60*sin : (a*sin-b*cos)/Math.SQRT2+map.size[1]*12;
         const list=map.glows.filter(({cell})=>cells[cell+2]<level && (!solo || cells[cell+2]===level-1))
             .map(g=>({...g,far:Math.hypot(g.position[0]-u,g.position[1]-v)+(level-1-cells[g.cell+2])*60})).sort((p,q)=>p.far-q.far);
         const edge=list[8]?.far ?? Infinity;
@@ -2693,7 +2859,8 @@ export function renderer(canvas) {
         // Phones and tablets keep about 2.2 million shaded pixels. That is
         // full resolution on an iPhone and close to it on an iPad.
         // Rays cost by the pixel. A large screen gets a coarser picture instead.
-        const traced = !!trial?.path?.on && mode === 'model' && !!camera.lit && !camera.pass;
+        const eye = eyeOf(camera);
+        const traced = !!trial?.path?.on && !eye && mode === 'model' && !!camera.lit && !camera.pass;
         const ratio = Math.min(devicePixelRatio, 2, traced ? Math.sqrt(1100000/(w*h)) : 2, window.touchGPU ? Math.sqrt(2200000/(w*h)) : 2);
         if (canvas.width !== Math.round(w*ratio) || canvas.height !== Math.round(h*ratio)) {
             canvas.width = Math.round(w*ratio);
@@ -2713,6 +2880,7 @@ export function renderer(canvas) {
         function visible({z,offset,copies,top,effect}) {
             const bottom=solo ? level-1 : z, end=Math.min(level,top ?? z+1);
             if (z>=level || bottom>=end) return false;
+            if (eye) return true;
             const center=top || effect==='shaft' ? 1 : .5;
             for (let i=offset/2;i<offset/2+4*copies;i+=4) {
                 if (cells[i+2]!==z) continue;
@@ -2738,15 +2906,21 @@ export function renderer(canvas) {
         const animate=time!=null && (live && (raining || (rig.storm && camera.storm) || rig.bio) ||
             close && (emit || moving.some(b=>b.motion.kind!=='clear' && visible(b)) || glass.some(b=>(cells[b.offset/2+3]&4) && visible(b))));
         const spill=camera.spill && emit ? camera.spill : 0;
-        const glow = camera.glow ?? 1, size = zoom*ratio*Math.SQRT2;
-        const view=[w,h,ratio,yaw,pitch,zoom,x,y,level,solo,walls,cut,!!spill,mode,lit,camera.profile,rig.night,wet,pass,glow,lab?.state.undither,lab?.state.mask].join(':');
+        const glow = camera.glow ?? 1, size = zoom*ratio*Math.SQRT2/(eye ? 68 : 1);
+        const at = 3, far = 6000, optics = eye ? [camera.eye, (far+at)/(far-at), -2*far*at/(far-at), at] : [0,0,0,0];
+        const eyeAt = eye ? [eye[0], eye[1], eye[2]*RISE, 1] : [0,0,0,0];
+        const view=[w,h,ratio,yaw,pitch,zoom,x,y,camera.eye,level,solo,walls,cut,!!spill,mode,lit,camera.profile,rig.night,wet,pass,glow,lab?.state.undither,lab?.state.mask].join(':');
         const reuse=view===savedView;
         const phase=time!=null && animate ? time%2000/2000 : .28;
         const pulse=.5-.5*Math.cos(phase*2*Math.PI);
+        // Green and blue of the field. People Tubes paints it in one plain green.
+        const liftInk=setId==='35TUBES' ? [151/255,0] : [(101+122*pulse)/255,(182-81*pulse)/255];
         gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFrame);
         gl.viewport(0, 0, canvas.width, canvas.height);
         function cameraView(pass) {
             gl.uniform4f(pass.angle, cos, sin, tilt, rise);
+            gl.uniform4fv(pass.optics, optics);
+            gl.uniform4fv(pass.eyeAt, eyeAt);
             gl.uniform2f(pass.scale, 2*zoom/w, 2*zoom/h);
             gl.uniform2f(pass.pan, 2*x/w, -2*y/h);
             setView(pass, level, solo, walls);
@@ -2783,7 +2957,7 @@ export function renderer(canvas) {
                 gl.uniform1f(target.wet, wet ? 1 : 0);
                 gl.uniform1f(target.glow, glow);
                 gl.uniform4f(target.lampRoom, map.size[0]*24, map.size[1]*24, map.size[2]*20, lampShare*Math.min(1, glow));
-                gl.uniform2f(target.liftColor,(101+122*pulse)/255,(182-81*pulse)/255);
+                gl.uniform2fv(target.liftColor,liftInk);
                 gl.uniform4f(target.source,(cells[i]+1)*24,(cells[i+1]+1)*24,landing*20+13,spill);
                 gl.uniform1i(target.mesh, mode==='mesh');
             }
@@ -2866,26 +3040,26 @@ export function renderer(canvas) {
         gl.uniform3fv(composite.flashColor, sky.flash ? (storm.strike?.flash ?? rig.flash) : [0, 0, 0]);
         gl.uniform4fv(composite.flash, sky.flash ?? [0, 0, 0, 0]);
         if (sky.flash && rig.arcs && !storm.strike) gl.uniform3f(composite.flashColor, .55, .85, 1);
-        gl.uniform2fv(composite.fog, rig.haze);
         // Depth of the map's nearest corner: fog grows with distance from it.
-        const front = 12*Math.SQRT2*(map.size[0]*Math.abs(cos)+map.size[1]*Math.abs(sin));
+        const front = eye ? camera.eye : 12*Math.SQRT2*(map.size[0]*Math.abs(cos)+map.size[1]*Math.abs(sin));
         gl.uniform1f(composite.front, front);
+        gl.uniform2f(composite.fog, hazeOver(rig, front), rig.haze[1]);
         if (spill) {
             const power=1.6*spill*(.8+.5*pulse);
-            gl.uniform3f(composite.light,.015*power,(101+122*pulse)/255*power,((182-81*pulse)/255+.18)*power);
+            gl.uniform3f(composite.light,.015*power,liftInk[0]*power,(liftInk[1] && liftInk[1]+.18)*power);
         } else if (live && rig.bio) gl.uniform3fv(composite.light, rig.bio.map(c => c*.9*glow));
         else gl.uniform3f(composite.light, 0, 0, 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         const drawn = traced && trial.path.draw({camera, time:now ?? 0, viewport:[canvas.width,canvas.height], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10],
             view:{angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h], floors:[solo ? level-1 : 0, level-1]},
-            front, rig, lights:lights || [], lamps:near, fixed:{lamps, size:map.size, power:1.5*lampShare*Math.min(1,glow)}, carpet, battle, lifts, cells, walls, alien:profiles.indexOf(camera.profile)===2 || profiles.indexOf(camera.profile)===3 ? 1 : 0, texel:1/(zoom*ratio)});
+            front, rig, lights:lights || [], lamps:near, fixed:{lamps, size:map.size, power:1.5*lampShare*Math.min(1,glow)}, carpet, battle, lifts, cells, walls, alien:profiles.indexOf(camera.profile)===2 || profiles.indexOf(camera.profile)===3 ? 1 : 0, named, texel:1/(zoom*ratio)});
         gl.depthFunc(gl.LESS);
         if (cut >= canvas.width) return false;
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(cut, 0, canvas.width-cut, canvas.height);
         // Let the glass depth-test against actors and debris as well as scenery.
         const lampLit = live && lamps.length ? at => lampsOn(at, sceneLight, Math.min(1, glow)) : null;
-        const fxView = {units, sceneLight, lampLit, spots: [], mirror: drawn ? trial.path.mirror : null, rig: shown, hazy: live, front, angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
+        const fxView = {units, sceneLight, lampLit, spots: [], mirror: drawn ? trial.path.mirror : null, rig: shown, haze: live ? hazeOver(shown, front) : 0, front, angle:[cos,sin,tilt,rise], optics, eye:eye && eyeAt.slice(0,3), scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
             viewport:[w,h], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10]};
         if (battle) fx.opaque(battle, fxView);
         const parade = !pass && units && units.parade(fxView, time);
@@ -2897,6 +3071,7 @@ export function renderer(canvas) {
         // the cached scene in the composite.
         bindNearby(gl, uniforms.program, sceneLight);
         gl.uniform1i(uniforms.animated, true);
+        if (battle?.falling?.length) drawFalling(uniforms, level, solo, battle.falling);
         // The cached scene holds only the still parts of the props.
         if (moving.length) {
             const seconds=(time ?? 0)/1000;
@@ -2959,7 +3134,7 @@ export function renderer(canvas) {
             // Keep the two-second palette cycle in sync with the rising light.
             function field(pass) {
                 gl.uniform1f(pass.phase,phase);
-                gl.uniform2f(pass.liftColor,(101+122*pulse)/255,(182-81*pulse)/255);
+                gl.uniform2fv(pass.liftColor,liftInk);
             }
             field(uniforms);
             gl.uniform1i(uniforms.glazing, true);

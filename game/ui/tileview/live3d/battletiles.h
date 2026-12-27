@@ -25,6 +25,14 @@ class BattleTiles
 	GroundMesh map;
 	// What the pack was baked from, see ground/stamps.mjs. Empty in older packs.
 	std::string stamp;
+	// What a part is made of: its main material, numbered as in ../materials/index.js of the web
+	// viewer, and the colours over its picture. Empty for a part without a picture.
+	struct Made
+	{
+		int material = 0;
+		std::vector<Vec3<float>> paints;
+	};
+	Made made(int kind, int number) const;
 
   private:
 	// What a prop draws in one tile.
@@ -35,6 +43,7 @@ class BattleTiles
 			GroundMesh::Motion motion;
 			float alpha;
 			GroundMesh::Level shape;
+			GroundMesh::Turn turn = {};
 		};
 		std::vector<GroundMesh::Level> levels;
 		std::vector<float> errors;
@@ -58,6 +67,7 @@ class BattleTiles
 	std::vector<Whole> wholes;
 	std::unordered_map<std::string, int> singles;
 	std::unordered_map<std::string, int> fixtures; // what hangs on a wall, which stays
+	std::unordered_map<std::string, int> standIns; // what is drawn instead of a wall
 	int piece(const boost::property_tree::ptree &levels, const boost::property_tree::ptree &moving,
 	          int shared);
 	void loadProps(const boost::property_tree::ptree &props, const std::string &pictures);
@@ -67,8 +77,16 @@ class BattleTiles
 	{
 		int start, count;
 		bool glass, field;
-		int texture, group, loose, underColumn, onPad;
+		bool cut; // Its sprite cuts it out.
+		bool rim; // The field has the rim of a lift.
+		int texture, group, loose, underColumn, onPad, square, collar;
 		std::string effect;
+		// A railing's model is the shape of its wall. Like a prop it has levels from fine to
+		// coarse, with the error of each simpler one, and `shared` says which shapes change level
+		// together.
+		std::vector<GroundMesh::Level> levels = {};
+		std::vector<float> errors = {};
+		int shared = -1;
 	};
 	struct Part
 	{
@@ -78,7 +96,7 @@ class BattleTiles
 	};
 	std::vector<Shape> shapes;
 	std::array<Part, 1024> parts;
-	int tube = -1, joined = -1;
+	int tube = -1, mouth = -1, joined = -1;
 	std::array<int, 3> faces{-1, -1, -1};
 	bool office = false;
 	// The walls at rest, as tile * 4 + kind.

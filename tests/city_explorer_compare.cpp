@@ -261,8 +261,9 @@ int compareCityExplorer(bool frames)
 	for (auto [x, y, dx, dy, z] : readArray<std::array<double, 5>>(header[6]))
 	{
 		double hit = mesh.scene.detailHeight({x, y, 0}, {dx, dy, 1});
-		if (!(std::abs(hit - z) < .00025))
-			missed++;
+		if (!(std::abs(hit - z) < .00025) && missed++ < 5)
+			std::cerr << "ray " << x << ',' << y << " along " << dx << ',' << dy << ": " << hit
+			          << " expected " << z << '\n';
 	}
 	std::cerr << missed << " differences in " << header[6] << " pick rays\n";
 	ok = ok && !missed;

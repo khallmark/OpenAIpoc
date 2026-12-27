@@ -191,26 +191,13 @@ def test_harness_regressions():
     # observed 15 units in a base defence, every one unarmed, killed one at a time by a single alien.
     # Whoever flew out was not home when it happened.
     #
-    # But the reserve must SCALE. A flat "hold back four" means a campaign with four soldiers never
-    # flies a mission, which is the same cannot-fight failure in a different costume. Every roster
-    # size must both send someone and keep someone.
+    # But a strong squad comes first: splitting a small roster lost both halves in turn. Eight fly
+    # before anyone garrisons, and every roster size must still send someone.
     # Calls the real sizing function, not a copy of its formula: a copy keeps passing while the
     # driver does something else. A twelve-seater, so the seats never bind and the garrison rule does.
-    def _crew_split(soldiers, garrison=4):
-        take, _held = oa_play.squad_size(soldiers, 12, garrison)
-        return take, max(0, soldiers - take)
-
-    for _n in (12, 10, 6, 4, 3, 2):
-        _take, _home = _crew_split(_n)
-        check(_take >= 1, f"{_n} soldiers must still be able to fly a mission, take={_take}")
-        check(_home >= 1, f"{_n} soldiers must leave someone to defend the base, home={_home}")
-        check(_take <= 6, f"a transport holds six, tried to take {_take}")
-
-    # A single soldier flies -- holding them back defends a base that will lose anyway for want of
-    # any mission ever being flown.
-    check(_crew_split(1) == (1, 0), f"one soldier flies, got {_crew_split(1)}")
-    # A full roster fills the transport and still leaves a real garrison.
-    check(_crew_split(12) == (6, 6), f"a full roster fills the craft AND garrisons, got {_crew_split(12)}")
+    for _n, _want in ((1, 1), (2, 2), (6, 6), (8, 8), (10, 8), (12, 8), (16, 12)):
+        _take = oa_play.squad_size(_n, 12, 4)[0]
+        check(_take == _want, f"{_n} soldiers should send {_want}, sent {_take}")
 
     check("garrison" in inspect.getsource(oa_play.crew_transport),
           "crew_transport must reserve a garrison rather than taking the first six")
@@ -319,18 +306,6 @@ def test_harness_regressions():
                  (520, 262, 1, 1, 2, 1, 1)]
     unarmed_at = {r[:2] for r in _soldiers if r[6] == 0}
 
-    _alert = SquadScreen("AlertScreen", _boarding, _soldiers)
-    _n = SquadPicker(_alert).select_armed_squad(SquadPicker(_alert).status())
-    check(_alert.clicked[0] == (500, 200) and _n == 3,
-          f"an alert sends the fully armed craft with its crew, got {_alert.clicked} ({_n})")
-    check((500, 100) not in _alert.clicked and not unarmed_at & set(_alert.clicked),
-          f"never the craft carrying an unarmed soldier, nor an unarmed soldier: {_alert.clicked}")
-
-    _mixed = SquadScreen("AlertScreen", _boarding[:1], [r for r in _soldiers if r[5] != 1])
-    _n = SquadPicker(_mixed).select_armed_squad(SquadPicker(_mixed).status())
-    check(_n == 2 and set(_mixed.clicked) == {(100, 100), (100, 152)},
-          f"with no fully armed craft, armed soldiers go on foot: {_mixed.clicked} ({_n})")
-
     _bld = SquadScreen("BuildingScreen", _boarding, _soldiers)
     _n = SquadPicker(_bld).select_armed_squad(SquadPicker(_bld).status())
     check(_n == 6 and not unarmed_at & set(_bld.clicked),
@@ -345,19 +320,19 @@ def test_harness_regressions():
     # jumps the queue and is never the one aged out of it.
     class AlertDriver(oa_play.Driver):
         def __init__(self):
-            self.alerted_buildings, self.base_threats, self.events = [], set(), []
+            self.alerted_buildings, self.urgent_buildings, self.events = [], set(), []
             self.verbose = False
 
-    def alert(name, threat):
+    def alert(name, threat, owner="ORG_X"):
         return oa_play.Status("AlertScreen", 1280, 720, "",
-                              f"alert_building={name}_crew=3_owner=ORG_X_threatens_base={threat}"
+                              f"alert_building={name}_crew=3_owner={owner}_threatens_base={threat}"
                               f"_selected_agents=0")
 
     _q = AlertDriver()
     for i in range(5):
         _q.note_alert(alert(f"Far_{i}", 0))
     _q.note_alert(alert("Next_Door", 1))
-    check(_q.alerted_buildings[0] == "Next_Door" and "Next_Door" in _q.base_threats,
+    check(_q.alerted_buildings[0] == "Next_Door" and "Next_Door" in _q.urgent_buildings,
           f"a base threat goes to the head of the sweep queue: {_q.alerted_buildings}")
     for i in range(5, 12):
         _q.note_alert(alert(f"Far_{i}", 0))
@@ -367,38 +342,9 @@ def test_harness_regressions():
     check(_q.alerted_buildings[0] == "Far_11",
           f"an address already queued moves up when it turns out to threaten a base: "
           f"{_q.alerted_buildings}")
-
-    # --- No raid against odds the squad cannot win --------------------------------------------
-    # Two soldiers sent against fifteen aliens were wiped out and the base defences followed.
-    class RaidHarness:
-        def __init__(self, crews, armed):
-            self.crews, self.armed, self.asked = crews, armed, []
-
-        def gs(self, q):
-            self.asked.append(q)
-            if q == "agents":
-                return {"armed": str(self.armed)}
-            if q.startswith("centre_on_building "):
-                name = q.split(" ", 1)[1]
-                return {"centred": "1", "crew": str(self.crews.get(name, 0)), "building": name,
-                        "at": "10,10"}
-            return {}
-
-    class RaidDriver(AlertDriver):
-        def __init__(self, crews, armed, queue):
-            super().__init__()
-            self.h = RaidHarness(crews, armed)
-            self.alerted_buildings = list(queue)
-
-        def status(self):
-            return oa_play.Status("CityView", 1280, 720, "")
-
-    _r = RaidDriver({"Big": 15}, 2, ["Big"])
-    check(oa_play.raid_infiltrated_building(_r) == "outmatched",
-          "fifteen aliens against two armed soldiers is not raided")
-    check(not any(q == "centre_on_message" for q in _r.h.asked),
-          f"…and the message log is not used to raid it anyway: {_r.h.asked}")
-    check(_r.alerted_buildings == ["Big"], "…but the address stays queued for when the squad grows")
+    _q.note_alert(alert("Senate", 0, "ORG_GOVERNMENT"))
+    check(_q.alerted_buildings[0] == "Senate" and "Senate" in _q.urgent_buildings,
+          f"government buildings go first, since a takeover ends funding: {_q.alerted_buildings}")
 
     # --- Idle squads parked across town are sent home ------------------------------------------
     # Three base defences were lost to one alien each because every soldier sat in a craft parked

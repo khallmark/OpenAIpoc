@@ -1,0 +1,117 @@
+// From models/source/odd_fittings.py. Left wall models are mirrored across
+// the diagonal for right walls. Frame posts sit under the matching arch leg.
+const on=(model,tags,yaw=0)=>tags.split(' ').map(tag=>
+    ({model,cells:{[tag]:[0,0,0]},at:[12,12,0],yaw,mirrored:tag[2]==='R'}));
+
+export default {
+    runs:{
+        1:'98:01L32-33 152:01R33-34',
+        2:'106:02L34 107:01L32 110:02L38-39 138:01L33 178:01R33 181:02R38-39 195:01R34',
+        3:'40:01L32-33 73:01R34',
+        4:'77:01L32-33 82:04L36 140:01R33-34 272:04F147',
+        5:'64:01L33 65:01L33 71:05L30-31 123:01R34 128:05R34-35',
+        6:'105:01L33 186:01R34',
+        7:'109:01L32-33 120:01L33 192:01R33-34',
+        8:'243:08F109-112',
+        10:'113:01L33 115:01L33 187:01R34',
+        15:'85:15L45',
+        20:'227:20F245-246',
+        21:'60:21L30-31',
+        22:'59:01L32 78:01L33 107:01R33 114:01R34',
+        23:'52:01L32 61:23L30-31 74:01L33 106:23R30-31 112:01R34 336:23F232',
+        25:'52:25L23-24 82:23R30-31',
+        26:'36:26L22-23 75:23R30 76:26R25 255:26F179-188 311:26F239',
+        27:'61:01L32 64:27L23-24 97:01L33 117:01R33 119:23R30-31 135:01R34',
+        30:'20:30L18-19 41:23R30 42:26R25',
+        32:'58:01L33 59:01L33 90:01R34',
+        37:'124:37L20 126:37L23-24 130:37L29-31 144:37L44-45 149:37L49 152:37L52-56 159:37L59 170:37L81 216:37R19-20 220:37R23-24 226:37R30-31 237:37R46 245:37R54 251:37R60',
+        50:'91:01L32-33 153:01R34',
+    },
+    kinds:[
+        {name:'Flyer factory frame',placed:1108,hangs:true,copies:[
+            ...on('flyer-frame-beam','26F181'),
+            ...on('flyer-frame-cross','26F184'),
+            ...on('flyer-frame-rail','26F185'),
+            ...on('flyer-frame-near','26F180'),
+            ...on('flyer-frame-far','26F183'),
+            ...on('flyer-frame-left','26F188'),
+            ...on('flyer-frame-right','26F187'),
+            ...on('flyer-frame-post','26F179'),
+            ...on('flyer-frame-pier','26F186'),
+            ...on('flyer-frame-post-near','26F239'),
+            ...on('flyer-frame-pier-right','26F182'),
+        ]},
+        {name:'Pressed metal wall',placed:21308,fence:true,hangs:true,copies:[
+            ...on('pressed-wall-slate','02L38 05L30 26L22 27L23 30L18'),
+            ...on('pressed-wall-foot-slate','02L39 05L31 26L23 27L24 30L19'),
+            ...on('pressed-wall-grey','21L30 23L30 25L23'),
+            ...on('pressed-wall-foot-grey','21L31 23L31 25L24'),
+            ...on('pressed-wall-blue','02R38 05R34'),
+            ...on('pressed-wall-foot-blue','02R39 05R35'),
+            ...on('pressed-wall-green','23R30'),
+            ...on('pressed-wall-foot-green','23R31 26R25'),
+        ]},
+        {name:'Base stair cladding',placed:488,fence:true,hangs:true,copies:[
+            ...on('stair-cladding-lower-shade','37L24'),
+            ...on('stair-cladding-upper-shade','37L23'),
+            ...on('stair-cladding-full-shade','37L31'),
+            ...on('stair-cladding-down-shade','37L20'),
+            ...on('stair-cladding-up-shade','37L29'),
+            ...on('stair-cladding-lower-light','37R24'),
+            ...on('stair-cladding-upper-light','37R23'),
+            ...on('stair-cladding-full-light','37R31'),
+            ...on('stair-cladding-down-light','37R19'),
+            ...on('stair-cladding-up-light','37R20'),
+            ...on('stair-cladding-down-full','37L30'),
+            ...on('stair-cladding-up-full','37R30'),
+        ]},
+        {name:'Base stone panels',placed:351,fence:true,hangs:true,copies:[
+            ...on('base-sill-shade','37L53'),
+            ...on('base-sill-light','37R54'),
+            ...on('base-sill-upper-shade','37L59'),
+            ...on('base-sill-upper-light','37R60'),
+            ...on('base-relief-rise','37L56'),
+            ...on('base-relief-fall','37L52'),
+            ...on('base-relief-lantern','37L54'),
+            ...on('base-relief-pier','37L55'),
+        ]},
+        {name:'Base wall clips',placed:187,fence:true,hangs:true,copies:[
+            ...on('base-clips-vent','37L45'),
+            ...on('base-clips-shade','37L44'),
+            ...on('base-clips-light','37R46'),
+            ...on('base-clips-upper','37L49'),
+        ]},
+        {name:'Base service bay',placed:13,fence:true,hangs:true,copies:[
+            ...on('base-service-bay','37L81'),
+        ]},
+        {name:'Port brass barrier',placed:32,hangs:true,copies:[
+            ...on('port-brass-barrier','08F109',180),
+            ...on('port-brass-barrier','08F110',90),
+            ...on('port-brass-barrier','08F111',-90),
+            ...on('port-brass-barrier','08F112'),
+        ]},
+        {name:'Masonry wall',placed:2269,fence:true,hangs:true,copies:[
+            ...on('masonry-skirting','02L34'),
+            ...on('masonry-recess','01L32'),
+            ...on('masonry-recess-light','01R33'),
+            ...on('masonry-overhang','01L33'),
+            ...on('masonry-overhang-light','01R34'),
+        ]},
+        {name:'Water channel screen',placed:11,hangs:true,copies:[
+            ...on('channel-screen-low','20F246'),
+            ...on('channel-screen','20F245'),
+        ]},
+        {name:'Factory rung panel',placed:4,hangs:true,copies:[
+            ...on('factory-rung-panel','23F232'),
+        ]},
+        {name:'Pool grip deck',placed:3,hangs:true,copies:[
+            ...on('pool-grip-deck','04F147'),
+        ]},
+        {name:'Pool grip return',placed:3,fence:true,hangs:true,copies:[
+            ...on('pool-grip-return','04L36'),
+        ]},
+        {name:'Pool wall grille',placed:3,fence:true,hangs:true,copies:[
+            ...on('pool-wall-grille','15L45'),
+        ]},
+    ],
+};

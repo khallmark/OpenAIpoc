@@ -27,10 +27,16 @@ export function decode(buffer) {
     if (rotor && (![rotor.start,rotor.count].every(n=>Number.isSafeInteger(n)&&n>=0) ||
         rotor.count%3 || (rotor.start+rotor.count)*8>length)) throw Error('Invalid lift rotor');
     for (const view of views) {
+        view.set=set.id;
         let size=0;
         view.batches=view.batches.map(([start,count,copies,z,glass=false,effect])=>{
             if (![start,count,copies,z].every(n=>Number.isSafeInteger(n)&&n>=0) || !copies ||
                 count%3 || (start+count)*8>length || z>=view.size[2]) throw Error('Invalid draw batch');
+            // The rim of a lift shares the placements of the light just before it.
+            if (effect==='rim') {
+                if (copies*8>size) throw Error('Invalid lift rim');
+                return {start,count,copies,z,offset:size-copies*8,glass,effect};
+            }
             const offset=size;
             size+=copies*8;
             return {start,count,copies,z,offset,glass,effect};

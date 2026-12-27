@@ -14,6 +14,7 @@
 #include "framework/font.h"
 #include "framework/framework.h"
 #include "framework/keycodes.h"
+#include "framework/os/display_size.h"
 #include "framework/renderer.h"
 #include "game/state/battle/battleitem.h"
 #include "game/state/battle/battleunit.h"
@@ -309,7 +310,7 @@ void AEquipScreen::registerAEquipActions()
 	    [previous](const UString &verb, const std::vector<UString> &args) -> UString
 	    {
 		    if (verb == "aequip_select" || verb == "aequip_equip" || verb == "aequip_unequip" ||
-		        verb == "aequip_reload")
+		        verb == "aequip_reload" || verb == "aequip_hand")
 		    {
 			    auto screen = activeEquipScreen.lock();
 			    if (!screen)
@@ -376,6 +377,39 @@ UString AEquipScreen::harnessAction(const UString &verb, const std::vector<UStri
 		return format("OK agent={0} mode={1} base={2} weapons={3} equipment={4} items={5}", args[0],
 		              modeName(getMode()), getAgentBase(agent) ? 1 : 0, weapons,
 		              agent->equipment.size(), inventoryItems.size());
+	}
+
+	// aequip_hand <item type id>: drag a carried item to the empty left hand, in battle or at base.
+	if (verb == "aequip_hand")
+	{
+		if (args.size() != 1 || selectedAgents.empty() || getMode() == Mode::Enemy)
+		{
+			return "ERR usage: aequip_hand <item type id>, with an agent selected";
+		}
+		auto agent = selectedAgents.front();
+		if (agent->getFirstItemInSlot(EquipmentSlotType::LeftHand))
+		{
+			return "ERR the left hand is not empty";
+		}
+		for (const auto &e : agent->equipment)
+		{
+			if (e->type.id != args[0] || e->equippedSlotType == EquipmentSlotType::RightHand)
+			{
+				continue;
+			}
+			const auto hand = agent->findFirstSlotByType(EquipmentSlotType::LeftHand, e->type);
+			if (hand.x == -1 || !tryPickUpItem(agent, e->equippedPosition, false))
+			{
+				return "ERR item cannot be moved to the left hand";
+			}
+			const bool placed = tryPlaceItem(agent, hand);
+			refreshInventoryItems();
+			displayAgent(agent);
+			updateAgentControl(agent);
+			paperDoll->updateEquipment();
+			return placed ? "OK left=" + args[0] : UString("ERR item was not placed");
+		}
+		return "ERR item is not on the selected agent";
 	}
 
 	// Named paper-doll operations for pre-mission refits. These use the very same pickup,
@@ -702,7 +736,7 @@ void AEquipScreen::eventOccurred(Event *e)
 
 	if (e->type() == EVENT_MOUSE_SCROLL && inventoryScrollBar->isVisible())
 	{
-		Vec2<int> mousePos{e->mouse().X, e->mouse().Y};
+		Vec2<int> mousePos = displayToUi({e->mouse().X, e->mouse().Y}, fw().uiGetScale());
 		Vec2<int> inventoryPos = inventoryControl->Location + formMain->Location;
 		if (Rect<int>{inventoryPos, inventoryPos + inventoryControl->Size}.within(mousePos))
 		{
@@ -785,7 +819,7 @@ void AEquipScreen::eventOccurred(Event *e)
 		}
 
 		// Check if we're over any equipment in the list at the bottom
-		auto posWithinInventory = mousePos;
+		auto posWithinInventory = displayToUi(mousePos, fw().uiGetScale());
 		posWithinInventory.x += inventoryScrollBar->getValue();
 		for (auto &tuple : this->inventoryItems)
 		{
@@ -868,6 +902,8 @@ void AEquipScreen::render()
 	auto currentAgent = selectedAgents.front();
 
 	Vec2<int> equipOffset = this->paperDoll->getLocationOnScreen();
+	// inventoryItems is laid out in the form's own units, like the scroll bar
+	const int uiScale = fw().uiGetScale();
 
 	for (auto &tuple : inventoryItems)
 	{
@@ -889,7 +925,8 @@ void AEquipScreen::render()
 			continue;
 		}
 
-		fw().renderer->draw(equipmentImage, pos);
+		fw().renderer->drawScaled(equipmentImage, uiToDisplay(pos, uiScale),
+		                          uiToDisplay(equipmentImage->size, uiScale));
 
 		if (countImage)
 		{
@@ -899,7 +936,8 @@ void AEquipScreen::render()
 			countLabelPosition.y =
 			    std::min(countLabelPosition.y, inventoryBottom - (int)countImage->size.y);
 
-			fw().renderer->draw(countImage, countLabelPosition);
+			fw().renderer->drawScaled(countImage, uiToDisplay(countLabelPosition, uiScale),
+			                          uiToDisplay(countImage->size, uiScale));
 		}
 	}
 
@@ -910,9 +948,11 @@ void AEquipScreen::render()
 			int wound = 0;
 			while (wound < ftw.second && wound < FATAL_WOUND_LOCATIONS[ftw.first].size())
 			{
-				fw().renderer->draw(woundImage, formMain->getLocationOnScreen() +
-				                                    FATAL_WOUND_LOCATIONS[ftw.first][wound] *
-				                                        fw().uiGetScale());
+				fw().renderer->drawScaled(
+				    woundImage,
+				    formMain->getLocationOnScreen() +
+				        uiToDisplay(FATAL_WOUND_LOCATIONS[ftw.first][wound], uiScale),
+				    uiToDisplay(woundImage->size, uiScale));
 				wound++;
 			}
 		}
@@ -924,7 +964,7 @@ void AEquipScreen::render()
 		Vec2<int> equipmentPos = fw().getCursor().getPosition() + this->draggedEquipmentOffset;
 		// If this is within the grid try to snap it
 		Vec2<int> equipmentGridPos = equipmentPos - equipOffset;
-		const Vec2<int> slotPx = EQUIP_GRID_SLOT_SIZE * fw().uiGetScale();
+		const Vec2<int> slotPx = EQUIP_GRID_SLOT_SIZE * uiScale;
 		equipmentGridPos /= slotPx;
 		if (equipmentGridPos.x < 0 || equipmentGridPos.x >= EQUIP_GRID_SLOTS.x ||
 		    equipmentGridPos.y < 0 || equipmentGridPos.y >= EQUIP_GRID_SLOTS.y)
@@ -937,7 +977,8 @@ void AEquipScreen::render()
 			equipmentPos = equipmentGridPos * slotPx;
 			equipmentPos += equipOffset;
 		}
-		fw().renderer->draw(this->draggedEquipment->type->equipscreen_sprite, equipmentPos);
+		auto &sprite = this->draggedEquipment->type->equipscreen_sprite;
+		fw().renderer->drawScaled(sprite, equipmentPos, uiToDisplay(sprite->size, uiScale));
 	}
 }
 
@@ -975,7 +1016,7 @@ void AEquipScreen::handleItemPickup(Vec2<int> mousePos)
 	else // no doll equipment under cursor
 	{
 		// Check if we're over any equipment in the list at the bottom
-		auto posWithinInventory = mousePos;
+		auto posWithinInventory = displayToUi(mousePos, fw().uiGetScale());
 		posWithinInventory.x += inventoryScrollBar->getValue();
 
 		const auto tryPickUpItemResult = tryPickUpItem(posWithinInventory, &alienArtifact);
@@ -1800,7 +1841,7 @@ std::pair<sp<AEquipment>, bool> AEquipScreen::tryPickUpItem(Vec2<int> inventoryP
 		}
 
 		pickUpItem(item);
-		draggedEquipmentOffset = rect.p0 - inventoryPos;
+		draggedEquipmentOffset = uiToDisplay(rect.p0 - inventoryPos, fw().uiGetScale());
 
 		return {item, true};
 	}

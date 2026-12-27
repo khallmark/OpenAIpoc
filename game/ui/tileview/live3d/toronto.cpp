@@ -28,7 +28,8 @@ enum Kind : uint8_t
 	Road = 6,
 	Concrete,
 	Track,
-	Train
+	Train,
+	Tree = 11
 };
 
 int floorDiv(int a, int b) { return (a >= 0 ? a : a - b + 1) / b; }
@@ -92,13 +93,15 @@ class Room
 
 std::vector<uint8_t> Toronto::openLand(const std::vector<int> &layout)
 {
-	const auto bare = [&](int i) { return layout[i] >= 169 && layout[i] <= 177; };
+	// Parts 175 to 177 are the slum's shafts and the ground under its catwalks. They are city and
+	// carry no ruins, but some bare land can only be reached across them.
+	const auto passable = [&](int i) { return layout[i] >= 169 && layout[i] <= 177; };
 	std::vector<uint8_t> open(CITY * CITY);
 	std::vector<int> next;
 	const auto visit = [&](int x, int y)
 	{
 		const int i = y * CITY + x;
-		if (x < 0 || y < 0 || x >= CITY || y >= CITY || open[i] || !bare(i))
+		if (x < 0 || y < 0 || x >= CITY || y >= CITY || open[i] || !passable(i))
 			return;
 		open[i] = 1;
 		next.push_back(i);
@@ -118,6 +121,9 @@ std::vector<uint8_t> Toronto::openLand(const std::vector<int> &layout)
 		visit(x, y - 1);
 		visit(x, y + 1);
 	}
+	for (size_t i = 0; i < open.size(); i++)
+		if (layout[i] > 174)
+			open[i] = 0;
 	return open;
 }
 
@@ -709,14 +715,37 @@ int Toronto::strike(const Hit &hit)
 		    std::hypot(block.x - hit.at.x, block.y - hit.at.y) > block.radius + reach + 32)
 			continue;
 		std::vector<Vertex> left;
+		// A tree stops nothing, but it falls whole when a hit reaches its trunk. The trunk comes
+		// first, and both of its numbers for the paint are its own.
+		size_t tree = 0;
+		bool felled = false;
 		for (size_t k = 0; k < block.lines.size(); k += 4)
 		{
 			const auto *v = &block.lines[k];
+			const bool trunk = v->kind == Tree && v->across == 0;
 			// The nearest point of this piece, which is nearly a rectangle.
 			const auto a = place(v[0]), u = place(v[1]) - a, w = place(v[3]) - a, p = hit.at - a;
 			const auto part = [&](Vec3<float> side)
 			{ return clamp(glm::dot(p, side) / std::max(glm::dot(side, side), 1e-6f), 0.f, 1.f); };
-			if (!stands(v) || glm::length(p - u * part(u) - w * part(w)) > reach)
+			const bool near = glm::length(p - u * part(u) - w * part(w)) <= reach;
+			if (v->kind == Tree)
+			{
+				const auto *last = k ? v - 4 : v;
+				if (!k || last->kind != Tree || last->along != v->along ||
+				    (trunk && last->across != 0))
+				{
+					tree = left.size();
+					felled = false;
+				}
+				if (trunk && near && !felled)
+				{
+					felled = true;
+					left.resize(tree);
+				}
+				if (!felled)
+					left.insert(left.end(), v, v + 4);
+			}
+			else if (!stands(v) || !near)
 				left.insert(left.end(), v, v + 4);
 		}
 		if (left.size() == block.lines.size())
@@ -899,6 +928,8 @@ Toronto::Toronto(const std::string &file, const std::vector<uint8_t> &open,
 	const Room room{open};
 	int32_t count;
 	read(&count, 4);
+	bool dropped = false;
+	Vec2<float> home{0, 0};
 	for (int i = 0; i < count; i++)
 	{
 		int16_t values[21];
@@ -909,8 +940,21 @@ Toronto::Toronto(const std::string &file, const std::vector<uint8_t> &open,
 			x += values[1 + 3 * k] / 16.f;
 			y += values[2 + 3 * k] / 16.f;
 		}
-		if (room(x, y) < 10)
+		// A car or tree goes or stays whole and belongs to one block, as its first surface says.
+		// The longest car reaches 22 units. A tree must stay low near the wall, as the ruins do,
+		// and its limbs may rise a little above the trunk.
+		const auto kind = uint8_t(values[0]);
+		const bool whole = kind == Train || kind == Tree;
+		if (!whole || values[0] & 256)
+		{
+			const float top = std::max({values[3], values[6], values[9], values[12]}) / 4.f;
+			dropped = room(x, y) < (whole ? std::max(24.f, 1.6f * top) : 10);
+			home = {x, y};
+		}
+		if (dropped)
 			continue;
+		x = home.x;
+		y = home.y;
 		// The fine cells reach 3072 units from the middle.
 		auto &to = place(std::max(std::abs(x - MIDDLE), std::abs(y - MIDDLE)) < 3072 ? 0 : 1,
 		                 int(x), int(y));

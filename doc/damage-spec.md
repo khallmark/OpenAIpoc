@@ -85,8 +85,8 @@ more slowly.
 - **Fixed 2026-12-26.** The unit's own modifier behind worn armour, the cap (step 5), the shield's
   modifier and several shields at once (step 2), the wound roll (step 6), stun, blasts and hit
   location. Natural armour has worn since #148.
-- **Which damage types wear armour**: OpenApoc says all but stun, smoke, fire and psionic. The
-  original's damage type numbers have not been mapped to OpenApoc's, so whether it matches is open.
+- **Which damage types wear armour**: `0x5F860` has no check on the type, so everything that goes
+  through it does, fire included. Stun and smoke have their own routine (`0x60540`) and wear nothing.
 
 ## Open questions
 

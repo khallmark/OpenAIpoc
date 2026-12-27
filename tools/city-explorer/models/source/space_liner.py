@@ -90,8 +90,6 @@ def build():
             w, z, _ = curve([(-a, *r) for a, *r in BACK], -f)
             h = lerp(2.3, z, 0.55)
             m.prism([(-f - 0.24, h - 0.17), (-f + 0.24, h - 0.17), (-f + 0.24, h + 0.17), (-f - 0.24, h + 0.17)], s * w * 1.045 - 0.10, s * w * 1.045 + 0.10, DARK, bevel=0)
-    for k in range(5):
-        m.box(((k - 2) * 0.88 - 0.30, -18.12 + 0.13 * (k - 2) ** 2, 2.16), ((k - 2) * 0.88 + 0.30, -17.3, 2.44), DARK, 0.03)
 
     # Bridge: slanted windscreen under a flat roof.
     def bridge(f, w, z, t, over):
@@ -103,7 +101,7 @@ def build():
         rows.append([(x, f + lean * 0.5 * max(0, 7.55 - h) * (h > 5.5), h) for x, h in points])
     solid(m, rows, HULL)
     for x, w in ((-1.74, 0.70), (0.0, 0.92), (1.74, 0.70)):
-        m.xf = Matrix.Translation((x, -5.50 + 0.10 * (x != 0), 6.93)) @ Matrix.Rotation(math.radians(-25), 4, "X") @ Matrix.Rotation(math.copysign(0.22, x) * (x != 0), 4, "Z")
+        m.xf = Matrix.Translation((x, -5.52, 6.93)) @ Matrix.Rotation(math.radians(-25), 4, "X")
         m.box((-w, -0.12, -0.48), (w, 0.30, 0.48), VISOR, 0.05)
         m.xf = Matrix()
 
@@ -119,7 +117,7 @@ def build():
         m.lathe([(-front + deep, 0.0, DARK), (-front + deep, r * 0.80, DARK), (-front + 0.10, r * 0.86), (-front, r * 0.93), (-front + 0.12, r), (-front + 0.9, r * 1.03), (-back - 0.02, r * 1.0)], mat, at=(x, 0, z), sides=sides, flow=1, caps=False)
         m.lathe([(-front + deep - 0.08, r * 0.78), (-front + deep - 0.10, r * 0.30), (-front + 0.45, 0.0)], DARK, at=(x, 0, z), sides=16, flow=-1)
         for k in range(8):
-            m.xf = Matrix.Translation((x, -front + deep - 0.25, z)) @ Matrix.Rotation(k * TAU / 8, 4, "Y") @ Matrix.Rotation(0.5, 4, "Z")
+            m.xf = Matrix.Translation((x, -front + deep - 0.14, z)) @ Matrix.Rotation(k * TAU / 8, 4, "Y") @ Matrix.Rotation(0.5, 4, "Z")
             m.box((-0.13, -0.03, r * 0.18), (0.13, 0.03, r * 0.80), mat, 0.01)
             m.xf = Matrix()
 
@@ -146,7 +144,7 @@ def build():
         rows = [oval(e[0], f, z, a, b, 18) for f, a, b, z in [(-1.8, 0.05, 0.05, 2.35), (-2.4, 0.50, 0.42, 2.30), (-4.0, 1.05, 0.80, 2.20), (-6.4, 1.45, 1.05, 2.05), (-10.0, 1.50, 1.05, 2.0), (-14.0, 1.0, 0.8, 2.0), (-16.0, 0.4, 0.4, 2.1)]]
         solid(m, rows, HULL)
         # The side engines belong to the hull, so their jets do too.
-        m.lathe([(17.96, 1.05), (18.05, 0.7), (18.08, 0.0)], JET, at=(e[0], 0, e[1]), sides=20, caps=False, flow=1)
+        m.lathe([(17.86, 1.05), (18.05, 0.7), (18.08, 0.0)], JET, at=(e[0], 0, e[1]), sides=20, flow=1)
         # Ribbed booster between the housing and the main engine.
         b = (s * 6.15, 5.35)
         fan(b, 1.0, -0.3, -4.4, deep=0.7, sides=18)
@@ -159,7 +157,7 @@ def build():
         plate(m, [(-7.2, 0.0), (-8.0, 3.6), (-9.4, 6.9), (-14.2, 6.9), (-15.4, 3.4), (-15.6, 0.0)], 0.85, HULL, (s * 10.6, 0, 1.55), s * 92, 0.25)
         # Upright blade and aerial seen beside the bridge.
         plate(m, [(-6.2, 0.0), (-6.9, 2.3), (-7.5, 2.7), (-8.0, 2.4), (-8.2, 0.0)], 0.22, TRIM, (s * 5.7, 0, 5.8), s * 14)
-        m.tube([(s * 7.2, 12.2, 5.6), (s * 8.0, 11.4, 7.9)], lambda t: 0.10 - 0.07 * t, DARK, 6)
+        m.tube([(s * 6.55, 12.2, 5.35), (s * 8.0, 11.4, 7.9)], lambda t: 0.10 - 0.07 * t, DARK, 6)
 
     ob = m.object()
     bake([ob], 1024, occlusion=3)

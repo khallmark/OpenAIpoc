@@ -21,7 +21,7 @@ function column(parts, removals) {
     const at=t=>Object.fromEntries(piles({size:[2,2,4]},fight,t).map(p=>[p.cell.join(),p.start]));
     return {...fight,at};
 }
-const ground=[0,0,0,FLOOR], falls=(part,t=1)=>({part,t,due:.5,cause:'collapse'});
+const ground=[0,0,0,FLOOR], falls=(part,hit=1,lands=0,size=0)=>({part,t:.5,hit,lands,size,cause:'collapse'});
 const blown=(part,t=1)=>({part,t,cause:'blast',explosive:true});
 
 test('every heap has a model, and no prop leaves two',()=>{
@@ -40,19 +40,20 @@ test('every heap has a model, and no prop leaves two',()=>{
 
 test('a falling part leaves a heap where it lands, once it lands',()=>{
     const wall=[0,0,2,LEFT], {at,hushed}=column([ground,wall],[falls(wall)]);
-    // Two storeys of 20 at 420 a second, squared: 0.436 s.
-    assert.deepEqual(at(1.43),{});
-    assert.deepEqual(at(1.44),{'0,0,0':'left1'});
-    assert.equal([...hushed.values()][0].toFixed(3),'1.436');
-    // The floor between stops it.
-    assert.deepEqual(column([ground,[0,0,1,FLOOR],wall],[falls(wall)]).at(9),{'0,0,1':'left1'});
+    assert.deepEqual(at(.99),{});
+    assert.deepEqual(at(1),{'0,0,0':'left1'});
+    assert.deepEqual([...hushed.values()],[1]);
+    // The floor between stops it, unless it breaks too.
+    const between=[0,0,1,FLOOR], split=breaks=>column([ground,between,wall],[falls(wall,1,1),...breaks]).at(9);
+    assert.deepEqual(split([]),{'0,0,1':'left1'});
+    assert.deepEqual(split([{part:between,t:1,cause:'crushed'}]),{'0,0,0':'left1'});
 });
 
-test('each part that lands turns the heap into the next, up to the fifth',()=>{
+test('each part that lands adds half its size to the heap, up to the fifth',()=>{
     const slab=[0,0,1,FLOOR], prop=[0,0,1,PROP], rest=[[0,0,2,FLOOR],[0,0,2,PROP],[0,0,3,FLOOR],[0,0,3,PROP]];
     // A floor adds to the heap of props.
-    assert.deepEqual(column([ground,slab,prop],[falls(slab),falls(prop)]).at(9),{'0,0,0':'prop2'});
-    assert.deepEqual(column([ground,slab,prop,...rest],[slab,prop,...rest].map(p=>falls(p))).at(9),{'0,0,0':'prop5'});
+    assert.deepEqual(column([ground,slab,prop],[falls(slab,1,0,5),falls(prop,1.1,0,3)]).at(9),{'0,0,0':'prop4'});
+    assert.deepEqual(column([ground,slab,prop,...rest],[slab,prop,...rest].map(p=>falls(p,1,0,2))).at(9),{'0,0,0':'prop5'});
 });
 
 test('nothing is left where a part of the same kind still stands',()=>{
@@ -61,7 +62,7 @@ test('nothing is left where a part of the same kind still stands',()=>{
     assert.deepEqual(column([ground,[0,0,0,PROP],prop],[falls(prop)]).at(9),{});
     // The other wall is no obstacle, and neither is one that is about to fall too.
     assert.deepEqual(column([ground,[0,0,0,RIGHT],wall],[falls(wall)]).at(9),{'0,0,0':'left1'});
-    assert.deepEqual(column([ground,[0,0,1,LEFT],wall],[falls(wall),falls([0,0,1,LEFT],3)]).at(9),{'0,0,0':'left2'});
+    assert.deepEqual(column([ground,[0,0,1,LEFT],wall],[falls(wall),falls([0,0,1,LEFT],3,0,2)]).at(9),{'0,0,0':'left2'});
 });
 
 test('a blast leaves the damaged form, or brings down what has none',()=>{
@@ -71,8 +72,8 @@ test('a blast leaves the damaged form, or brings down what has none',()=>{
     assert.deepEqual(column([ground,brittle],[blown(brittle)]).at(1),{'0,0,0':'left1'});
     assert.deepEqual(column([ground,brittle],[{...blown(brittle),explosive:false}]).at(9),{});
     // Later rubble adds only to a heap in the list.
-    assert.deepEqual(column([ground,listed,slab],[blown(listed),falls(slab,2)]).at(9),{'0,0,0':'prop4'});
-    assert.deepEqual(column([ground,other,slab],[blown(other),falls(slab,2)]).at(9),{'0,0,0':'other'});
+    assert.deepEqual(column([ground,listed,slab],[blown(listed),falls(slab,2,0,2)]).at(9),{'0,0,0':'prop4'});
+    assert.deepEqual(column([ground,other,slab],[blown(other),falls(slab,2,0,2)]).at(9),{'0,0,0':'other'});
 });
 
 test('a heap goes down with its floor',()=>{

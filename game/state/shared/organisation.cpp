@@ -23,16 +23,8 @@
 namespace OpenApoc
 {
 
-static void settleMarketPurchase(Organisation &seller, StateRef<Organisation> buyer, int count,
-                                 int price)
-{
-	const int total = count * price;
-	buyer->balance -= total;
-	if (seller.id != buyer.id)
-	{
-		seller.balance += total;
-	}
-}
+// The maker is not paid: UFO2P.EXE file 0xF33E4 only writes the buyer's balance
+static void payForPurchase(StateRef<Organisation> buyer, int total) { buyer->balance -= total; }
 
 int Organisation::guardCountFromRoll(int averageGuards, int rollInclusive0to50)
 {
@@ -70,15 +62,16 @@ Organisation::raidManpowerBucket(int attackerStrength, int defenderStrength, boo
 
 StateRef<Building> Organisation::pickRandomBuilding(GameState &state, StateRef<City> city) const
 {
-	std::list<StateRef<Building>> ownedBuildingsList;
-	for (const auto &b : buildings)
+	// UFO2P.EXE file 0xF4614 looks at who owns each building now, so bought bases count
+	std::vector<StateRef<Building>> owned;
+	for (const auto &b : city->buildings)
 	{
-		if (b->city == city)
+		if (b->owner.id == id)
 		{
-			ownedBuildingsList.push_back(b);
+			owned.push_back(b);
 		}
 	}
-	return (ownedBuildingsList.empty()) ? nullptr : pickRandom(state.rng, ownedBuildingsList);
+	return owned.empty() ? nullptr : pickRandom(state.rng, owned);
 }
 
 void Organisation::takeOver(GameState &state, bool forced)
@@ -256,7 +249,7 @@ void Organisation::purchase(GameState &state, const StateRef<Building> &buyer,
 	                             StateRef<Organisation>{&state, id}, buyer);
 	LogWarning("PURCHASE: {0} bought {1}x{2} at {3} to {4} ", buyer->owner.id, count,
 	           vehicleEquipment.id, building.id, buyer.id);
-	settleMarketPurchase(*this, buyer->owner, count, price);
+	payForPurchase(buyer->owner, count * price);
 }
 
 void Organisation::purchase(GameState &state, const StateRef<Building> &buyer,
@@ -289,7 +282,7 @@ void Organisation::purchase(GameState &state, const StateRef<Building> &buyer,
 	                             StateRef<Organisation>{&state, id}, buyer);
 	LogWarning("PURCHASE: {0} bought {1}x{2} at {3} to {4} ", buyer->owner.id, count,
 	           vehicleAmmo.id, building.id, buyer.id);
-	settleMarketPurchase(*this, buyer->owner, count, price);
+	payForPurchase(buyer->owner, count * price);
 }
 
 void Organisation::purchase(GameState &state, const StateRef<Building> &buyer,
@@ -324,7 +317,7 @@ void Organisation::purchase(GameState &state, const StateRef<Building> &buyer,
 	    price, StateRef<Organisation>{&state, id}, buyer);
 	LogWarning("PURCHASE: {0} bought {1}x{2} at {3} to {4} ", buyer->owner.id, count,
 	           agentEquipment.id, building.id, buyer.id);
-	settleMarketPurchase(*this, buyer->owner, count, price);
+	payForPurchase(buyer->owner, count * price);
 }
 
 void Organisation::purchase(GameState &state, const StateRef<Building> &buyer,
@@ -358,88 +351,83 @@ void Organisation::purchase(GameState &state, const StateRef<Building> &buyer,
 	}
 	LogWarning("PURCHASE: {0} bought {1}x{2} at {3} to {4} ", buyer->owner.id, count,
 	           vehicleType.id, building.id, buyer.id);
-	settleMarketPurchase(*this, buyer->owner, count, price);
+	payForPurchase(buyer->owner, count * price);
+}
+
+OrganisationRaid::Type Organisation::pickRaidType(GameState &state, RaidManpowerBucket bucket) const
+{
+	// UFO2P.EXE files 0x188E4C (Megapol, the gangs and organisations taken over) and 0x188E6A
+	using Type = OrganisationRaid::Type;
+	constexpr auto A = Type::Attack, R = Type::Raid, S = Type::Storm, V = Type::UnauthorizedVehicle,
+	               I = Type::Incite, T = Type::Treaty;
+	static constexpr Type military[3][10] = {{T, I, T, I, T, I, A, R, V, R},
+	                                         {T, I, A, V, T, A, A, R, R, S},
+	                                         {I, T, A, V, R, R, R, S, V, V}};
+	static constexpr Type neutral[3][10] = {{T, T, T, T, I, I, T, I, T, R},
+	                                        {T, T, I, T, I, T, I, I, I, R},
+	                                        {T, I, T, T, T, I, I, A, A, R}};
+	// File 0xC5F80: three dice, less on lower difficulties, thrown again when out of range
+	int roll;
+	do
+	{
+		roll = -(4 - state.difficulty) * 9 / 4;
+		for (int i = 0; i < 3; i++)
+		{
+			roll += randBoundsInclusive(state.rng, 0, 9);
+		}
+	} while (roll < 0 || roll > 9);
+	return (militarized ? military : neutral)[static_cast<int>(bucket)][roll];
 }
 
 void Organisation::setRaidMissions(GameState &state, StateRef<City> city)
 {
-	OrganisationRaid &rules = state.organisation_raid_rules;
-
-	std::list<StateRef<Building>> ownedBuildingsList;
-	for (const auto &b : buildings)
+	// UFO2P.EXE file 0xF4704
+	constexpr int MAX_RAID_MISSIONS = 10;
+	int planned = 0;
+	for (const auto &o : state.organisations)
 	{
-		if (b->city == city)
+		for (const auto &missions : o.second->raid_missions)
 		{
-			ownedBuildingsList.push_back(b);
+			planned += (int)missions.second.size();
 		}
 	}
-
+	int &timer = state.organisation_raid_rules.nextRaidTimer;
+	const StateRef<Organisation> self{&state, id};
 	for (const auto &org : state.organisations)
 	{
-		const StateRef<Organisation> otherOrg{&state, org.first};
-		if (isRelatedTo(otherOrg) == Relation::Hostile)
+		const StateRef<Organisation> other{&state, org.first};
+		if (other == state.getAliens() || isRelatedTo(other) != Relation::Hostile)
 		{
-			StateRef<Building> sourceBuilding;
-			if (!ownedBuildingsList.empty())
-			{
-				sourceBuilding = pickRandom(state.rng, ownedBuildingsList);
-			}
-
-			if (raidRelationPressure(otherOrg) >
-			    randBoundsInclusive(state.rng, 0, rules.nextRaidTimer))
-			{
-				rules.nextRaidTimer = 80 - 2 * state.difficulty;
-
-				const StateRef<Building> targetBuilding = otherOrg->pickRandomBuilding(state, city);
-				if (!targetBuilding)
-				{
-					continue;
-				}
-
-				const uint64_t missionTime =
-				    state.gameTime.getTicks() + randBoundsInclusive(state.rng, 50, 1250) *
-				                                    static_cast<uint64_t>(TICKS_PER_MINUTE);
-
-				// FUN_00092060 @ file 0xE4704: (workforce/100)*avg², or
-				// (raiding_strength/100)*avg² when FUN_00091f70 returns -1 twice.
-				const int attacker = raidManpower(sourceBuilding ? sourceBuilding->currentWorkforce
-				                                                 : raidingStrength,
-				                                  average_guards);
-				const int defender =
-				    raidManpower(targetBuilding->currentWorkforce, otherOrg->average_guards);
-				const auto bucket =
-				    raidManpowerBucket(attacker, defender, exeOrgIndex == EXE_ORG_INDEX_MEGAPOL);
-
-				auto &raidMissionChance = rules.neutral_low_manpower;
-				if (bucket == RaidManpowerBucket::High)
-				{
-					raidMissionChance =
-					    (militarized) ? rules.military_high_manpower : rules.neutral_high_manpower;
-				}
-				else if (bucket == RaidManpowerBucket::Normal)
-				{
-					raidMissionChance =
-					    (militarized) ? rules.military_normal : rules.neutral_normal;
-				}
-				else if (militarized)
-				{
-					raidMissionChance = rules.military_low_manpower;
-				}
-
-				const OrganisationRaid::Type mission =
-				    probabilityMapRandomizer(state.rng, raidMissionChance);
-
-				if (mission != OrganisationRaid::Type::None)
-				{
-					raid_missions[city].emplace_back(missionTime, mission, targetBuilding);
-				}
-			}
-			else
-			{
-				// timer didn't trigger, increase the chance
-				rules.nextRaidTimer--;
-			}
+			continue;
 		}
+		const auto target = other->pickRandomBuilding(state, city);
+		if (!target)
+		{
+			continue;
+		}
+		if (raidRelationPressure(other) <= randBoundsInclusive(state.rng, 0, timer) ||
+		    planned >= MAX_RAID_MISSIONS)
+		{
+			timer = std::max(0, timer - 1);
+			continue;
+		}
+		timer = 80 - 2 * state.difficulty;
+
+		const auto source = pickRandomBuilding(state, city);
+		const int attacker =
+		    raidManpower(source ? source->currentWorkforce : raidingStrength, average_guards);
+		const int defender = raidManpower(target->currentWorkforce, other->average_guards);
+		const auto type = pickRaidType(
+		    state, raidManpowerBucket(attacker, defender, exeOrgIndex == EXE_ORG_INDEX_MEGAPOL));
+		if (type == OrganisationRaid::Type::Treaty && other->isRelatedTo(self) != Relation::Hostile)
+		{
+			continue;
+		}
+		const uint64_t time =
+		    state.gameTime.getTicks() +
+		    (uint64_t)(randBoundsInclusive(state.rng, 0, 240) + 10) * 5 * TICKS_PER_MINUTE;
+		raid_missions[city].emplace_back(time, type, target);
+		planned++;
 	}
 }
 
@@ -471,6 +459,11 @@ void Organisation::updateMissions(
 #endif
 	for (auto &m : recurring_missions[state.current_city])
 	{
+		// GameState::updateCityCountdowns counts the two liners down.
+		if (id == "ORG_TRANSTELLAR" && m.usesSpaceLinerSchedule())
+		{
+			continue;
+		}
 		if (m.time <= state.gameTime.getTicks())
 		{
 			m.execute(state, state.current_city, currentOrg);
@@ -620,18 +613,12 @@ float Organisation::raidRelationPressure(const StateRef<Organisation> &other) co
 
 float Organisation::updateRelations(StateRef<Organisation> &playerOrg)
 {
-	float playerRelationshipDelta = 0.0;
-	for (auto &pair : current_relations)
-	{
-		float &previous_value = previous_relations[pair.first];
-
-		if (pair.first == playerOrg)
-		{
-			playerRelationshipDelta = pair.second - previous_value;
-		}
-		previous_value = pair.second;
-	}
-	return playerRelationshipDelta;
+	// The original renews only the view of X-COM (UFO2P.EXE file 0xF98B8), so pressure between
+	// other organisations builds up from the start of the game.
+	const float current = current_relations[playerOrg];
+	const float change = current - previous_relations[playerOrg];
+	previous_relations[playerOrg] = current;
+	return change;
 }
 
 void Organisation::updateDailyInfiltrationHistory()
@@ -1213,6 +1200,11 @@ void Organisation::RaidMission::execute(GameState &state, StateRef<City> city,
 	{
 		case OrganisationRaid::Type::Attack:
 		{
+			// On an X-COM building only a Raid or a Storm of a base has any effect
+			if (target->owner == state.player)
+			{
+				break;
+			}
 			target->owner->adjustRelationTo(state, owner, -5.0f, true);
 			owner->adjustRelationTo(state, target->owner, +2.0f);
 			fw().pushEvent(
@@ -1224,7 +1216,7 @@ void Organisation::RaidMission::execute(GameState &state, StateRef<City> city,
 			if (target->owner == state.player && target->base)
 			{
 				// Destroy base if its empty
-				if (target->currentAgents.empty())
+				if (target->base->getDefenders(state).empty())
 				{
 					target->base->die(state, false);
 				}
@@ -1234,7 +1226,7 @@ void Organisation::RaidMission::execute(GameState &state, StateRef<City> city,
 					    new GameDefenseEvent(GameEventType::DefendTheBase, target->base, owner));
 				}
 			}
-			else
+			else if (target->owner != state.player)
 			{
 				target->owner->adjustRelationTo(state, owner, -15.0f, true);
 				owner->adjustRelationTo(state, target->owner, +7.0f);
@@ -1248,7 +1240,7 @@ void Organisation::RaidMission::execute(GameState &state, StateRef<City> city,
 			if (target->owner == state.player && target->base)
 			{
 				// Destroy base if its empty
-				if (target->currentAgents.empty())
+				if (target->base->getDefenders(state).empty())
 				{
 					target->base->die(state, false);
 				}
@@ -1258,7 +1250,7 @@ void Organisation::RaidMission::execute(GameState &state, StateRef<City> city,
 					    new GameDefenseEvent(GameEventType::DefendTheBase, target->base, owner));
 				}
 			}
-			else
+			else if (target->owner != state.player)
 			{
 				target->owner->adjustRelationTo(state, owner, -25.0f, true);
 				owner->adjustRelationTo(state, target->owner, +12.0f);
@@ -1344,6 +1336,26 @@ void Organisation::RaidMission::execute(GameState &state, StateRef<City> city,
 			{
 				fw().pushEvent(
 				    new GameVehicleEvent(GameEventType::UnauthorizedVehicle, firstVehicleSent));
+			}
+		}
+		break;
+		case OrganisationRaid::Type::Incite:
+		{
+			// File 0xF529F: the raider turns its target against the raider's own worst enemy, if
+			// the target likes the raider better than that enemy
+			StateRef<Organisation> enemy = state.aliens;
+			for (const auto &o : state.organisations)
+			{
+				const StateRef<Organisation> other{&state, o.first};
+				if (owner->getRelationTo(other) < owner->getRelationTo(enemy))
+				{
+					enemy = other;
+				}
+			}
+			if (target->owner != state.player && enemy != owner && enemy != target->owner &&
+			    target->owner->getRelationTo(owner) > target->owner->getRelationTo(enemy))
+			{
+				target->owner->adjustRelationTo(state, enemy, -25.0f, true);
 			}
 		}
 		break;

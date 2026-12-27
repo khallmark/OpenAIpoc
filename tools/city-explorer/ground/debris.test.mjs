@@ -8,7 +8,10 @@ import {RISE, fitReleases, sample, stage, stageFalls, world} from './battle.js';
 import {check, parse} from '../models/validate.mjs';
 import {breakage, loose, versions} from './debris.js';
 import {decode} from './decode.js';
-import {metalOf} from './props.js';
+import {names} from '../materials/index.js';
+import {packed} from './packed.js';
+import {metalOf, unpack} from './props.js';
+import {surfaces} from './surfaces.js';
 
 function open(id, view = 0) {
     const raw = gunzipSync(readFileSync(new URL(`../scenes/ground-${id}.bin`, import.meta.url)));
@@ -16,8 +19,9 @@ function open(id, view = 0) {
     return {set: set.id, map: views[view], atlas, vertices};
 }
 const police = open('02');
-const fights = [[1,42], [2,42], [2,7], [2,8], [3,42]].map(([level, seed]) =>
-    ({level, seed, plain: stage(police.map, {...police, level, seed})}));
+const fightsOf = place => [[1,42], [2,42], [2,7], [2,8], [3,42]].map(([level, seed]) =>
+    ({level, seed, plain: stage(place.map, {...place, level, seed})}));
+const fights = fightsOf(police);
 const all = [-Infinity, Infinity];
 
 test('a collapsing floor drops a soldier onto the police prop rim, not through it', () => {
@@ -81,19 +85,22 @@ test('pieces replace boxes without adding to them', () => {
         const {pieces, debris} = breakage(police.map, plain, police);
         assert(pieces.length <= 1024 && pieces.length+debris.length <= plain.debris.length);
         assert.equal(breakage(police.map, plain, {...police, limit: 50}).pieces.length <= 50, true);
-        // Every part gives way to its own pieces at the moment it goes. A heap builds up once they land.
-        const lost = new Map(plain.removals.map(r => [r.part, r.t]));
-        for (const p of pieces) assert(p.material==='bed' ? p.legs[0].t >= lost.get(p.part) : p.legs[0].t===lost.get(p.part));
+        // A part that came loose falls whole. It gives way to its pieces when it hits something.
+        const lost = new Map(plain.removals.map(r => [r.part, r.hit ?? r.t]));
+        const loose = new Map(plain.removals.map(r => [r.part, r.t]));
+        for (const {material, part, legs: [{t}]} of pieces)
+            assert(material==='bed' ? t >= lost.get(part) : t===(material==='lip' ? loose : lost).get(part));
     }
 });
 
 test('pieces start inside their part and settle on something that stands', () => {
     for (const {plain} of fights) {
         const {pieces} = breakage(police.map, plain, police), w = world(police.map);
+        const drops = new Map(plain.removals.map(r => [r.part, r.drops ?? 0]));
         for (const {part, material, legs: [{from}]} of pieces) {
             if (material==='bed' || material==='lip') continue;
-            const {x, y, z} = w.parts[part];
-            assert(from.every((v, i) => v >= [x*24-2, y*24-2, z*20][i] && v <= [x*24+26, y*24+26, z*20+20][i]), `part ${part} starts at ${from}`);
+            const {x, y, z} = w.parts[part], low = z*20-drops.get(part);
+            assert(from.every((v, i) => v >= [x*24-2, y*24-2, low][i] && v <= [x*24+26, y*24+26, low+20][i]), `part ${part} starts at ${from}`);
         }
         for (const r of plain.removals) w.removed.add(r.part);
         // Broken lips hang from a floor that stands. Everything else has had time to land.
@@ -116,17 +123,19 @@ test('pieces start inside their part and settle on something that stands', () =>
 });
 
 test('a heap grows only as the parts above it come down', () => {
+    // The original has no heaps of its own for this one.
+    const chamber = open('39');
     let waited = 0;
-    for (const {plain} of fights) {
-        const {parts} = world(police.map);
-        for (const bed of breakage(police.map, plain, police).pieces.filter(p => p.material==='bed')) {
+    for (const {plain} of fightsOf(chamber)) {
+        const {parts} = world(chamber.map);
+        for (const bed of breakage(chamber.map, plain, chamber).pieces.filter(p => p.material==='bed')) {
             const {x, y} = parts[bed.part], floor = bed.legs[0].from[2];
             const falls = plain.removals.filter(({part: i}) => parts[i].x===x && parts[i].y===y && parts[i].z*20+20 > floor);
             const height = t => Math.abs(loose([bed], t, all)[0]?.axes[2][2] ?? 0);
             const end = Math.min(bed.end, plain.duration+9)-.01, full = height(end);
-            for (const {t} of falls) {
+            for (const {t: loose, hit: t = loose} of falls) {
                 // One part makes at most 6.4 units of rubble, and each later one 4.2 more, drawn at RISE to the unit.
-                const down = falls.filter(r => r.t < t).length, most = down ? 2.2+4.2*down : 0;
+                const down = falls.filter(r => (r.hit ?? r.t) < t).length, most = down ? 2.2+4.2*down : 0;
                 if (t >= end) continue;
                 assert(height(t)*RISE <= most+1e-6, `${height(t)} of rubble at ${x},${y} after ${down} parts`);
                 if (down && height(t) < full-.1) waited++;
@@ -173,9 +182,26 @@ test('scraps of carpet land with their pile up', () => {
     assert(scraps > 20);
 });
 
-test('a tileset without materials keeps its boxes', () => {
-    const {plain} = fights[0];
-    assert.equal(breakage(police.map, plain, {...police, set: '01'}), plain);
+test('every tileset breaks into what its parts are made of', () => {
+    // Pieces of glass must not come from a wall of flesh. The shapes each material may leave:
+    const leaves = {glass: /^shard/, steel: /^(strip|tube)/, wood: /^(board|sliver|plaster|crumb)/, tissue: /^cloth/, chitin: /^(plaster|crumb)/, stone: /^(block|plaster|grit|crumb)/};
+    const seen = new Set();
+    for (const id of ['07', '18', '22', '41', '50']) {
+        const pack = open(id), tags = new Map(unpack(packed[id])), {parts} = world(pack.map);
+        for (const seed of [7, 42]) {
+            const plain = stage(pack.map, {...pack, level: 1, seed}), {pieces, debris} = breakage(pack.map, plain, pack);
+            assert((pieces.length > 0)===(plain.removals.length > 0) && pieces.length+debris.length <= plain.debris.length, `${pieces.length} pieces on ${id}`);
+            const lost = new Set(plain.removals.map(r => parts[r.part].id));
+            assert(debris.every(d => !lost.has(d.part)), `boxes are left on ${id}`);
+            for (const {part, shape, material} of pieces) {
+                const made = names[surfaces.get(tags.get(parts[part].sprite))?.main];
+                if (!leaves[made] || material==='lip') continue;
+                assert.match(shape, leaves[made], `${made} on ${id} left a ${shape}`);
+                seen.add(made);
+            }
+        }
+    }
+    assert.deepEqual([...seen].sort(), Object.keys(leaves).sort());
 });
 
 test('robots break into metal parts of their own colors in any tileset', () => {
@@ -185,15 +211,15 @@ test('robots break into metal parts of their own colors in any tileset', () => {
     const robots = plain.removals.filter(r => metal.has(parts[r.part].sprite)), ids = new Set(robots.map(r => parts[r.part].id));
     assert(robots.length > 5 && robots.length < plain.removals.length);
     const {pieces, debris} = breakage(school.map, plain, {...school, metal});
-    // Only the robots' boxes go, and never for more pieces than there were boxes.
-    assert.deepEqual(debris, plain.debris.filter(d => !ids.has(d.part)));
+    // Never more pieces than there were boxes.
+    assert(debris.every(d => !ids.has(d.part)));
     assert(pieces.length <= plain.debris.length-debris.length);
     for (const {part, t} of robots) {
         const own = pieces.filter(p => p.part===part);
         assert(own.length > 1 && own.every(p => p.legs[0].t===t), `robot ${part} left ${own.length} parts`);
         for (const {paint: [r, g]} of own) assert(g > 1.5*r, `a robot's part is ${r.toFixed(2)} red, ${g.toFixed(2)} green`);
     }
-    assert.equal(pieces.length, pieces.filter(p => robots.some(r => r.part===p.part)).length);
+    assert(pieces.every(p => (p.material==='robot')===robots.some(r => r.part===p.part)));
 });
 
 test('concrete drops into the hole and light parts fly', () => {

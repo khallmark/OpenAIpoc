@@ -176,6 +176,13 @@ StateRef<Agent> AgentGenerator::createAgent(GameState &state, StateRef<Organisat
 	else
 	{
 		initialEquipment.push_back(type->built_in_weapon_right.get());
+		// TACP 0x24339: a base turret whose gun takes ammunition comes with two loads. The first
+		// goes into the gun and the other is carried.
+		if (type->built_in_weapon_right && !type->built_in_weapon_right->ammo_types.empty())
+		{
+			initialEquipment.insert(initialEquipment.end(), 2,
+			                        type->built_in_weapon_right->ammo_types.begin()->get());
+		}
 		initialEquipment.push_back(type->built_in_weapon_left.get());
 	}
 
@@ -729,6 +736,7 @@ sp<AEquipment> Agent::addEquipmentAsAmmoByType(StateRef<AEquipmentType> equipmen
 		        e->type->ammo_types.end())
 		{
 			e->payloadType = equipmentType;
+			e->lastLoadedAmmoType = equipmentType;
 			e->ammo = equipmentType->max_ammo;
 			return e;
 		}
@@ -817,24 +825,30 @@ void Agent::removeEquipment(GameState &state, sp<AEquipment> object)
 	updateIsBrainsucker();
 }
 
-void Agent::updateSpeed()
+int Agent::getEncumbrance() const
 {
 	int encumbrance = 0;
 	for (auto &item : equipment)
 	{
 		encumbrance += item->getWeight();
 	}
-	overEncumbred = current_stats.strength * 4 < encumbrance;
-	encumbrance *= encumbrance;
+	return encumbrance;
+}
 
+int Agent::slowByWeight(int speed) const
+{
+	const int encumbrance = getEncumbrance() * getEncumbrance();
 	// Expecting str to never be 0
-	int strength = current_stats.strength;
-	strength *= strength * 16;
+	const int strength = current_stats.strength * current_stats.strength * 16;
+	return ((strength + encumbrance) / 2 + speed * (strength - encumbrance)) /
+	       (strength + encumbrance);
+}
 
+void Agent::updateSpeed()
+{
+	overEncumbred = current_stats.strength * 4 < getEncumbrance();
 	// Ensure actual speed is at least "1"
-	modified_stats.speed = std::max(
-	    8, ((strength + encumbrance) / 2 + current_stats.speed * (strength - encumbrance)) /
-	           (strength + encumbrance));
+	modified_stats.speed = std::max(8, slowByWeight(current_stats.speed));
 }
 
 void Agent::updateModifiedStats()
@@ -854,8 +868,8 @@ int Agent::getNaturalArmour(BodyPart bodyPart) const
 void Agent::applyBattleDifficulty(int difficulty)
 {
 	// UFO2P FUN_000ad93c (file 0x10FFE0) and TACP FUN_0001f830 (file 0x7A2D4); divisions truncate.
-	// The X-COM roster is never scaled, and UFO2P skips record 0x15, which the extractor names
-	// the Corporate Boss.
+	// The X-COM roster is never scaled. UFO2P skips image 0x15, the base turret, which the
+	// extractor names the Corporate Boss, but TACP creates the turrets and does scale them.
 	if (type->playable || type.id == "AGENTTYPE_CORPORATE_BOSS")
 	{
 		return;

@@ -14,10 +14,17 @@
 
 namespace OpenApoc
 {
+// TACP.EXE (ISO, non-4) file 0xDF2E8: after t vanilla ticks a part or unit has fallen 124 * t * t /
+// 2048 of the 40 units in a level. This is the same in fallingSpeed's unit, for each of our ticks.
+constexpr float FALLING_ACCELERATION_ORIGINAL = 124.0f / 2048 / 40 * VELOCITY_SCALE_BATTLE_Z *
+                                                TICK_SCALE * 2 /
+                                                (TICKS_MULTIPLIER * TICKS_MULTIPLIER);
+
 class Battle;
 class Collision;
 class TileObjectBattleMapPart;
 class BattleItem;
+class BattleUnit;
 class BattleDoor;
 class TileMap;
 class Organisation;
@@ -32,8 +39,11 @@ class BattleMapPart : public SupportedMapPart, public std::enable_shared_from_th
 	Vec3<float> position;
 	void setPosition(GameState &state, const Vec3<float> &pos);
 
+	// The part of this kind in a cell that is neither falling nor destroyed
+	static sp<BattleMapPart> getStanding(const TileMap &map, Vec3<int> position,
+	                                     BattleMapPartType::Type kind);
+
 	unsigned int ticksUntilCollapse = 0;
-	int burnTicksAccumulated = 0;
 	bool damaged = false;
 	bool falling = false;
 	float fallingSpeed = 0.0f;
@@ -52,14 +62,9 @@ class BattleMapPart : public SupportedMapPart, public std::enable_shared_from_th
 
 	// Returns true if sound and doodad were handled by it
 	bool applyDamage(GameState &state, int power, StateRef<DamageType> damageType);
-	// Called when map part is burnt by fire. Returns true if burn was successful (provided fuel for
-	// the fire)
-	bool applyBurning(GameState &state, int age);
 	// TACP FUN_0007b3dc compares the six-bit fire overlay stage directly with
 	// the map-part fire_burn_time byte.
 	static bool fireStageBurns(int fireStage, int fireBurnTime);
-	// Whether this map part can burn (due to resist, timer and already burnt state)
-	bool canBurn(int age);
 	// Returns true if sound and doodad were handled by it
 	bool handleCollision(GameState &state, Collision &c);
 	// Handles mappart ceasing to exist (fatal damage or fell on something)
@@ -73,6 +78,10 @@ class BattleMapPart : public SupportedMapPart, public std::enable_shared_from_th
 
 	void update(GameState &state, unsigned int ticks);
 	void updateFalling(GameState &state, unsigned int ticks);
+	// The same by the original's rules: a hard landing also breaks the ground it hits
+	void updateOriginalFalling(GameState &state, unsigned int ticks);
+	// Damage that the original's rules have already modified for this part
+	void applyOriginalDamage(GameState &state, int damage);
 
 	bool isAlive() const;
 
@@ -87,6 +96,11 @@ class BattleMapPart : public SupportedMapPart, public std::enable_shared_from_th
 
 	// Try to attach to at least something, called for unlinked map parts when map starts
 	bool attachToSomething(bool checkType, bool checkHard);
+
+	// The unit that the original's rules let this falling part hit on this tick
+	sp<BattleUnit> findUnitBelow() const;
+	// Falls onto the ground of this cell, or onto a unit
+	void land(GameState &state, sp<BattleUnit> unit);
 
 	// Cease providing or requiring support
 	void ceaseSupportProvision();

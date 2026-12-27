@@ -226,7 +226,7 @@ void Base::die(GameState &state, bool collapse)
 		}
 	}
 	building->base.clear();
-	building->owner = state.getGovernment();
+	building->changeOwner(state, state.getGovernment());
 	building.clear();
 
 	state.player_bases.erase(Base::getId(state, shared_from_this()));
@@ -247,6 +247,31 @@ void Base::die(GameState &state, bool collapse)
 	{
 		state.current_base = {&state, state.player_bases.begin()->first};
 	}
+}
+
+std::list<StateRef<Agent>> Base::getDefenders(GameState &state) const
+{
+	// UFO2P.EXE files 0x10EE74 and 0x1155D2: whoever is in the building, armed or not, and
+	// soldiers aboard craft docked in it. Where they live doesn't matter.
+	std::list<StateRef<Agent>> defenders;
+	for (const auto &agent : building->currentAgents)
+	{
+		if (agent->owner == state.getPlayer())
+		{
+			defenders.push_back(agent);
+		}
+	}
+	for (const auto &craft : building->currentVehicles)
+	{
+		for (const auto &agent : craft->currentAgents)
+		{
+			if (agent->owner == state.getPlayer() && agent->type->role == AgentType::Role::Soldier)
+			{
+				defenders.push_back(agent);
+			}
+		}
+	}
+	return defenders;
 }
 
 sp<Facility> Base::getFacility(Vec2<int> pos) const
@@ -664,7 +689,8 @@ int Base::getCapacityUsed(GameState &state, FacilityType::Capacity type) const
 		case FacilityType::Capacity::Quarters:
 			for (const auto &a : state.agents)
 			{
-				if (a.second->homeBuilding == building)
+				// Older saves can have another organisation's applicant living here.
+				if (a.second->homeBuilding == building && a.second->owner == building->owner)
 				{
 					total++;
 				}

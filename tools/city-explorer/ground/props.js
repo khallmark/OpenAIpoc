@@ -12,8 +12,10 @@ import machines from './props/machines.js';
 import plants from './props/plants.js';
 import decor from './props/decor.js';
 import {enhance, enhanceWhole, glowOf} from './enhanced.js';
+import {vehicleMeshes, vehicleTiles} from './props/enhanced/parked-vehicles.js';
 import {groups, kinds} from './props/enhanced/index.js';
-import {brittleOf, heapsOf, remainsOf} from './remains.js';
+import {brittleOf, heapsOf, remainsOf, wreckage} from './remains.js';
+import {packed as sheet} from './packed.js';
 
 export const families=[office,tables,seating,washroom,machines,plants,decor].flat();
 const copies=new Map(families.flatMap(f=>Object.entries(f.tags).map(([tag,copy])=>[tag,{...copy,family:f}])));
@@ -103,6 +105,17 @@ export const bindings=(set,style='vanilla')=>[
     ...unpack(packed[set]),
     ...(style==='enhanced' ? groups.flatMap(({runs})=>unpack(runs[Number(set)])) : [])
 ].sort((a,b)=>a[0]-b[0]);
+// The wrecks and heaps among the parts of a pack. Only the game's packs have them: the web viewer
+// puts them down by remains.js.
+const wreckModel=new Map(wreckage);
+export const wrecked=({id,parts},style='enhanced')=>{
+    if (style!=='enhanced' || !parts) return [];
+    const bound=new Set(bindings(id.slice(0,2),style).map(([sprite])=>sprite));
+    return Object.values(parts).filter(([sprite,,,tag])=>wreckModel.has(tag) && !bound.has(sprite)).map(([sprite,,,tag])=>[sprite,tag]);
+};
+export const wreckModels=wrecks=>[...new Set(wrecks.map(([,tag])=>wreckModel.get(tag)))];
+// Sprites that a slope has besides its own, see group-corphq-hills.js.
+export const lent=(set,style)=>style==='enhanced' ? groups.flatMap(g=>unpack(g.lent?.[Number(set)])) : [];
 
 // The reduced bake omits unused palette entries. Restore only missing
 // swatches in its reserved first row, never pixels in a sprite.
@@ -159,10 +172,20 @@ export const objects=[...kinds.values()].flatMap(family=>(family.copies ?? []).m
     const {cells,swaps={},optional=[]}=copy;
     const tiles=Object.entries(cells).flatMap(([tag,at])=>(Array.isArray(at[0]) ? at : [at]).map(origin=>
         ({tag,origin,tags:[tag,...Object.keys(swaps).filter(other=>swaps[other]===tag)],optional:optional.includes(tag)})));
-    return {...copy,model:copy.model ?? family.model,family,tiles,span:[0,1,2].map(k=>1+Math.max(...tiles.map(t=>t.origin[k])))};
+    return {...copy,model:copy.model ?? family.model,also:copy.also ?? family.also ?? [],family,tiles,span:[0,1,2].map(k=>1+Math.max(...tiles.map(t=>t.origin[k])))};
 }));
-// What hangs on a wall, by the wall sprite it is painted on. The wall itself stays.
+// The library files of an object: its model, and those that stand in the same place.
+export const filesOf=object=>[object.model,...object.also.map(more=>more.model)].filter(Boolean);
+// What hangs on a wall, by the wall sprite it is painted on. The wall itself stays,
+// unless its kind `replaces` it.
 export const fixtures=new Map(objects.filter(o=>o.family.wall).map(o=>[o.tiles[0].tag,o]));
+// What is a wall by itself, such as a railing. The model takes the whole wall's place.
+export const fences=new Map(objects.filter(o=>o.family.fence).map(o=>[o.tiles[0].tag,o]));
+// The wall sprite to draw behind a fixture whose own wall shows the object too, by atlas number.
+export const repaints=(set,list)=>{
+    const numbers=new Map(unpack(sheet[set]).map(([index,tag])=>[tag,index]));
+    return new Map(list.filter(([,tag])=>fixtures.get(tag)?.paint).map(([index,tag])=>[index,numbers.get(fixtures.get(tag).paint)]));
+};
 // The library model of a prop that Vanilla draws too. Its kind names one in `model`,
 // and others in `models` by tag or by shape. Colors differ by tag.
 export function fittedModel(tag) {
@@ -170,11 +193,11 @@ export function fittedModel(tag) {
     return kind?.models?.[tag] ?? kind?.models?.[shape] ?? kind?.model;
 }
 // Every library model on the maps.
-export const allModels=()=>[...new Set([...objects.map(o=>o.model),...[...copies.keys(),...chairTags].map(fittedModel)])].filter(Boolean);
+export const allModels=()=>[...new Set([...objects.flatMap(filesOf),...[...copies.keys(),...chairTags].map(fittedModel)])].filter(Boolean);
 // The library models a tileset can show, whole or destroyed.
 export function modelsOf(set) {
     const here=new Set(bindings(set.slice(0,2),'enhanced').map(([,tag])=>tag));
-    const whole=objects.filter(o=>o.tiles.some(t=>t.tags.some(tag=>here.has(tag)))).map(o=>o.model);
+    const whole=objects.filter(o=>o.tiles.some(t=>t.tags.some(tag=>here.has(tag)))).flatMap(filesOf);
     const destroyed=[...remainsOf(set.slice(0,2)).map(([model])=>model),...Object.values(heapsOf(set.slice(0,2))).flat()];
     return [...new Set([...whole,...[...here].map(fittedModel),...destroyed])].filter(Boolean);
 }
@@ -198,6 +221,8 @@ export function metalOf(set) {
     };
     return new Map(groups.filter(g=>g.breaks==='metal').flatMap(g=>unpack(g.runs[Number(set.slice(0,2))])).map(([sprite,tag])=>[sprite,paints(tag)]));
 }
+/** How the objects of the other groups break, by sprite. See ground/debris.js. */
+export const breaksOf=set=>new Map(groups.filter(g=>g.breaks && g.breaks!=='metal').flatMap(g=>unpack(g.runs[Number(set.slice(0,2))]).map(([sprite])=>[sprite,g.breaks])));
 // An object's library model, moved to its place on the maps. `scale` is the map
 // units for one unit of the model. Where the maps repeat a part of a larger model,
 // `tile` is the low corner of that part and `size` the tiles of the whole. `exchange`
@@ -211,12 +236,13 @@ export function bodyOf({model,family,span,tile,mirrored,...copy}, level=0) {
     const snap=v=>Math.round(v*1e6)/1e6;
     let faces=modelFaces(model,family.exchange,level).map(face=>({...face,corners:face.corners.map(({at:[x,y,z],normal,uv})=>
         ({at:move([x,y,z/tall]).map(snap),normal:turn(normal),uv})),
-        ...(face.spin && {spin:{pivot:move(face.spin.pivot.map((v,k)=>k===2 ? v/tall : v)),axis:turn(face.spin.axis),rate:1.6}})}));
+        ...(face.spin && {spin:{pivot:move(face.spin.pivot.map((v,k)=>k===2 ? v/tall : v)),axis:turn(face.spin.axis),rate:copy.rate ?? family.rate ?? 1.6}})}));
     if (tile) faces=faces.flatMap(face=>{
+        if (face.spin) return face.spin.pivot.every((v,axis)=>v>=0 && v<span[axis]*(axis===2 ? 20 : 24)) ? [face] : [];
         let poly=face.corners.map(({at,normal,uv})=>[...at,...normal,...uv]);
         for (let axis=0;axis<3 && poly.length;axis++) {
             poly=clip(poly,axis,0,1);
-            if (poly.length) poly=clip(poly,axis,span[axis]*(axis===2 ? 20 : 24),-1);
+            if (poly.length) poly=clip(poly,axis,axis===2 ? 20*(span[2]+(copy.rises ?? 0)) : 24*span[axis],-1);
         }
         const corners=poly.map(p=>({at:p.slice(0,3),normal:p.slice(3,6),uv:p.slice(6)}));
         return corners.slice(2).map((_,n)=>({...face,corners:[corners[0],corners[n+1],corners[n+2]]}));
@@ -233,9 +259,21 @@ function pileOf(model, {yaw=0,mirrored=false}={}) {
     return heaps.get(key);
 }
 const objectTags=new Set(objects.flatMap(o=>o.tiles.flatMap(t=>t.tags)));
-// The same at every level of detail, the full one first.
-const bodiesOf=copy=>[null,...modelOf(copy.model).levels].map((_,level)=>bodyOf(copy,level));
+// The same at every level of detail, the full one first. A file in `also` stands in the
+// same place, with a scale of its own. It joins every level at its nearest one, and
+// `picture` tells its faces from those of the model, which is number 0.
+const bodiesOf=copy=>[null,...modelOf(copy.model).levels].map((_,level)=>{
+    const body=bodyOf(copy,level);
+    if (!copy.also?.length) return body;
+    copy.also.forEach((more,n)=>{
+        const {faces,error}=bodyOf({...copy,...more},Math.min(level,modelOf(more.model).levels.length));
+        body.faces.push(...faces.map(face=>({...face,picture:n+1})));
+        body.error=Math.max(body.error,error);
+    });
+    return {...body,also:copy.also.map(more=>more.model)};
+});
 const pieces=new Map();
+let pieceSet;
 // The parts for each tile of an object, in the order of its `tiles`.
 export function piecesOf(object) {
     if (!pieces.has(object)) {
@@ -246,8 +284,13 @@ export function piecesOf(object) {
     }
     return pieces.get(object);
 }
+// Where a prop stands in the enhanced set. Its kind may move single tags in `places`.
+export function poseOf(tag) {
+    const copy=copies.get(tag) ?? {...chairPose(tag),family:chair};
+    return {...copy,at:kinds.get(copy.family.name).places?.[tag] ?? copy.at};
+}
 function enhanced(tag) {
-    const copy=copies.get(tag) ?? {...chairPose(tag),family:chair}, {name}=copy.family;
+    const copy=poseOf(tag), {name}=copy.family;
     const kind=kinds.get(name), model=fittedModel(tag);
     if (model) return enhanceWhole(null,{name,yaw:copy.yaw,span:[1,1,1]},[[0,0,0]],bodiesOf({...copy,model,family:kind,span:[1,1,1]}))[0];
     const plain=name===chair.name && !kind.build;
@@ -287,15 +330,19 @@ export function wholes({size:[w,h],instances}, tags) {
 }
 
 // Only the GPU sees the extra geometry, once per sprite regardless of room size.
-export function propModels({set,vertices,atlas}, style='vanilla') {
-    const list=bindings(set.id.slice(0,2),style), tags=new Map(list);
+export function propModels({set,vertices,atlas,views}, style='vanilla') {
+    if (pieceSet!==set.id) {
+        pieces.clear();
+        pieceSet=set.id;
+    }
+    const wrecks=wrecked(set,style), list=[...bindings(set.id.slice(0,2),style),...wrecks], tags=new Map([...list,...lent(set.id.slice(0,2),style)]);
     if (!list.length) return {vertices,scene:map=>map};
     const models=new Map(), meshes=new Map(), chunks=[];
-    const coats=arrange(style==='enhanced' ? modelsOf(set.id).filter(id=>modelOf(id)?.coat) : []), places=[];
+    const coats=arrange(style==='enhanced' ? [...new Set([...modelsOf(set.id),...wreckModels(wrecks)])].filter(id=>modelOf(id)?.coat) : []), places=[];
     let size=vertices.length;
-    const store=({data,model,coat})=>{
-        const spot=coats.spots.get(model);
-        if (spot) places.push([size/4,coat,spot]);
+    const store=({data,model,also=[],coat})=>{
+        const spots=[model,...also].map(id=>coats.spots.get(id));
+        if (spots.some(Boolean)) places.push([size/4,coat,spots]);
         const mesh={start:size/8,count:data.length/8};
         chunks.push([size,data]);
         size+=data.length;
@@ -319,24 +366,37 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
     for (const object of objects) {
         if (!object.tiles.every(t=>t.optional || t.tags.some(tag=>here.has(tag)))) continue;
         const held={};
-        if (!object.model || modelOf(object.model)) meshes.set(object,piecesOf(object).map(parts=>add(parts,held)));
-        else if (style==='enhanced') meshes.set(object,object.tiles.map(()=>unseen));
+        if (filesOf(object).every(modelOf)) meshes.set(object,piecesOf(object).map(parts=>add(parts,held)));
+        // A floor keeps its old slab until then, or the tile would be a hole.
+        else if (style==='enhanced' && object.tiles[0].tag[2]!=='G') meshes.set(object,object.tiles.map(()=>unseen));
     }
-    const hung=new Map(list.flatMap(([index,tag])=>fixtures.has(tag) ? [[index,meshes.get(fixtures.get(tag))]] : []));
+    const onWalls=replaces=>new Map(list.flatMap(([index,tag])=>fixtures.has(tag) && !!fixtures.get(tag).family.replaces===replaces ? [[index,meshes.get(fixtures.get(tag))]] : []));
+    const hung=onWalls(false), standIns=onWalls(true);
+    // Without its model, the painted wall stands.
+    for (const [index,pieces] of standIns) if (pieces?.[0]===unseen) standIns.delete(index);
+    const fenced=new Map(list.flatMap(([index,tag])=>fences.has(tag) ? [[index,meshes.get(fences.get(tag))]] : []));
+    // A fixture that brings its own depth names a plain wall in `behind`. The sprite's block,
+    // which would bury the model, is then drawn as thin as that wall.
+    const slim=[...hung].flatMap(([index,parts])=>{
+        const {behind}=fixtures.get(tags.get(index)), plain=behind && list.find(([,tag])=>tag===behind)?.[0];
+        return plain!==undefined && parts[0].parts[0].count ? [[index,plain]] : [];
+    });
+    // A wall keeps its own picture until its model is there.
+    const painted=[...repaints(set.id.slice(0,2),list)].filter(([index])=>hung.get(index)?.[0].parts[0].count);
     // Piles belong to no map tile until something breaks. See remains.js.
     const remains=new Map(), heaps={}, brittle=brittleOf(set.id.slice(0,2)), piles=new Map();
     // Heaps on open floor are turned by tile, so a wide collapse doesn't repeat itself.
-    const pile=(model,wall)=>{
-        const key=[model,wall].join();
+    const pile=(model,wall,turn)=>{
+        const key=[model,wall,turn].join();
         if (modelOf(model) && !piles.has(key)) {
-            const poses=wall ? [{mirrored:wall==='2'}] : [0,90,180,270].map(yaw=>({yaw}));
+            const poses=wall ? [{mirrored:wall==='2'}] : (turn===undefined ? [0,90,180,270] : [turn]).map(yaw=>({yaw}));
             const turns=poses.map(pose=>add(piecesOf(pileOf(model,pose))[0]).parts[0]);
             piles.set(key,{...turns[0],turns});
         }
         return piles.get(key);
     };
     if (style==='enhanced') {
-        for (const [model,sprites] of remainsOf(set.id.slice(0,2))) if (modelOf(model)) for (const sprite of sprites) remains.set(sprite,pile(model,''));
+        for (const [model,sprites,turn] of remainsOf(set.id.slice(0,2))) if (modelOf(model)) for (const sprite of sprites) remains.set(sprite,pile(model,'',turn));
         for (const [kind,list] of Object.entries(heapsOf(set.id.slice(0,2)))) heaps[kind]=list.map(model=>pile(model,kind<3 ? kind : ''));
     }
     const data=new Float32Array(size);
@@ -344,18 +404,21 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
     for (const [at,values] of chunks) data.set(values,at);
     // Twelve bits for each place on a layer, and the layer above them, from 1.
     // Layer 0 has no picture, and holds how much a part shines and its roughness. The
-    // last layers stand for casino games, with the place on the screen.
+    // last layers stand for casino games, with the place on the screen. A part can hold
+    // several files: the second number of a corner on the picture of file n is 2n higher.
     let coat=null;
     if (places.length) {
         coat=new Uint16Array(size/4);
-        for (const [at,uv,{layer,x,y,size:side}] of places) for (let i=0;i<uv.length;i+=2) {
+        for (const [at,uv,spots] of places) for (let i=0;i<uv.length;i+=2) {
             if (uv[i]<=-2) {
                 coat[at+i]=Math.max(1,Math.min(4095,Math.round((-2-uv[i])*128)));
                 coat[at+i+1]=Math.min(4095,Math.round((-1-uv[i+1])*4095));
             }
             if (uv[i]<-.5) continue;
-            const game=uv[i]>1.5 ? Math.floor((uv[i]-1.5)/2) : -1, on=game<0 ? layer+1 : 255-game;
-            const [u,v]=(game<0 ? [(x+uv[i]*side)/coats.side,(y+uv[i+1]*side)/coats.side] : [uv[i]-2*game-2,uv[i+1]])
+            const game=uv[i]>1.5 ? Math.floor((uv[i]-1.5)/2) : -1, file=game<0 ? Math.floor((uv[i+1]+.5)/2) : 0;
+            if (!spots[file]) continue;
+            const {layer,x,y,size:side}=spots[file], on=game<0 ? layer+1 : 255-game;
+            const [u,v]=(game<0 ? [(x+uv[i]*side)/coats.side,(y+(uv[i+1]-2*file)*side)/coats.side] : [uv[i]-2*game-2,uv[i+1]])
                 .map(p=>Math.max(0,Math.min(4095,Math.round(p*4095))));
             coat[at+i]=u|(on&15)<<12;
             coat[at+i+1]=v|(on>>4)<<12;
@@ -369,13 +432,20 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
     }
     // These sprites already light the room as traced lamps, which stop at its walls.
     const fixed=lampSprites(set.id);
+    const parked=style==='enhanced' && vehicleMeshes(set.id.slice(0,2),views);
     function scene(map) {
-        const batches=[], moving=[], glows=[], empty=[], whole=wholes(map,tags);
+        const source=style==='enhanced' ? vehicleTiles(map,set.id.slice(0,2),parked) : map;
+        const batches=[], moving=[], glows=[], empty=[], whole=wholes(source,tags), walls=new Map();
+        for (const [index,plain] of slim) {
+            const slot=map.instances.findIndex((cell,i)=>(i&3)===3 && cell>>3===plain)>>2;
+            const wall=slot>=0 && map.batches.find(b=>slot>=b.offset/8 && slot<b.offset/8+b.copies);
+            if (wall) walls.set(index,{glow:null,parts:[{start:wall.start,count:wall.count}]});
+        }
         for (const batch of map.batches) {
             // Generic masks can share a batch with unrelated features.
             const at=i=>{
                 const slot=batch.offset/8+i, cell=map.instances[4*slot+3];
-                if ((cell&3)!==3) return undefined;
+                if ((cell&3)!==3) return (standIns.get(cell>>3) ?? fenced.get(cell>>3))?.[0] ?? walls.get(cell>>3);
                 const piece=whole.get(slot);
                 return piece ? meshes.get(piece.object)?.[piece.tile] : models.get(cell>>3);
             };
@@ -407,7 +477,12 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
         // A row of lamps shares its light, or the overlap would wash out the room.
         for (const glow of glows) glow.crowd=glows.reduce((sum,{position})=>
             sum+Math.max(0,1-Math.hypot(...position.map((v,k)=>v-glow.position[k]))/glow.radius),0);
-        return {...map,batches,moving,glows,empty,remains,heaps,brittle};
+        const instances=painted.length ? map.instances.slice() : map.instances, plain=new Map(painted);
+        if (plain.size) for (let i=3;i<instances.length;i+=4) {
+            const wall=(instances[i]&3)%3 && plain.get(instances[i]>>3);
+            if (wall) instances[i]=wall<<3|instances[i]&7;
+        }
+        return {...map,instances,batches,moving,glows,empty,remains,heaps,brittle};
     }
     return {vertices:data,scene,coat,coats};
 }

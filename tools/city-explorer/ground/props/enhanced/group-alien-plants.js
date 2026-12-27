@@ -17,6 +17,7 @@ const dome=Object.fromEntries([[158,0,1,3],[155,1,0,5],[150,2,0,5],[145,3,0,5],[
     Array.from({length:n},(_,i)=>[`44F${first-i}`,[x,y+i,0]])));
 
 export default {
+    breaks:'flesh',
     runs:{
         '39':'94:39F65 127:39F119-134 143:39F139-146 151:39F159 153:39F161-164 193:39F208 194:39F210 '+
             '195:39F212 196:39F214-215',
@@ -135,7 +136,8 @@ export default {
         kind('Alien gate guns',108,
             parts('alien-gate-guns',[2,2,1],{'48F136':[1,0,0],'48F137':[0,1,0],'48F135':[1,1,0]}),
             parts('alien-gate-guns-firing',[2,2,1],{'48F78':[1,0,0],'48F77':[0,1,0],'48F76':[1,1,0]})),
-        kind('Alien gate beam',644,one('48F178','alien-gate-beam'),one('48F179','alien-gate-beam',90)),
+        // The beam thins out at its ends, so each one reaches a little into the next tile.
+        {...kind('Alien gate beam',644,one('48F178','alien-gate-beam'),one('48F179','alien-gate-beam',90)),scale:1.05,over:1},
         kind('Alien wall organs',4,one('46F184','alien-wall-organs'),one('46F187','alien-wall-organs-left')),
         kind('Alien wall web',4,one('46F185','alien-wall-web'),one('46F186','alien-wall-web-left')),
         kind('Alien wall maw',2,one('46F180','alien-wall-maw'),one('46F191','alien-wall-maw-left')),

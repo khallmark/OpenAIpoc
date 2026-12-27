@@ -1,6 +1,6 @@
 #pragma once
 
-// Native mod boundary. Export openapoc_tile_renderer_v1 or _v2; a different ABI needs
+// Native mod boundary. Export openapoc_tile_renderer_v1 or _v5; a different ABI needs
 // a different symbol. No C++ ownership, game pointers or graphics handles cross it.
 #include <stdint.h>
 
@@ -65,7 +65,7 @@ extern "C"
 
 	const OATileRendererV1 *openapoc_tile_renderer_v1(void);
 
-	// Version 2 draws the whole live city from any angle: scenery and moving objects
+	// Version 5 draws the whole live city from any angle: scenery and moving objects
 	// together, with one depth buffer. The game keeps the camera, input, visibility,
 	// simulation and everything drawn over the city.
 	//
@@ -93,25 +93,45 @@ extern "C"
 		OA_DRAWN_SPRITE
 	};
 
+	// Use the hull for its ground shadow while the craft itself uses the classic sprite.
+	enum
+	{
+		OA_SHADOW_ONLY = -2
+	};
+
+	enum OAWalkerAction
+	{
+		OA_WALKER_IDLE,
+		OA_WALKER_WALK,
+		OA_WALKER_SLAM
+	};
+
+	typedef struct OAWalker
+	{
+		int32_t action;         // OAWalkerAction
+		float phase;            // fraction of the current walk or attack cycle
+		OASprite shadow, lower; // under the upper sprite, only for fallback
+	} OAWalker;
+
 	typedef struct OASceneObject
 	{
 		const char *id;   // the game's name for this vehicle; null for an effect
 		const char *type; // VEHICLETYPE_*; null when only the sprite may be used
 		const OAMount *mounts;
-		int32_t mountCount; // -1 when the player may not know the equipment
+		int32_t mountCount; // -1 for hidden equipment, or OA_SHADOW_ONLY
 		float position[3];
 		int32_t road;      // drives on the city's surface, which the renderer may follow
 		float facing;      // radians clockwise from north
 		float bank, pitch; // radians; positive leans left and climbs
 		float thrust;      // 0 to 1, for engines
 		float burner;      // 0 to 1, how far the full flame of a fast craft has grown
-		float health;      // 0 to 1
+		float health;      // 0 to 1; zero requests a wreck even when the craft has health left
 		float shield, hit; // what is left of the shield and how recently it was struck,
 		                   // 0 to 1; both zero when the player may not know of it
 		int32_t aiming;    // has a target to attack; zero when the player may not know
 		float shadow;      // height of the ground below, which carries the shadow and keeps
 		                   // a model from sinking in; negative for none
-		uint8_t tint[4];   // of the picture; its alpha also fades a model
+		uint8_t tint[4];   // RGBA multiplier for both sprites and models
 		OASprite sprite;   // the classic picture for this camera, for objects without a model
 		int32_t drawn;     // written by the renderer: OADrawn
 		int32_t cell;      // where a falling part of the city stood, one more than its index in
@@ -120,6 +140,7 @@ extern "C"
 		int32_t crossing;  // of a dimension gate, whose type is DOODAD_6_DIMENSION_GATE: 1 when a
 		                   // craft last came out of it, -1 when one went in, 0 for neither
 		float crossed;     // seconds since then
+		const OAWalker *walker; // null for ordinary craft
 	} OASceneObject;
 
 	// A shot, a blast or the full flame of an engine. Its light falls on what is around it.
@@ -186,9 +207,11 @@ extern "C"
 		// All that the ruins have taken in this game, the oldest first. The game keeps them.
 		const OARuinHit *ruinHits;
 		int32_t ruinHitCount;
+		// A part is falling or about to fall anywhere in the city, even outside the view.
+		int32_t collapsing;
 	} OASceneFrame;
 
-	typedef struct OATileRendererV2
+	typedef struct OATileRendererV5
 	{
 		uint32_t frameSize, objectSize; // sizeof(OASceneFrame), sizeof(OASceneObject)
 		// Same lifetime rules as version 1.
@@ -202,11 +225,11 @@ extern "C"
 		// Without power this only looks.
 		int (*strike)(void *instance, const float from[3], const float to[3], float power,
 		              float at[3]);
-	} OATileRendererV2;
+	} OATileRendererV5;
 
-	const OATileRendererV2 *openapoc_tile_renderer_v2(void);
+	const OATileRendererV5 *openapoc_tile_renderer_v5(void);
 
-	// Optional v2 extension. Query a launch pose before clipping sprites and ranking lights.
+	// Optional v5 extension. Query a launch pose before clipping sprites and ranking lights.
 	// For scene(), mount points into the corresponding object's mount list.
 	typedef struct OAFire
 	{

@@ -31,12 +31,14 @@ def build():
             row.append(m.v((r * cos(a), y(px), axis + r * sin(a))))
         rows.append(row)
     m.grid(rows, "m4000.dark", wrap=True, flip=True)
+    m.cap(rows[0], "m4000.dark")
+    m.cap(rows[-1], "m4000.dark", flip=True)
 
     # Muzzle shroud: slant-cut chrome tube around a black bore, with fins.
     rows = []
     for r, px, slant in [(0.40, 172, 0), (0.55, 166, 0), (0.60, 150, 0), (0.60, 96, 26), (0.52, 93, 26), (0.38, 122, 12), (0.34, 160, 0)]:
         rows.append([m.v((r * cos(i * TAU / 20), y(px - slant * -sin(i * TAU / 20) - slant), axis + r * sin(i * TAU / 20))) for i in range(20)])
-    m.grid(rows, "m4000.trim", wrap=True)
+    m.grid([*rows, rows[0]], "m4000.trim", wrap=True)
     m.lathe([(y(165), 0.35), (y(80), 0.25), (y(80), 0.25), (y(80), 0.14), (y(80), 0.14), (y(150), 0.13), (y(150), 0.0)], "m4000.dark", at=(0, 0, axis), sides=14)
     m.prism([(y(158), z(98)), (y(126), z(98)), (y(130), z(72)), (y(153), z(72))], -0.07, 0.07, "m4000.trim", bevel=0.03)
     m.prism([(y(142), z(166)), (y(112), z(166)), (y(114), z(191)), (y(136), z(191))], -0.07, 0.07, "m4000.dark", bevel=0.03)
@@ -100,7 +102,7 @@ def build():
     m.tube(path, lambda t: 0.40 + 0.05 * sin(t * TAU * 4.5) + 0.05 * t, "m4000.grip", sides=12, shape=lambda t, a: 0.72 + 0.32 * abs(sin(a)))
     m.box((-0.30, y(772), z(266)), (0.30, y(822), z(248)), "m4000.dark", 0.05)
     m.tube([(0, y(735), z(150)), (0, y(728), z(184)), (0, y(690), z(188)), (0, y(645), z(176)), (0, y(600), z(178)), (0, y(588), z(160))], 0.06, "m4000.dark", sides=6)
-    m.tube([(0, y(690), z(154)), (0, y(696), z(168)), (0, y(686), z(180))], 0.05, "m4000.trim", sides=6)
+    m.tube([(0, y(690), z(146)), (0, y(696), z(168)), (0, y(686), z(180))], 0.05, "m4000.trim", sides=6)
 
     # Cranked chrome arm and knurled front handle.
     arm = [(0, y(436), z(186)), (0, y(380), z(186)), (0, y(320), z(185)), (0, y(292), z(187)), (0, y(276), z(196)), (0, y(272), z(212)), (0, y(275), z(228))]

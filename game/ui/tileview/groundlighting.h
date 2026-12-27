@@ -18,14 +18,16 @@ struct GroundLighting
 	GroundLighting(const GroundMesh &map, const std::vector<std::array<uint16_t, 4>> &placements);
 
   private:
-	std::vector<Texel> stops;
+	// Where light stops now, and where it did before any damage.
+	std::vector<Texel> stops, built;
 	std::vector<uint8_t> rooms;
 	std::vector<Vec3<float>> direct;
 	int index(Cell c) const { return c.x + size.x * (c.y + size.y * c.z); }
 	double path(Point from, Point to) const;
 	// A beam shines along aim, out to the cosine at its edge. Below -1 is all around.
-	void trace(Point position, Point color, double radius, double power, Point aim, double edge,
-	           bool active);
+	void trace(Point position, Point color, double radius, double power, Point aim, double edge);
+	// The room of a lamp: every tile near it that no wall, floor or rock parts from it.
+	void enclose(Point position, double radius);
 	void bounce();
 };
 } // namespace OpenApoc
