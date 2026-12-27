@@ -111,7 +111,11 @@ extern "C"
 		OA_BLAST,
 		OA_IMPACT,
 		OA_FIREBALL, // one tile of a spreading explosion
-		OA_SHIELD
+		OA_SHIELD,
+		OA_ENZYME,
+		OA_STUN,
+		OA_DEVASTATOR,
+		OA_DUST
 	};
 
 	typedef struct OACloud
@@ -125,14 +129,13 @@ extern "C"
 	// A stretch of a projectile in one colour, `to` nearer its head. A projectile comes head
 	// first, as one stretch for each colour along its tail. `width` is negative on a stretch
 	// that continues the one before it. A stretch without length is a head alone.
-	// The unitSize check also gates this shot layout: the muzzle fields above were added
-	// together with these launch fields. Never index shots with a mismatched unitSize.
 	typedef struct OAShot
 	{
 		float from[3], to[3], color[3], width;
 		OARelease release;
 		float seconds;
-		float tracer; // maximum length of a solid round's tracer; zero for energy trails
+		float tracer;        // maximum length of a solid round's tracer; zero for energy trails
+		const char *missile; // payload model on the head only, or null
 	} OAShot;
 
 	// A map part that broke lately, for its pieces.
@@ -143,6 +146,28 @@ extern "C"
 		float position[3], blast[3]; // its low corner, and the middle of the blast
 		int32_t blasted;             // whether a blast broke it
 	} OABreak;
+
+	enum OABlastLook
+	{
+		OA_LAUNCHER,
+		OA_VORTEX,
+		OA_DIMENSION,
+		OA_INCENDIARY,
+		OA_GAS
+	};
+
+	// One visible centre. No trajectory or source unit crosses with it.
+	typedef struct OABlast
+	{
+		uint64_t id;
+		int32_t look;
+		float position[3], radius, color[3], seconds;
+	} OABlast;
+
+	typedef struct OAScorch
+	{
+		float position[3], radius;
+	} OAScorch;
 
 	typedef struct OABattleFrame
 	{
@@ -173,15 +198,19 @@ extern "C"
 		int32_t outdated;      // written by the renderer: its packs were baked from other models
 		const OABreak *breaks; // oldest first; the same one may come again
 		int32_t breakCount;
-		// Recheck shots shifted by a posed muzzle. One byte per tile, x fastest.
-		// Null when no displacement needs a discovery check.
+		// Clip particles and recheck shots shifted by a posed muzzle. X fastest.
+		// Null when no effect needs a discovery check.
 		const uint8_t *discovered;
+		const OABlast *blasts;
+		int32_t blastCount;
+		const OAScorch *scorches;
+		int32_t scorchCount;
 	} OABattleFrame;
 
 	// The number in these two names goes up with every change to what the structures above
 	// mean. The sizes alone do not tell: pieces of armour and the step to the right, which
 	// made this the second version, went into bytes that were there before.
-	typedef struct OABattleRendererV3
+	typedef struct OABattleRendererV4
 	{
 		uint32_t frameSize, unitSize; // sizeof(OABattleFrame), sizeof(OABattleUnit)
 		void *(*create)(const char *modDirectory);
@@ -189,9 +218,10 @@ extern "C"
 		// Fill an opaque image of the frame's size. Return zero to have the game draw this frame
 		// in the classic view, with classic picking.
 		int (*scene)(void *instance, OABattleFrame *frame, OATileImage *image);
-	} OABattleRendererV3;
+		uint32_t blastSize, cloudSize, shotSize;
+	} OABattleRendererV4;
 
-	const OABattleRendererV3 *openapoc_battle_renderer_v3(void);
+	const OABattleRendererV4 *openapoc_battle_renderer_v4(void);
 
 #ifdef __cplusplus
 }

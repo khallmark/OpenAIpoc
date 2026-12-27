@@ -100,14 +100,17 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 	camera.pan = Vec2<double>{
 	    -camera.zoom * (u * b - v * a),
 	    -camera.zoom * ((u * a + v * b) * std::sin(camera.pitch) - h * std::cos(camera.pitch))};
-	auto fx = battleEffects(frame, camera);
+	const auto *low = std::getenv("LIVE3D_LOW_FX");
+	const auto cost = low && *low == '2'   ? EffectCost::Low
+	                  : low && *low == '1' ? EffectCost::LessSmoke
+	                                       : EffectCost::Full;
+	auto fx = battleEffects(frame, camera, cost);
 	camera.effects = &fx;
 	bool drawn = false;
 	const std::function<void(const GroundStage &)> actors = [&](const GroundStage &stage)
 	{
 		drawn = people->draw(frame, camera, size, stage, fx);
 		debris->draw(frame, camera, size, stage, fx);
-		battleShots(frame, camera, fx);
 	};
 	camera.actors = &actors;
 	const std::function<void(const GroundStage &)> riders = [&](const GroundStage &stage)
@@ -180,9 +183,10 @@ int scene(void *instance, OABattleFrame *frame, OATileImage *image)
 #else
 #define OA_EXPORT __attribute__((visibility("default")))
 #endif
-extern "C" OA_EXPORT const OABattleRendererV3 *openapoc_battle_renderer_v3()
+extern "C" OA_EXPORT const OABattleRendererV4 *openapoc_battle_renderer_v4()
 {
-	static const OABattleRendererV3 api{sizeof(OABattleFrame), sizeof(OABattleUnit), create,
-	                                    destroy, scene};
+	static const OABattleRendererV4 api{
+	    sizeof(OABattleFrame), sizeof(OABattleUnit), create,        destroy, scene,
+	    sizeof(OABlast),       sizeof(OACloud),      sizeof(OAShot)};
 	return &api;
 }

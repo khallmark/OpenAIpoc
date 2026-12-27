@@ -255,6 +255,16 @@ that battle, because whatever is missing from the picture could still shoot or b
 | Units | They are the player's, are in `visibleUnits`, or are down |
 | Lights and shadows | What casts them is passed |
 
+The centre of an explosion has to be discovered even when a spreading tile is in view.
+Only the centre gets the full burst. Gas keeps its puff. The burst carries no shooter or
+firing direction. Up to 48 patches of soot can remain after a blast or fire. Like debris,
+these marks belong to the view and are left out of saves.
+
+Rebake the battle model pack for the stun arc, enzyme drops and Devastator core. A pack
+from before v4 lacks those shapes. For fewer smoke sprites, set `LIVE3D_LOW_FX=1`.
+Set `LIVE3D_LOW_FX=2` to also cut the light limit from eight to four. Leave it unset
+for full effects. All settings use the same game clock and keep the flash.
+
 Shots also show one storey above the view, as in Classic. A Megaspawn or Queenspawn fires from
 there, so its shots would otherwise start in mid-air.
 
@@ -317,7 +327,7 @@ A battle needs far more memory than its save's size suggests. In a base defense 
 peaked at 1.6 GB in Classic and at up to 2.5 GB in 3D while saving. A machine that runs out
 kills the game and leaves a short, broken file.
 
-The module exports `openapoc_battle_renderer_v3` from
+The module exports `openapoc_battle_renderer_v4` from
 [`battlerenderer.h`](../../game/ui/tileview/battlerenderer.h). The number goes up whenever
 the meaning of a frame changes, also when no size does. A game and a module of different
 numbers do not find each other, and the battle is drawn the classic way.

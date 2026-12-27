@@ -1080,6 +1080,11 @@ static void writeBattle(const std::filesystem::path &directory, bool damaged = f
 	    R"(["body",1,0,-1,0,6,0,0,0,1,0,1,0,0,0,1]],"errors":[0.6],"clips":{},)"
 	    R"("vertices":[0,4],)"
 	    R"("indices":[256,6],"pictures":[280,0],"covers":["AGENTTYPE_TEST"]},)"
+	    // Reuse the square upright for the arc, and as a test missile.
+	    R"("battle-hits":{"kind":"prop","art":"","rig":"","hands":1,)"
+	    R"("nodes":[[0,-1,0,0,-2,0.7071068,0,0,0.7071068,0.1,0.1,0.1]],"skins":[],)"
+	    R"("parts":[["arc",0,0,-1,0,6,0,1,1,1,0,1,0,0,0,1]],"errors":[],"clips":{},)"
+	    R"("vertices":[0,4],"indices":[256,6],"pictures":[280,0],"covers":["TEST_MISSILE"]},)"
 	    // A suit of armour: a red body and above it a blue helmet.
 	    R"("suit":{"kind":"agent","art":"","rig":"","hands":1,)"
 	    R"("nodes":[[0,-1,0,0,0,0,0,0,1,1,1,1]],"skins":[],)"
@@ -1235,17 +1240,19 @@ static bool checkBattle(const char *path)
 	std::unique_ptr<void, decltype(&SDL_UnloadObject)> library(SDL_LoadObject(path),
 	                                                           SDL_UnloadObject);
 	TEST_REQUIRE(library, "Could not load the 3D module: {0}", SDL_GetError());
-	auto entry = reinterpret_cast<decltype(&openapoc_battle_renderer_v3)>(
-	    SDL_LoadFunction(library.get(), "openapoc_battle_renderer_v3"));
+	auto entry = reinterpret_cast<decltype(&openapoc_battle_renderer_v4)>(
+	    SDL_LoadFunction(library.get(), "openapoc_battle_renderer_v4"));
 	TEST_REQUIRE(entry, "Missing battle renderer");
 	// A game that knows pieces of armour and steps to the right must not take a module that
 	// does not, and the other way round: neither changed the size of anything.
 	TEST_REQUIRE(!SDL_LoadFunction(library.get(), "openapoc_battle_renderer_v1") &&
-	                 !SDL_LoadFunction(library.get(), "openapoc_battle_renderer_v2"),
+	                 !SDL_LoadFunction(library.get(), "openapoc_battle_renderer_v2") &&
+	                 !SDL_LoadFunction(library.get(), "openapoc_battle_renderer_v3"),
 	             "The module still answers to an older version of the battle's frame");
 	auto api = entry();
 	TEST_REQUIRE(api && api->frameSize == sizeof(OABattleFrame) &&
-	                 api->unitSize == sizeof(OABattleUnit),
+	                 api->unitSize == sizeof(OABattleUnit) && api->blastSize == sizeof(OABlast) &&
+	                 api->cloudSize == sizeof(OACloud) && api->shotSize == sizeof(OAShot),
 	             "The module and the game disagree about the battle's frame");
 
 	std::vector<OABattlePart> parts;
@@ -1286,6 +1293,75 @@ static bool checkBattle(const char *path)
 		other.tileset = "08port";
 		TEST_REQUIRE(wrong && !api->scene(wrong.get(), &other, &image),
 		             "Renaming a pack must not change its tileset");
+	}
+	// A roof that fills the image must stay identical, even with the blast light.
+	{
+		std::unique_ptr<void, decltype(api->destroy)> view(api->create(folder.string().c_str()),
+		                                                   api->destroy);
+		auto trial = frame;
+		auto room = parts;
+		for (auto p : parts)
+		{
+			p.z = 1;
+			room.push_back(p);
+		}
+		trial.parts = room.data();
+		trial.partCount = int(room.size());
+		trial.size[2] = trial.level = 2;
+		trial.unitCount = 0;
+		trial.pitch = 65;
+		trial.center[2] = 22;
+		OABlast blast{1, OA_LAUNCHER, {108, 108, 10}, 62, {1, .5f, .2f}, .07f};
+		OALight light{{108, 108, 10}, {}, {1, .5f, .2f}, 112};
+		trial.blasts = &blast;
+		trial.lights = &light;
+		const auto pixels = [&]()
+		{ return std::vector<uint8_t>(image.rgba, image.rgba + 4 * image.width * image.height); };
+		const OAScorch mark{{108, 108, 3}, 18};
+		trial.scorches = &mark;
+		for (int level : {2, 1})
+		{
+			trial.level = level;
+			trial.center[2] = level == 2 ? 22 : 2;
+			trial.lightCount = trial.blastCount = 0;
+			TEST_REQUIRE(view && api->scene(view.get(), &trial, &image), "empty room failed");
+			const auto before = pixels();
+			if (level == 1)
+			{
+				const OACloud arc{OA_STUN, {108, 108, 10}, 10, {0, 0, 1}, 1, .25f, 0};
+				trial.clouds = &arc;
+				trial.cloudCount = 1;
+				TEST_REQUIRE(api->scene(view.get(), &trial, &image) && before != pixels(),
+				             "stun mesh missing");
+				trial.cloudCount = 0;
+				trial.clouds = nullptr;
+				// Compare the missile with its trail alone, starting at the same exhaust.
+				OAShot shot{{108, 80, 10}, {108, 108, 10}, {}, 1, {}, .1f, 0, "TEST_MISSILE"};
+				trial.shots = &shot;
+				trial.shotCount = 1;
+				TEST_REQUIRE(api->scene(view.get(), &trial, &image), "missile failed");
+				const auto missile = pixels();
+				shot.missile = nullptr;
+				shot.to[1] -= .8f; // Half of the square at one tenth scale.
+				TEST_REQUIRE(api->scene(view.get(), &trial, &image) && missile != pixels(),
+				             "missile model missing");
+				trial.shotCount = 0;
+				trial.shots = nullptr;
+			}
+			trial.scorchCount = 1;
+			TEST_REQUIRE(api->scene(view.get(), &trial, &image) &&
+			                 (before == pixels()) == (level == 2),
+			             "scorch leaked through or missed its floor");
+			trial.scorchCount = 0;
+			trial.lightCount = trial.blastCount = 1;
+			for (float age : {.07f, .35f, .9f})
+			{
+				blast.seconds = age;
+				TEST_REQUIRE(api->scene(view.get(), &trial, &image) &&
+				                 (before == pixels()) == (level == 2),
+				             "blast at {0} seconds on level {1} leaked or vanished", age, level);
+			}
+		}
 	}
 	// Under the open sky the light follows the clock. A room looks the same at any hour.
 	{

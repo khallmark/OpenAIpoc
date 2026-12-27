@@ -1033,7 +1033,10 @@ void People::render(Model &model, const Pose &pose, const glm::mat4 &place, floa
 			continue;
 		glUniform4f(uniform("color"), part.color[0] * tint.r, part.color[1] * tint.g,
 		            part.color[2] * tint.b, see);
-		glUniform3fv(uniform("glow"), 1, part.glow);
+		if (model.kind == "prop")
+			glUniform3fv(uniform("glow"), 1, glm::value_ptr(tint));
+		else
+			glUniform3fv(uniform("glow"), 1, part.glow);
 		glUniform2fv(uniform("metalRough"), 1, part.metalRough);
 		glUniform1i(uniform("textured"), part.textured);
 		glUniform1i(uniform("bumpy"), part.textured);
@@ -1436,6 +1439,42 @@ bool People::draw(OABattleFrame &frame, const GroundCamera &camera, Vec2<int> si
 		        ? OA_DRAWN_MODEL
 		        : OA_NOT_DRAWN;
 	}
+	// The launcher models have their noses along library Y. Pitch after correcting
+	// for the map's shorter vertical axis, including when firing straight up.
+	battleShots(frame, camera, fx,
+	            [&](const char *type, glm::vec3 head, glm::vec3 way)
+	            {
+		            auto *model = find(type);
+		            if (!model || !load(*model))
+			            return 0.f;
+		            way.z *= RISE;
+		            const auto place = stand(glm::value_ptr(head), std::atan2(way.y, way.x));
+		            const auto pitch = std::atan2(std::hypot(way.x, way.y), way.z);
+		            const auto rest = pose(*model, {}, 0, nullptr);
+		            render(*model, rest, glm::rotate(place, pitch, glm::vec3(1, 0, 0)), 1);
+		            return -box(*model, rest, nullptr)[0].y / glm::length(way);
+	            });
+	// Face the arc and spray towards the viewer. Neither knows where the shot came from.
+	glDepthMask(GL_FALSE);
+	for (int i = 0; i < frame.cloudCount; i++)
+	{
+		const auto &hit = frame.clouds[i];
+		const auto *part = impactShape(hit.kind);
+		if (!part || hit.radius <= 0)
+			continue;
+		auto found = models.find(hit.kind == OA_DEVASTATOR ? "effects" : "battle-hits");
+		if (found == models.end())
+			continue;
+		auto &model = found->second;
+		const float radius = hit.radius * (hit.kind == OA_DEVASTATOR ? .55f : 1.f);
+		model.level = chooseLevel(model.errors, radius * camera.zoom * std::sqrt(2.));
+		auto place =
+		    glm::rotate(stand(hit.position, camera.yaw), -float(camera.pitch), glm::vec3(1, 0, 0));
+		render(model, pose(model, {}, 0, nullptr), glm::scale(place, glm::vec3(radius)),
+		       hit.alpha * std::min(1.f, (1 - hit.age) * 8), part, nullptr, 0,
+		       glm::make_vec3(hit.color));
+	}
+	glDepthMask(GL_TRUE);
 	return glGetError() == GL_NO_ERROR;
 }
 } // namespace OpenApoc
