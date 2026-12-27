@@ -7,6 +7,7 @@
 #include "framework/image.h"
 #include "framework/renderer.h"
 #include "framework/sound.h"
+#include <cstdlib>
 
 namespace OpenApoc
 {
@@ -314,6 +315,55 @@ void ScrollBar::scrollWheel(Event *e)
 	{
 		scrollNext();
 	}
+}
+
+bool ScrollBar::dragContent(Event *e, const Control &content, Orientation direction)
+{
+	const bool vertical = direction == Orientation::Vertical;
+	const int scale = uiScale();
+	if (e->type() == EVENT_MOUSE_DOWN)
+	{
+		const auto &mouse = e->mouse();
+		const int along = std::abs(vertical ? mouse.DeltaY : mouse.DeltaX);
+		const int across = std::abs(vertical ? mouse.DeltaX : mouse.DeltaY);
+		dragging = mouse.TouchStartedAsPan && along > across && Maximum > Minimum &&
+		           content.eventIsWithin(e) && !eventIsWithin(e);
+		if (dragging)
+		{
+			dragStart = (vertical ? mouse.Y : mouse.X) / scale;
+			dragStartValue = Value;
+			e->Handled = true;
+		}
+		return dragging;
+	}
+	if (!dragging)
+	{
+		return false;
+	}
+	if (e->type() == EVENT_MOUSE_UP)
+	{
+		dragging = false;
+		return true;
+	}
+	int position;
+	if (e->type() == EVENT_MOUSE_MOVE)
+	{
+		position = (vertical ? e->mouse().Y : e->mouse().X) / scale;
+		e->Handled = true;
+	}
+	else if (e->type() == EVENT_FORM_INTERACTION &&
+	         e->forms().EventFlag == FormEventType::MouseMove)
+	{
+		// The finger has left the content for another control, which took the event.
+		const auto origin = e->forms().RaisedBy->getLocationInUi();
+		position = vertical ? e->forms().MouseInfo.Y + origin.y : e->forms().MouseInfo.X + origin.x;
+	}
+	else
+	{
+		return false;
+	}
+	setValue(dragStartValue + dragStart - position);
+	return true;
 }
 
 }; // namespace OpenApoc

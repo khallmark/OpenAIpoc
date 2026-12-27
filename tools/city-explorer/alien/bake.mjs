@@ -7,14 +7,14 @@ import {bakeScene} from '../scene.mjs';
 import {painter,readMap,width} from './paint.mjs';
 import {models} from './models.mjs';
 import {organisms} from './organisms.mjs';
-import {terrain} from './terrain.mjs';
+import {cuts,terrain} from './terrain.mjs';
 import {lavaFlow} from './flow.mjs';
 
 const sites=JSON.parse(readFileSync(new URL('sites.json',import.meta.url)));
 
 export function alienScene(bytes) {
     const map=readMap(bytes),art=painter(map),piece=models(art);
-    const life=organisms(map,piece),instances=[...terrain(map,art,piece),...life];
+    const insides=cuts.map(name=>piece(`cut/${name}`)),life=organisms(map,piece),instances=[...terrain(map,piece),...life];
     for (const item of instances) {
         let radius=1;
         const v=item.shape.vertices;
@@ -38,8 +38,17 @@ export function alienScene(bytes) {
         pools:[2976,1264,24,520,330,42,30],lava:[2700,1300,40,700,420,40,30],vents:[2560,1000,30,420,260,40,30],
         pit:[1888,848,16,190,130,45,40],crater:[2690,2700,60,980,600,45,33],ridge:[560,560,70,900,560,40,30],tube:[930,1290,52,330,210,35,24]
     });
-    return {map,instances,views,sites:list,mini:overhead(instances,pixels),flow:lavaFlow(instances,swatches(pixels),width),
+    return {map,instances,insides,views,sites:list,mini:overhead(instances,pixels),flow:lavaFlow(packed(instances),swatches(pixels),width),
         paint:()=>pixels,evening:null,atlasWidth:width,outside:new Uint8Array(10000)};
+}
+
+/** The shapes rounded as the packed scene holds them, so that its currents fit the lava it draws. */
+function packed(instances) {
+    const steps=[128,128,128,1024,1,1,1,1],shapes=new Map();
+    return instances.map(item=>{
+        if (!shapes.has(item.shape)) shapes.set(item.shape,{vertices:item.shape.vertices.map((v,i)=>Math.round(v*steps[i%8])/steps[i%8])});
+        return {...item,shape:shapes.get(item.shape)};
+    });
 }
 
 /** The paint as the packed scene holds it, with the color by day in the upper half. */

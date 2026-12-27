@@ -8,7 +8,9 @@
 #include "game/state/battle/ai/aitype.h"
 #include "game/state/battle/ai/unitaihelper.h"
 #include "game/state/battle/battle.h"
+#include "game/state/battle/battlehazard.h"
 #include "game/state/battle/battleitem.h"
+#include "game/state/battle/battlemappart.h"
 #include "game/state/gameevent.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/battle/battlecommonsamplelist.h"
@@ -50,7 +52,7 @@ int BattleUnit::getPsiCost(PsiStatus status, bool isAttack)
 
 int BattleUnit::getPsiAttackChance(int psiAttack, int psiDefense, PsiStatus status, bool isAttack)
 {
-	// Psi chance as per Wong's Guide, confirmed by Mell
+	// TACP 0x88F50
 	/*
 	                     100*attack*(100-defense)
 	success rate = --------------------------------------
@@ -60,17 +62,17 @@ int BattleUnit::getPsiAttackChance(int psiAttack, int psiDefense, PsiStatus stat
 	attack = ---------------------------
 	          initiation cost of action
 
-	Note: As tested by Mell, Probe is min 20%
+	A Probe never falls below 20%
 	*/
 	int cost = getPsiCost(status, isAttack);
 	int attack = psiAttack * 40 / cost;
 	int defense = psiDefense;
 	int chance = 0;
-	if (attack != 0 || defense != 0)
+	if (defense < 100 && (attack != 0 || defense != 0))
 	{
 		chance = (100 * attack * (100 - defense)) / (attack * (100 - defense) + 100 * defense);
 	}
-	if (status == PsiStatus::Probe && attack != 0)
+	if (status == PsiStatus::Probe && (psiAttack != 0 || defense != 0))
 	{
 		chance = std::max(20, chance);
 	}
@@ -102,7 +104,7 @@ bool BattleUnit::hasMindShieldInHand() const
 // typeModifiedDamage` (including exact equality) breaks the buffer and every point of the
 // incoming damage passes through untouched - the buffer's pre-hit value never partially offsets
 // it. Extracted as a pure, static, directly-testable step (mirroring
-// TacticalAIVanilla::retreatChancePercent()) because BattleUnit::applyDamage() itself needs a
+// TacticalAIVanilla::withdrawChance()) because BattleUnit::applyDamage() itself needs a
 // live tileObject/TileMap to reach past the shield check, which no lock test in this suite
 // constructs (see tests/test_unit_ai_priority.cpp).
 BattleUnit::DisruptorShieldHitResult BattleUnit::resolveDisruptorShieldHit(int current,
@@ -117,16 +119,7 @@ BattleUnit::DisruptorShieldHitResult BattleUnit::resolveDisruptorShieldHit(int c
 
 int BattleUnit::getEffectivePsiDefence() const
 {
-	if (!agent)
-	{
-		return 0;
-	}
-	int defense = mindShieldPsiDefence(agent->modified_stats.psi_defence, hasMindShieldInHand());
-	if (defense > 99)
-	{
-		defense = 99;
-	}
-	return defense;
+	return agent ? agent->modified_stats.psi_defence + mindShieldBonus : 0;
 }
 
 namespace
@@ -186,6 +179,7 @@ void BattleUnit::init(GameState &state)
 	owner = agent->owner;
 	agent->unit = {&state, id};
 	aiList.init(state, *this);
+	updateCloak(state);
 }
 
 void BattleUnit::destroy()
@@ -322,21 +316,15 @@ void BattleUnit::setPosition(GameState &state, const Vec3<float> &pos, bool goal
 			// Notify motion scanners
 			state.current_battle->notifyScanners(position);
 			tilesMoved++;
-			// Spread hazards if this agent does so
-			// (this overrides enzyme hazards)
-			if (agent->type->spreadHazardDamageType)
+			// TACP.EXE v1.0 0x46028: a Popper leaves a trail only while the player sees it, thicker
+			// the faster it is going
+			auto &seen = state.current_battle->visibleUnits[state.current_battle->currentPlayer];
+			if (agent->type->spreadHazardDamageType && seen.find({&state, id}) != seen.end())
 			{
-				state.current_battle->placeHazard(
-				    state, owner, {&state, id}, agent->type->spreadHazardDamageType, oldPosition,
-				    agent->type->spreadHazardDamageType->hazardType->getLifetime(state),
-				    randBoundsInclusive(state.rng, agent->type->spreadHazardMinPower,
-				                        agent->type->spreadHazardMaxPower),
-				    agent->type->spreadHazardTTLDivizor, false);
-			}
-			// Spawn enzyme hazards
-			else if (enzymeDebuffIntensity > 0)
-			{
-				spawnEnzymeSmoke(state);
+				const int pace = current_movement_state == MovementState::Running
+				                     ? getMovementSpeed()
+				                     : getMovementSpeed() / 2;
+				state.current_battle->addSmoke(state, oldPosition, 3 * pace);
 			}
 		}
 	}
@@ -359,7 +347,7 @@ Vec3<float> BattleUnit::getVelocity() const
 		{
 			targetVelocity = glm::normalize(targetVelocity);
 			// Account for unit speed and movement state
-			float speedMult = agent->modified_stats.getMovementSpeed();
+			float speedMult = getMovementSpeed();
 			if (current_movement_state == MovementState::Running)
 			{
 				speedMult *= 2.0f;
@@ -388,61 +376,44 @@ void BattleUnit::refreshUnitVisibility(GameState &state)
 	}
 }
 
+float BattleUnit::getSightRange() const
+{
+	return agent->type.id == "AGENTTYPE_PSIMORPH" ? VIEW_DISTANCE_PSIMORPH : VIEW_DISTANCE;
+}
+
 bool BattleUnit::isWithinVision(Vec3<int> pos)
 {
 	auto diff = pos - (Vec3<int>)position;
 	// Distance quick check
-	if (diff.x * diff.x + diff.y * diff.y > VIEW_DISTANCE * VIEW_DISTANCE)
+	const float range = getSightRange();
+	if (diff.x * diff.x + diff.y * diff.y > range * range)
 	{
 		return false;
 	}
-	// Static units have 360 vision
-	if (agent->type->bodyType->allowed_movement_states.size() == 1)
+	if (diff.x == 0 && diff.y == 0)
 	{
 		return true;
 	}
-	// Facing: Any, check if we're at the correct side
-	if (diff.x * facing.x < 0 || diff.y * facing.y < 0)
-	{
-		return false;
-	}
+	// TACP 0x63A44: the target's bearing, in 16 steps split at slopes of 1/4, 2/3, 3/2 and 4
+	// (0x4ADDC), may be up to 3 steps from the facing.
 	// Facing: Diagonally
 	if (facing.x != 0 && facing.y != 0)
 	{
-		// Nothing to be done, we already checked above
+		const int x = diff.x * facing.x;
+		const int y = diff.y * facing.y;
+		return 2 * x + 3 * y >= 0 && 3 * x + 2 * y >= 0;
 	}
 	// Facing: Along one of axes
-	else
-	{
-		// Facing: Along X
-		if (facing.x != 0)
-		{
-			// Already checked if we're at the correct side above
-			// Now we only need to check if we're inside the cone
-			if (std::abs(diff.x) < std::abs(diff.y))
-			{
-				return false;
-			}
-		}
-		// Facing: Along Y
-		else
-		{
-			// Already checked if we're at the correct side above
-			// Now we only need to check if we're inside the cone
-			if (std::abs(diff.x) > std::abs(diff.y))
-			{
-				return false;
-			}
-		}
-	}
-	return true;
+	const int ahead = diff.x * facing.x + diff.y * facing.y;
+	const int aside = std::abs(facing.x != 0 ? diff.y : diff.x);
+	return aside <= 4 * ahead;
 }
 
 void BattleUnit::calculateVisionToTerrain(GameState &state)
 {
 	auto &battle = *state.current_battle;
 
-	static const int lazyLimit = 5 * 9;
+	static const int lazyLimit = 9 * 9;
 	std::set<int> discoveredBlocks;
 	auto &visibleBlocks = battle.visibleBlocks.at(owner);
 
@@ -601,41 +572,24 @@ void BattleUnit::calculateVisionToLosBlocksLazy(GameState &state, std::set<int> 
 	auto &visibleBlocks = battle.visibleBlocks.at(owner);
 	auto &tileToLosBlock = battle.tileToLosBlock;
 
-	// Basically, we're checking in five directions on Z-scale, and in five directions on  XY scale
+	// Basically, we're checking in nine directions on Z-scale, and in nine directions on XY scale
 	// Values are picked so that atan of these values give relatively even angle distributions
 
 	// First value is multiplier for XY part of vector, second value is vector's Z
 	static const std::vector<Vec2<float>> zTarget = {{0.18f, 1.0f},  {1.0f, 1.0f},  {1.0f, 0.55f},
 	                                                 {1.0f, 0.18f},  {1.0f, 0.0f},  {1.0f, -0.18f},
 	                                                 {1.0f, -0.55f}, {1.0f, -1.0f}, {0.18f, -1.0f}};
-	// First value is X, second value is Y
-	static const std::vector<Vec2<float>> diagTarget = {
-	    {0.18f, 1.0f}, {0.55f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.55f}, {1.0f, 0.18f}};
-
-	// Value for the coordinate which is zero in the facing (Y if facing along X etc.)
-	static const std::vector<float> dirTarget = {-0.82f, -0.45f, 0.0f, 0.45f, 0.82f};
+	// The XY directions cover the whole width of sight, see isWithinVision
+	const float facingAngle = atan2f(facing.y, facing.x);
+	const float angleStep = glm::radians(19.0f);
 
 	for (int z = 0; z < 9; z++)
 	{
-		for (int xy = 0; xy < 5; xy++)
+		for (int xy = -4; xy <= 4; xy++)
 		{
-			Vec3<float> targetVector;
-			if (facing.x != 0 && facing.y != 0)
-			{
-				targetVector = {(float)facing.x * diagTarget.at(xy).x * zTarget.at(z).x,
-				                (float)facing.y * diagTarget.at(xy).y * zTarget.at(z).x,
-				                zTarget.at(z).y};
-			}
-			else if (facing.x != 0)
-			{
-				targetVector = {(float)facing.x * zTarget.at(z).x,
-				                dirTarget.at(xy) * zTarget.at(z).x, zTarget.at(z).y};
-			}
-			else
-			{
-				targetVector = {dirTarget.at(xy) * zTarget.at(z).x,
-				                (float)facing.y * zTarget.at(z).x, zTarget.at(z).y};
-			}
+			const float angle = facingAngle + xy * angleStep;
+			Vec3<float> targetVector = {cosf(angle) * zTarget.at(z).x,
+			                            sinf(angle) * zTarget.at(z).x, zTarget.at(z).y};
 			targetVector = glm::normalize(targetVector) * (float)VIEW_DISTANCE;
 
 			auto c = map.findCollision(eyesPos, eyesPos + targetVector, mapPartSet, tileObject,
@@ -665,23 +619,36 @@ bool BattleUnit::calculateVisionToUnit(GameState &state, BattleUnit &u)
 	{
 		return false;
 	}
-	auto maxRange = VIEW_DISTANCE / (u.isCloaked() ? 2 : 1);
+	// TACP 0x733D0: a Spitter needs no line of sight up close
+	if (agent->type.id == "AGENTTYPE_SPITTER")
+	{
+		// 0x1F040: a straight step costs 2, a diagonal one 3
+		const auto steps = glm::abs((Vec3<int>)u.position - (Vec3<int>)position);
+		const int across = 2 * std::max(steps.x, steps.y) + std::min(steps.x, steps.y);
+		const int up = 2 * steps.z;
+		if (std::max(across, up) + std::min(across, up) / 2 <= SPITTER_SENSE_DISTANCE)
+		{
+			return true;
+		}
+	}
+	const float maxRange = getSightRange() - (u.isCloaked() ? VIEW_DISTANCE_LOST_TO_CLOAK : 0.0f);
+	// TACP 0x73313: units look each other in the eye
+	const auto head = u.getEyeLocation();
 	if (!u.isLarge())
 	{
-		auto c = map.findCollision(eyesPos, u.tileObject->getCenter(), mapPartSet, tileObject, true,
-		                           false, maxRange);
+		auto c = map.findCollision(eyesPos, head, mapPartSet, tileObject, true, false, maxRange);
 		return !c && !c.outOfRange;
 	}
 	// A large unit is visible if any of its occupied tiles has a clear line to it, not just a
 	// single point at the exact geometric centre of its 2x2 block -- which sits precisely on the
 	// corner shared by all 8 of its tiles, a degenerate raycast endpoint that can clip terrain it
-	// has no business clipping. Check each of the four ground-level tiles it occupies.
+	// has no business clipping. Check above each of the four ground-level tiles it occupies.
 	Vec3<int> corner = (Vec3<int>)u.position;
 	for (int dx = -1; dx <= 0; dx++)
 	{
 		for (int dy = -1; dy <= 0; dy++)
 		{
-			Vec3<float> target = {corner.x + dx + 0.5f, corner.y + dy + 0.5f, u.position.z + 0.5f};
+			Vec3<float> target = {corner.x + dx + 0.5f, corner.y + dy + 0.5f, head.z};
 			auto c =
 			    map.findCollision(eyesPos, target, mapPartSet, tileObject, true, false, maxRange);
 			if (!c && !c.outOfRange)
@@ -1086,7 +1053,7 @@ bool BattleUnit::hasLineToUnit(const sp<BattleUnit> unit, bool useLOS) const
 {
 	if (!unit->isLarge())
 	{
-		return hasLineToPosition(unit->tileObject->getVoxelCentrePosition(), useLOS);
+		return hasLineToPosition(unit->tileObject->getVoxelCentrePosition(), useLOS, unit);
 	}
 	// A large unit has a line to/from it if any of its occupied tiles does, not just a single
 	// point at the exact geometric centre of its 2x2 block -- that centre sits precisely on the
@@ -1100,7 +1067,7 @@ bool BattleUnit::hasLineToUnit(const sp<BattleUnit> unit, bool useLOS) const
 		for (int dy = -1; dy <= 0; dy++)
 		{
 			Vec3<float> targetPosition = {corner.x + dx + 0.5f, corner.y + dy + 0.5f, targetZ};
-			if (hasLineToPosition(targetPosition, useLOS))
+			if (hasLineToPosition(targetPosition, useLOS, unit))
 			{
 				return true;
 			}
@@ -1109,7 +1076,8 @@ bool BattleUnit::hasLineToUnit(const sp<BattleUnit> unit, bool useLOS) const
 	return false;
 }
 
-bool BattleUnit::hasLineToPosition(Vec3<float> targetPosition, bool useLOS) const
+bool BattleUnit::hasLineToPosition(Vec3<float> targetPosition, bool useLOS,
+                                   const sp<BattleUnit> target) const
 {
 	auto muzzleLocation = getMuzzleLocation();
 	// Map part that prevents Line to target
@@ -1125,8 +1093,10 @@ bool BattleUnit::hasLineToPosition(Vec3<float> targetPosition, bool useLOS) cons
 	// No map part blocks Line
 	return !cMap
 	       // No unit blocks Line
-	       && (!cUnit ||
-	           owner->isRelatedTo(cUnit->owner) == Organisation::Relation::Hostile
+	       && (!cUnit
+	           // TACP 0x5BAD8: anyone in front of the target is in the way, an enemy too
+	           || (target ? cUnit == target
+	                      : owner->isRelatedTo(cUnit->owner) == Organisation::Relation::Hostile)
 	           // If our head blocks brainsucker on it - no problem, hit will go versus brainsucker
 	           // anyway
 	           || cUnit->brainSucker);
@@ -1153,7 +1123,9 @@ int BattleUnit::getPsiChanceForEquipment(StateRef<BattleUnit> target, PsiStatus 
 	auto bender = e1 ? e1 : e2;
 
 	auto cost = getPsiCost(status);
-	if (!bender || agent->modified_stats.psi_energy < cost || !hasLineToUnit(target, true))
+	// TACP 0x89023: the attacker has to see the target itself
+	if (!bender || agent->modified_stats.psi_energy < cost ||
+	    visibleUnits.find(target) == visibleUnits.end())
 	{
 		return 0;
 	}
@@ -1165,31 +1137,50 @@ int BattleUnit::getPsiChanceForEquipment(StateRef<BattleUnit> target, PsiStatus 
 bool BattleUnit::startAttackPsi(GameState &state, StateRef<BattleUnit> target, PsiStatus status,
                                 StateRef<AEquipmentType> item)
 {
-	bool realTime = state.current_battle->mode == Battle::Mode::RealTime;
-	if (agent->modified_stats.psi_energy < getPsiCost(status))
+	const bool realTime = state.current_battle->mode == Battle::Mode::RealTime;
+	const int cost = getPsiCost(status);
+	if (agent->modified_stats.psi_energy < cost || !spendTU(state, getPsiAttackTUCost()))
 	{
 		return false;
 	}
-	bool success = startAttackPsiInternal(state, target, status, item);
-	agent->modified_stats.psi_energy -= getPsiCost(status);
-	if (success)
+	// Even a failed attempt ends the previous attack
+	stopAttackPsi(state);
+	const bool success = startAttackPsiInternal(state, target, status, item);
+	agent->modified_stats.psi_energy -= cost;
+	fw().soundBackend->playSample(
+	    pickRandom(state.rng, success ? *psiSuccessSounds : *psiFailSounds), position);
+	if (!success)
 	{
-		fw().soundBackend->playSample(pickRandom(state.rng, *psiSuccessSounds), position);
-		if (!realTime)
+		return false;
+	}
+	if (realTime)
+	{
+		if (!sustainPsiAttack(state, PSI_EFFECT))
 		{
-			psiTarget->applyPsiAttack(state, *this, psiStatus, psiItem, false);
-			if (psiStatus != PsiStatus::Control)
-			{
-				stopAttackPsi(state);
-			}
+			stopAttackPsi(state);
 		}
-		return true;
 	}
-	else
+	else if (status != PsiStatus::Probe)
 	{
-		fw().soundBackend->playSample(pickRandom(state.rng, *psiFailSounds), position);
-		return false;
+		// TACP 0x8A092: the whole attack plays out at once, at half strength
+		int spent = PSI_TURN_FIRST_STEP;
+		while (spent < TIME_IN_TURN && sustainPsiAttack(state, PSI_EFFECT / 2))
+		{
+			spent += PSI_TURN_STEP;
+		}
+		if (status == PsiStatus::Control)
+		{
+			// The victim can act for as long as the attacker held out
+			target->restoreTU();
+			target->agent->modified_stats.time_units =
+			    target->initialTU * std::min(spent, TIME_IN_TURN) / TIME_IN_TURN;
+		}
+		else if (spent < TIME_IN_TURN)
+		{
+			stopAttackPsi(state);
+		}
 	}
+	return true;
 }
 
 bool BattleUnit::startAttackPsiInternal(GameState &state, StateRef<BattleUnit> target,
@@ -1199,135 +1190,107 @@ bool BattleUnit::startAttackPsiInternal(GameState &state, StateRef<BattleUnit> t
 	{
 		setHandState(HandState::Firing);
 	}
-	int chance = getPsiChanceForEquipment(target, status, item);
-	int roll = randBoundsExclusive(state.rng, 0, 100);
-	LogWarning("Psi Attack #{0} Roll {1} Chance {2} {3} Attacker {4} Target {5}", (int)status, roll,
-	           chance, roll < chance ? (UString) "SUCCESS" : (UString) "FAILURE", id, target->id);
+	const int chance = getPsiChanceForEquipment(target, status, item);
+	const int roll = randBoundsExclusive(state.rng, 0, 100);
+	LogInfo("Psi Attack #{0} Roll {1} Chance {2} Attacker {3} Target {4}", (int)status, roll,
+	        chance, id, target->id);
 	if (roll >= chance)
 	{
 		return false;
 	}
 
-	// Attack hit, apply effects
-
-	if (psiTarget)
+	target->sendAgentEvent(state,
+	                       status == PsiStatus::Control ? GameEventType::AgentPsiControlled
+	                                                    : GameEventType::AgentPsiAttacked,
+	                       true);
+	if (status == PsiStatus::Control)
 	{
-		stopAttackPsi(state);
+		target->changeOwner(state, owner);
+	}
+	else if (status == PsiStatus::Probe && owner == state.current_battle->currentPlayer &&
+	         agent->type->allowsDirectControl)
+	{
+		target->sendAgentEvent(state, GameEventType::AgentPsiProbed);
 	}
 	psiTarget = target;
 	psiStatus = status;
 	psiItem = item;
 	target->psiAttackers[id] = status;
 	ticksAccumulatedToNextPsiCheck = 0;
-	target->applyPsiAttack(state, *this, status, item, true);
-
 	return true;
 }
 
-void BattleUnit::applyPsiAttack(GameState &state, BattleUnit &attacker, PsiStatus status,
-                                StateRef<AEquipmentType> item, bool impact)
+// TACP 0x88E79 and 0x8A097
+bool BattleUnit::sustainPsiAttack(GameState &state, int effect)
 {
-	std::ignore = item;
-	bool realTime = state.current_battle->mode == Battle::Mode::RealTime;
-	if (impact)
+	const int cost = getPsiCost(psiStatus, false);
+	if (agent->modified_stats.psi_energy < cost)
 	{
-		sendAgentEvent(state,
-		               status == PsiStatus::Control ? GameEventType::AgentPsiControlled
-		                                            : GameEventType::AgentPsiAttacked,
-		               true);
+		return false;
 	}
-	bool finished = false;
-	do
+	agent->modified_stats.psi_energy -= cost;
+	switch (psiStatus)
 	{
-		// In turn based, you attack over an over until you're done, and each attack costs extra
-		if (!realTime && !impact && status != PsiStatus::Probe)
-		{
-			int cost = getPsiCost(status, true);
-			if (attacker.agent->modified_stats.psi_energy < cost)
+		case PsiStatus::Panic:
+			if (psiTarget->agent->modified_stats.morale >= effect)
 			{
-				finished = true;
-				continue;
+				psiTarget->agent->modified_stats.loseMorale(effect);
 			}
-			attacker.agent->modified_stats.psi_energy -= cost;
-		}
-		// Actually apply attack
-		switch (status)
-		{
-			case PsiStatus::Panic:
-				if (!impact)
-				{
-					agent->modified_stats.loseMorale(realTime ? 8 : 4);
-					if (agent->modified_stats.morale == 0)
-					{
-						std::set<UString> panickers;
-						for (auto attacker : psiAttackers)
-						{
-							if (attacker.second == PsiStatus::Panic)
-							{
-								panickers.emplace(attacker.first);
-							}
-						}
-						for (auto s : panickers)
-						{
-							StateRef<BattleUnit>(&state, s)->stopAttackPsi(state);
-						}
-					}
-				}
-			case PsiStatus::Stun:
-				if (!impact)
-				{
-					applyDamageDirect(state, realTime ? 7 : 4, false, BodyPart::Body, 9001);
-				}
-				break;
-			case PsiStatus::Control:
-				if (impact)
-				{
-					changeOwner(state, attacker.owner);
-					agent->modified_stats.loseMorale(100);
-				}
-				break;
-			case PsiStatus::Probe:
-				if (impact)
-				{
-					if (attacker.owner == state.current_battle->currentPlayer &&
-					    attacker.agent->type->allowsDirectControl)
-					{
-						sendAgentEvent(state, GameEventType::AgentPsiProbed);
-					}
-				}
-				break;
-			case PsiStatus::NotEngaged:
-				LogError("Invalid value NotEngaged for psiStatus in applyPsiAttack()");
-				return;
-		}
-	} while (!finished && !realTime && !impact && status != PsiStatus::Probe);
+			else
+			{
+				// There is too little morale left to take, so it costs nothing
+				agent->modified_stats.psi_energy += cost;
+			}
+			break;
+		case PsiStatus::Stun:
+			psiTarget->applyDamageDirect(state, effect, false, BodyPart::Body, 9001);
+			break;
+		default:
+			break;
+	}
+	return true;
+}
+
+bool BattleUnit::isPsiControlled() const
+{
+	return std::any_of(psiAttackers.begin(), psiAttackers.end(),
+	                   [](const auto &a) { return a.second == PsiStatus::Control; });
 }
 
 void BattleUnit::stopAttackPsi(GameState &state)
 {
-	switch (psiStatus)
+	if (psiStatus == PsiStatus::NotEngaged)
 	{
-		case PsiStatus::Control:
-			if (psiTarget->owner == psiTarget->agent->owner)
-			{
-				break;
-			}
-			psiTarget->changeOwner(state, psiTarget->agent->owner);
-			psiTarget->sendAgentEvent(state, GameEventType::AgentPsiOver, true);
-			break;
-		case PsiStatus::Probe:
-		case PsiStatus::Panic:
-		case PsiStatus::Stun:
-			// Nothing immediate to be done
-			break;
-		case PsiStatus::NotEngaged:
-			return;
+		return;
 	}
-	psiTarget->psiAttackers.erase(id);
+	auto target = psiTarget;
+	const bool controlled = psiStatus == PsiStatus::Control;
+	target->psiAttackers.erase(id);
 	psiStatus = PsiStatus::NotEngaged;
 	psiTarget.clear();
 	psiItem.clear();
 	ticksAccumulatedToNextPsiCheck = 0;
+	if (!controlled || target->owner == target->agent->owner)
+	{
+		return;
+	}
+	if (target->isDead())
+	{
+		target->owner = target->agent->owner;
+	}
+	else
+	{
+		target->changeOwner(state, target->agent->owner);
+		target->sendAgentEvent(state, GameEventType::AgentPsiOver, true);
+	}
+}
+
+void BattleUnit::endPsiAttacksOnThis(GameState &state)
+{
+	while (!psiAttackers.empty())
+	{
+		StateRef<BattleUnit>(&state, psiAttackers.begin()->first)->stopAttackPsi(state);
+	}
 }
 
 void BattleUnit::changeOwner(GameState &state, StateRef<Organisation> newOwner)
@@ -1338,11 +1301,19 @@ void BattleUnit::changeOwner(GameState &state, StateRef<Organisation> newOwner)
 	}
 	refreshUnitVision(state, true);
 	stopAttacking();
+	// TACP 0x6D201: every psionic attack by or on this unit ends
 	stopAttackPsi(state);
+	endPsiAttacksOnThis(state);
 	cancelMissions(state);
 	removeFromSquad(*state.current_battle);
 	owner = newOwner;
 	assignToSquad(*state.current_battle);
+	// TACP 0x6D211
+	if (moraleState != MoraleState::Normal)
+	{
+		endPanic(state);
+	}
+	agent->modified_stats.morale = std::max(40, agent->modified_stats.morale);
 	refreshUnitVisibilityAndVision(state);
 }
 
@@ -1412,6 +1383,11 @@ bool BattleUnit::spendTU(GameState &state, int cost, bool ignoreKneelReserve,
 		return false;
 	}
 	agent->modified_stats.time_units -= cost;
+	spendTimeInHazard(state, cost);
+	if (!isConscious())
+	{
+		return false;
+	}
 	state.current_battle->notifyAction(position, {&state, id});
 	// If doing any action other than moving that triggers reaction, we give interrupt chance here
 	// If moving we do not give it here, and instead give interrupt chance when changing tiles
@@ -1425,6 +1401,7 @@ bool BattleUnit::spendTU(GameState &state, int cost, bool ignoreKneelReserve,
 
 void BattleUnit::spendRemainingTU(GameState &state, bool allowInterrupt)
 {
+	spendTimeInHazard(state, agent->modified_stats.time_units);
 	agent->modified_stats.time_units = 0;
 	if (allowInterrupt)
 	{
@@ -1432,6 +1409,9 @@ void BattleUnit::spendRemainingTU(GameState &state, bool allowInterrupt)
 		                                                 agent->getReactionValue());
 	}
 }
+
+// TACP 0x3F23B
+int BattleUnit::getPsiAttackTUCost() const { return std::max(1, initialTU * 40 / 400); }
 
 int BattleUnit::getPickupCost() const { return initialTU * 10 / 100; }
 
@@ -1493,14 +1473,55 @@ int BattleUnit::getBodyStateChangeCost(BodyState from, BodyState to) const
 
 void BattleUnit::beginTurn(GameState &state)
 {
-	std::ignore = state;
 	tilesMoved = 0;
-	agent->modified_stats.restoreTU();
-	initialTU = agent->modified_stats.time_units;
+	if (initialTU > 0)
+	{
+		// TACP 0xB8F9B: time units left over from the last turn give stamina back
+		const int perSecond = std::max(1, agent->current_stats.stamina / 640) * 10;
+		const int seconds = agent->modified_stats.time_units * 400 / initialTU / 36;
+		agent->modified_stats.stamina = std::min(
+		    agent->modified_stats.stamina + perSecond * seconds, agent->current_stats.stamina);
+	}
+	restoreTU();
 	if (!missions.empty() && missions.front()->type == BattleUnitMission::Type::AcquireTU)
 	{
 		missions.front()->allowContinue = true;
 	}
+	// TACP 0xC1984
+	if (isConscious())
+	{
+		const bool shaken =
+		    moraleState == MoraleState::Normal && agent->modified_stats.morale <= LOW_MORALE;
+		checkMorale(state, 40, 20);
+		if (shaken)
+		{
+			agent->modified_stats.morale += 10;
+		}
+	}
+}
+
+void BattleUnit::restoreTU()
+{
+	agent->modified_stats.restoreTU();
+	// TACP 0xBB80E
+	agent->modified_stats.time_units =
+	    std::max(10, agent->modified_stats.time_units - (hasWoundedLegs() ? 10 : 0));
+	initialTU = agent->modified_stats.time_units;
+}
+
+bool BattleUnit::hasWoundedLegs() const
+{
+	const auto wounds = fatalWounds.find(BodyPart::Legs);
+	return agent->type->hitLayout != HitLayout::Creature && wounds != fatalWounds.end() &&
+	       wounds->second > 0;
+}
+
+// TACP FUN_0005b4dc. Only the unit's own speed is kept between 5 and 14 (0x1FC4B): weight and a
+// leg wound can slow it down to 1.
+int BattleUnit::getMovementSpeed() const
+{
+	const int ownSpeed = clamp(agent->current_stats.getActualSpeedValue(), 5, 14);
+	return std::max(1, agent->slowByWeight(ownSpeed) - (hasWoundedLegs() ? 1 : 0));
 }
 
 bool BattleUnit::isDead() const { return agent->isDead() || destroyed; }
@@ -1534,6 +1555,13 @@ bool BattleUnit::isMoving() const
 {
 	return isDoing(BattleUnitMission::Type::GotoLocation) ||
 	       isDoing(BattleUnitMission::Type::ReachGoal);
+}
+
+bool BattleUnit::isWithdrawing() const
+{
+	return std::any_of(
+	    missions.begin(), missions.end(), [](const auto &m)
+	    { return m->type == BattleUnitMission::Type::GotoLocation && m->allowRunningAway; });
 }
 
 bool BattleUnit::isDoing(BattleUnitMission::Type missionType) const
@@ -1580,8 +1608,6 @@ bool BattleUnit::isAIControlled(GameState &state) const
 {
 	return owner != state.current_battle->currentPlayer;
 }
-
-bool BattleUnit::isCloaked() const { return cloakTicksAccumulated >= CLOAK_TICKS_REQUIRED_UNIT; }
 
 AIType BattleUnit::getAIType() const
 {
@@ -1662,7 +1688,7 @@ bool BattleUnit::canKneel() const
 
 void BattleUnit::addFatalWound(BodyPart fatalWoundPart) { fatalWounds[fatalWoundPart]++; }
 
-void BattleUnit::applyDamageDirect(GameState &state, int damage, bool generateFatalWounds,
+void BattleUnit::applyDamageDirect(GameState &state, int damage, bool fatalWound,
                                    BodyPart fatalWoundPart, int stunPower,
                                    StateRef<BattleUnit> attacker, bool violent)
 {
@@ -1674,19 +1700,13 @@ void BattleUnit::applyDamageDirect(GameState &state, int damage, bool generateFa
 	{
 		return;
 	}
-	if (generateFatalWounds && agent->type->immuneToFatalWounds)
-	{
-		generateFatalWounds = false;
-	}
-
 	bool wasConscious = isConscious();
-	bool fatal = false;
 
 	auto eventType = NO_EVENT;
 	// Deal stun damage
 	if (stunPower > 0)
 	{
-		stunDamage += clamp(damage, 0, std::max(0, stunPower + agent->getMaxHealth() - stunDamage));
+		stunDamage = std::min(stunDamage + damage, MAX_STUN_DAMAGE);
 	}
 	// Deal health damage
 	else
@@ -1697,21 +1717,19 @@ void BattleUnit::applyDamageDirect(GameState &state, int damage, bool generateFa
 			agent->recordHealthLost(std::min(damage, std::max(0, agent->modified_stats.health)));
 		}
 		agent->modified_stats.health -= damage;
-		agent->modified_stats.loseMorale(damage * 50 * (15 - agent->modified_stats.bravery / 10) /
-		                                 agent->current_stats.health / 100);
+		// TACP 0xB3A12
+		agent->modified_stats.loseMorale(damage * 50 / agent->current_stats.health *
+		                                 (15 - agent->modified_stats.bravery / 10) / 10);
 		eventType = (agent->modified_stats.health * 3 / agent->current_stats.health == 0) &&
 		                    !lessThanOneThird
 		                ? GameEventType::AgentBadlyInjured
 		                : GameEventType::AgentInjured;
 	}
 
-	// Generate fatal wounds
-	if (generateFatalWounds && damage > agent->current_stats.health / 8 &&
-	    randBoundsExclusive(state.rng, 0, 100) < 100 * damage / agent->current_stats.health)
+	if (fatalWound)
 	{
 		addFatalWound(fatalWoundPart);
 		eventType = GameEventType::AgentCriticallyWounded;
-		fatal = true;
 	}
 
 	// Die or go unconscious
@@ -1735,7 +1753,7 @@ void BattleUnit::applyDamageDirect(GameState &state, int damage, bool generateFa
 	if (wasConscious)
 	{
 		// Emit sound fatal wound
-		if (fatal)
+		if (fatalWound)
 		{
 			if (agent->type->fatalWoundSfx.find(agent->gender) !=
 			        agent->type->fatalWoundSfx.end() &&
@@ -1776,32 +1794,9 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 
 	// Calculate damage
 	int damage = 0;
-	if (damageType->effectType == DamageType::EffectType::Smoke) // smoke deals 1-3 stun damage
+	if (source != DamageSource::Impact) // only projectiles and falling objects are rolled
 	{
-		power = 2;
-		damage = randDamage050150(state.rng, power);
-	}
-	else if (damageType->effectType == DamageType::EffectType::Fire)
-	{
-		switch (source)
-		{
-			case DamageSource::Impact:
-			{
-				static const std::list<int> damageDistribution = {0, 5, 6, 7, 8, 9, 10};
-				damage = pickRandom(state.rng, damageDistribution);
-				break;
-			}
-			case DamageSource::Hazard:
-				damage = randBoundsInclusive(state.rng, 1, 12);
-				break;
-			case DamageSource::Debuff:
-				damage = randBoundsInclusive(state.rng, 5, 10);
-				break;
-		}
-	}
-	else if (damageType->explosive) // explosive deals 50-150% damage
-	{
-		damage = randDamage050150(state.rng, power);
+		damage = power;
 	}
 	else if (config().getBool("OpenApoc.NewFeature.UFODamageModel"))
 	{
@@ -1812,10 +1807,6 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 		damage = randDamage050150(state.rng, power);
 	}
 
-	// Find out armor type
-	// (Computed here, ahead of the Disruptor Shield check below, because the shield's
-	// absorption buffer compares against the same general type-modified damage value armor
-	// does - see the "Hit shield if present" comment.)
 	auto armor = agent->getArmor(bodyPart);
 	int armorValue = 0;
 	StateRef<DamageModifier> damageModifier;
@@ -1830,57 +1821,48 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 		damageModifier = agent->type->damage_modifier;
 	}
 
-	// Hit shield if present
-	//
-	// docs/original-game/findings/B3-G1-wounds-gadgets.md, "Disruptor Shield": FUN_0005F860 (the
-	// general damage-application function) compares the unit-level buffer (disruptorShieldCurrent,
-	// TACP unit+0x254) against damage already run through the same general damage-type
-	// resist/modifier pipeline every hit uses (bound "Follow-up 1(b)": not a shield-specific
-	// resistance table - do not use shield->type->damage_modifier here).
-	//
-	// This is an ALL-OR-NOTHING shield (bound "Follow-up - overflow/passthrough", read from the
-	// raw instruction listing - an earlier partial-absorption reading was wrong):
-	//   - current > type-modified damage: fully absorbed, nothing reaches health.
-	//   - current <= type-modified damage (including equality): the buffer breaks (zeroed) and
-	//     the FULL incoming damage continues on unmodified-by-the-shield, exactly as an
-	//     unshielded hit would (i.e. `damage` here is left untouched for the rest of this
-	//     function to process normally).
-	if (!damageType->ignore_shield && disruptorShieldCurrent > 0)
+	// TACP.EXE v1.0 0x5F8AE..0x5F95F: the shield has a damage modifier of its own (row 16 of the
+	// modifier table). A hit that is not absorbed carries on whole, but stays modified.
+	const auto shields = agent->getShields(state);
+	if (!damageType->ignore_shield && disruptorShieldCurrent > 0 && !shields.empty())
 	{
-		auto shield = agent->getFirstShield(state);
-		if (shield)
+		const auto shieldType = shields.front()->type;
+		damage = damageType->dealDamage(damage, shieldType->damage_modifier);
+		if (damageType->dealsStunDamage())
 		{
-			int shieldModifiedDamage = damageType->dealDamage(damage, damageModifier);
-			auto shieldResult =
-			    resolveDisruptorShieldHit(disruptorShieldCurrent, shieldModifiedDamage);
-			if (shieldResult.absorbed)
+			// 0x60569..0x605A1: stun only loses the shield's points, and costs the shield nothing.
+			damage -= disruptorShieldCurrent;
+			if (damage <= 0)
 			{
-				// Fully absorbed.
-				int absorbedAmount = disruptorShieldCurrent - shieldResult.remainingCurrent;
-				disruptorShieldCurrent = shieldResult.remainingCurrent;
-				// Sync the item's own charge counter in step with the buffer. FUN_0006508C's
-				// exact arithmetic here is not confirmed, but the doc notes it doesn't affect
-				// observable behaviour, since the unit-level buffer is what absorption depends
-				// on - this just keeps the item's displayed charge from drifting from it.
-				shield->ammo = std::max(0, shield->ammo - absorbedAmount);
 				return true;
 			}
-			// Depleted: buffer breaks (both fields zeroed, per FUN_00064FFC), visual cue fires,
-			// full damage passes through untouched.
-			disruptorShieldCurrent = 0;
+		}
+		else
+		{
+			auto shieldResult = resolveDisruptorShieldHit(disruptorShieldCurrent, damage);
+			if (tileObject)
+			{
+				state.current_battle->placeDoodad(shieldType->shield_graphic,
+				                                  tileObject->getCenter());
+			}
+			disruptorShieldCurrent = shieldResult.remainingCurrent;
+			if (shieldResult.absorbed)
+			{
+				agent->drainShields(state, damage);
+				if (damageType->effectType == DamageType::EffectType::Enzyme)
+				{
+					addEnzyme(state, power);
+				}
+				return true;
+			}
 			disruptorShieldCapacity = 0;
-			state.current_battle->placeDoodad(shield->type->shield_graphic,
-			                                  tileObject->getCenter());
-			// Fall through with `damage` unmodified.
+			agent->destroyShields(state);
 		}
 	}
 
-	// Apply enzyme if penetrated shields
 	if (damageType->effectType == DamageType::EffectType::Enzyme)
 	{
-		enzymeDebuffIntensity += power * 2;
-		enzymeDebuffTicksAccumulated = 0;
-		applyEnzymeEffect(state);
+		addEnzyme(state, power);
 	}
 
 	if (damageType->effectType == DamageType::EffectType::Psionic)
@@ -1890,29 +1872,6 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 		damage = 0;
 	}
 
-	// Catch on fire
-	if (damageType->effectType == DamageType::EffectType::Fire)
-	{
-		bool catchOnFire = false;
-		switch (source)
-		{
-			case DamageSource::Impact:
-				catchOnFire = damage > 0;
-				break;
-			case DamageSource::Hazard:
-				catchOnFire = randBoundsExclusive(state.rng, 0, 100) <
-				              damageType->dealDamage(40, damageModifier);
-				break;
-			case DamageSource::Debuff:
-				break;
-		}
-		if (catchOnFire)
-		{
-			fireDebuffTicksRemaining =
-			    (unsigned int)damageType->dealDamage(5 * TICKS_PER_TURN, damageModifier);
-			fireDebuffTicksAccumulated = 0;
-		}
-	}
 	damage = damageType->dealDamage(damage, damageModifier);
 
 	// TACP.EXE v1.0 file 0xBA588..0xBA623 (TACP4 0xB9D56..0xB9DF5): even a stopped hit
@@ -1934,10 +1893,33 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 		}
 	}
 
-	// Smoke ignores armor value but does not ignore damage modifier
-	if (!damageType->ignoresArmorValue())
+	// What passes worn armour is reduced again by the unit's own modifier (0x5FAC2..0x5FBBC). Stun
+	// has its own routine (0x605AD..0x606C0): worn armour stops it with its full rating however
+	// worn it is, and the second reduction applies behind natural armour too.
+	const bool stun = damageType->dealsStunDamage();
+	if (armor && stun)
 	{
-		damage -= armorValue;
+		armorValue = armor->type->armor;
+	}
+	damage = std::max(0, damage - armorValue);
+	if (armor || (stun && armorValue > 0))
+	{
+		damage = damageType->dealDamage(damage, agent->type->damage_modifier);
+	}
+
+	// 0x5FBDF..0x5FC3E: the wound roll sees the whole hit, and a part is only wounded once.
+	const int maxHealth = agent->current_stats.health;
+	const bool fatalWound = damageType->dealsFatalWounds() && !agent->type->immuneToFatalWounds &&
+	                        damage > maxHealth / 8 &&
+	                        randBoundsInclusive(state.rng, 0, 100) < 100 * damage / maxHealth &&
+	                        fatalWounds[bodyPart] == 0;
+
+	// 0x5FC40..0x5FC74: a hit on an arm or the legs takes at most a third of maximum health.
+	if (!stun && agent->type->hitLayout != HitLayout::Creature &&
+	    (bodyPart == BodyPart::Legs || bodyPart == BodyPart::LeftArm ||
+	     bodyPart == BodyPart::RightArm))
+	{
+		damage = std::min(damage, maxHealth / 3);
 	}
 
 	if (this->owner == state.getPlayer())
@@ -1955,16 +1937,7 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 		return false;
 	}
 
-	// Apply damage according to type
-	if (damageType->explosive && damageType->effectType == DamageType::EffectType::None)
-	{
-		// Deal 1/8 of explosive damage as stun
-		int stunDamage = damage / 8;
-		applyDamageDirect(state, stunDamage, false, bodyPart, power, attacker);
-		damage -= stunDamage;
-	}
-
-	applyDamageDirect(state, damage, damageType->dealsFatalWounds(), bodyPart,
+	applyDamageDirect(state, damage, fatalWound, bodyPart,
 	                  damageType->dealsStunDamage() ? power : 0, attacker,
 	                  !damageType->non_violent);
 
@@ -1988,43 +1961,188 @@ void BattleUnit::applyMoraleDamage(int moraleDamage, int psiAttackPower, GameSta
 	}
 }
 
-BodyPart BattleUnit::determineBodyPartHit(StateRef<DamageType> damageType, Vec3<float> cposition,
-                                          Vec3<float> direction)
+BodyPart BattleUnit::pickBlastBodyPart(GameState &state, const DamageType &damageType) const
 {
-	BodyPart bodyPartHit = BodyPart::Body;
+	// 0x7BF65..0x7BF86
+	if (damageType.effectType == DamageType::EffectType::Smoke &&
+	    agent->type->hitLayout == HitLayout::Person)
+	{
+		return BodyPart::Helmet;
+	}
+	// 0x7BCD6..0x7BCF6, 0x7E2CD..0x7E2EB. A creature's sixth part is its underside, whose armour
+	// always equals its front's in the unit table.
+	static const std::vector<BodyPart> parts = {BodyPart::Legs,    BodyPart::Body,
+	                                            BodyPart::LeftArm, BodyPart::RightArm,
+	                                            BodyPart::Helmet,  BodyPart::Legs};
+	return parts[randBoundsInclusive(state.rng, 0,
+	                                 agent->type->hitLayout == HitLayout::Creature ? 5 : 4)];
+}
 
-	// FIXME: Ensure body part determination is correct
-	// Assume top 25% is head, lower 25% is legs, and middle 50% is body/left/right
-	float altitude = (cposition.z - position.z) * 40.0f / (float)getCurrentHeight();
-	if (damageType->alwaysImpactsHead()) // gas deals damage to the head
+void BattleUnit::applyBlast(GameState &state, int power, StateRef<DamageType> damageType,
+                            StateRef<BattleUnit> attacker)
+{
+	auto part = pickBlastBodyPart(state, *damageType);
+	bool stuns = damageType->effectType == DamageType::EffectType::None;
+	if (damageType->effectType == DamageType::EffectType::Fire)
 	{
-		bodyPartHit = BodyPart::Helmet;
-	}
-	else if (altitude > 0.75f)
-	{
-		bodyPartHit = BodyPart::Helmet;
-	}
-	else if (altitude < 0.25f)
-	{
-		bodyPartHit = BodyPart::Legs;
+		if (power < BattleHazard::MIN_BLAST_POWER)
+		{
+			return;
+		}
+		fireIntensity = std::min(power, 255);
+		applyFireDamage(state, power, attacker);
+		stuns = true;
+		if (agent->type->hitLayout == HitLayout::Person)
+		{
+			part = BodyPart::Helmet;
+		}
 	}
 	else
 	{
-		auto unitDir = glm::normalize(Vec3<float>{facing.x, facing.y, 0.0f});
-		auto projectileDir = glm::normalize(Vec3<float>{direction.x, direction.y, 0.0f});
-		auto cross = glm::cross(unitDir, projectileDir);
-		int angle =
-		    (int)((cross.z >= 0 ? -1 : 1) * glm::angle(unitDir, -projectileDir) / M_PI * 180.0f);
-		if (angle > 45 && angle < 135)
+		applyDamage(state, power, damageType, part, DamageSource::Blast, attacker);
+	}
+	// 0x7E34D..0x7E376: explosives also stun the same part with an eighth of their power, and
+	// incendiaries stun people on the head.
+	if (stuns && power > 8 && !isDead())
+	{
+		applyDamage(state, power / 8, {&state, "DAMAGETYPE_STUN"}, part, DamageSource::Blast,
+		            attacker);
+	}
+}
+
+void BattleUnit::applyFireDamage(GameState &state, int power, StateRef<BattleUnit> attacker)
+{
+	// TACP.EXE v1.0 FUN_0007bcb8
+	const StateRef<DamageType> fire = {&state, "DAMAGETYPE_INCENDIARY"};
+	applyDamage(state, (power + 19) / 20, fire, pickBlastBodyPart(state, *fire),
+	            DamageSource::Hazard, attacker);
+}
+
+void BattleUnit::applyHazardContact(GameState &state)
+{
+	// TACP.EXE v1.0 FUN_0007bd8c
+	if (isDead() || retreated || !tileObject)
+	{
+		return;
+	}
+	auto &battle = *state.current_battle;
+	const Vec3<int> tile = position;
+	if (fireIntensity > 0 && battle.canFireSpreadFrom(tile))
+	{
+		battle.spreadFire(state, tile, fireIntensity);
+		applyFireDamage(state, fireIntensity);
+		fireIntensity = std::max(0, fireIntensity - 4);
+	}
+	auto hazard = isDead() || !tileObject ? nullptr : battle.getHazard(tile);
+	if (!hazard)
+	{
+		return;
+	}
+	if (hazard->isFire())
+	{
+		const int power = hazard->getFirePower(state);
+		const int health = agent->modified_stats.health;
+		applyFireDamage(state, power);
+		if (agent->modified_stats.health < health && !isDead())
 		{
-			bodyPartHit = BodyPart::RightArm;
+			fireIntensity = std::max(fireIntensity, power);
 		}
-		else if (angle < -45 && angle > -135)
+		return;
+	}
+
+	const auto type = hazard->damageType;
+	const bool smoke = hazard->isSmoke();
+	const bool stunGas = type->effectType == DamageType::EffectType::Stun;
+	// Gas smothers the flames
+	fireIntensity = std::max(0, fireIntensity - (smoke ? 8 : 4));
+	const int amount = smoke ? hazard->value / 16 + 1 : hazard->value + (stunGas ? 32 : 16);
+	const auto part = pickBlastBodyPart(state, *type);
+	if (stunDamage + amount < MAX_STUN_DAMAGE)
+	{
+		applyDamage(state, amount, type, part, DamageSource::Hazard);
+	}
+	else if (smoke)
+	{
+		// Whoever cannot be stunned further chokes instead
+		auto armour = agent->getArmor(part);
+		const int damage = type->dealDamage(amount / 2, agent->type->damage_modifier) -
+		                   (armour ? armour->armor : getNaturalArmour(part));
+		if (damage > 0)
 		{
-			bodyPartHit = BodyPart::LeftArm;
+			applyDamageDirect(state, damage, false, part, 0);
 		}
 	}
-	return bodyPartHit;
+}
+
+void BattleUnit::spendTimeInHazard(GameState &state, int timeUnits)
+{
+	// TACP.EXE v1.0 0xBCC97: a full turn is 25 contacts
+	if (state.current_battle->mode != Battle::Mode::TurnBased || initialTU <= 0)
+	{
+		return;
+	}
+	for (int contacts = timeUnits * 400 / initialTU / 16; contacts > 0 && !isDead(); contacts--)
+	{
+		applyHazardContact(state);
+	}
+}
+
+BodyPart BattleUnit::determineBodyPartHit(GameState &state, Vec3<float> hitPosition) const
+{
+	// TACP.EXE v1.0 FUN_00063B34. The side comes from where on the unit the hit landed, in
+	// quarters centred on its facing.
+	const auto offset = hitPosition - position;
+	const float height = getCurrentHeight();
+	const float altitude = offset.z * 40.0f;
+	const float forward = offset.x * facing.x + offset.y * facing.y;
+	const float rightward = offset.y * facing.x - offset.x * facing.y;
+	const bool fromSide = std::abs(rightward) > std::abs(forward);
+	const auto arm = rightward > 0 ? BodyPart::RightArm : BodyPart::LeftArm;
+
+	if (agent->type->hitLayout == HitLayout::Creature)
+	{
+		// The original also wants the shape to be solid one voxel further in, so that the rim of
+		// the top or bottom layer counts as a side.
+		if (altitude >= height - 1.0f)
+		{
+			return BodyPart::Helmet;
+		}
+		if (altitude < 1.0f)
+		{
+			return BodyPart::Legs;
+		}
+		if (fromSide)
+		{
+			return rightward > 0 ? BodyPart::Body : BodyPart::RightArm;
+		}
+		return forward >= 0 ? BodyPart::Legs : BodyPart::LeftArm;
+	}
+
+	if (current_body_state == BodyState::Prone || current_body_state == BodyState::Downed)
+	{
+		if (fromSide)
+		{
+			return BodyPart::Body;
+		}
+		if (forward < 0)
+		{
+			return BodyPart::Legs;
+		}
+		static const std::vector<BodyPart> frontParts = {BodyPart::Helmet, BodyPart::LeftArm,
+		                                                 BodyPart::RightArm};
+		return pickRandom(state.rng, frontParts);
+	}
+
+	const bool kneeling = current_body_state == BodyState::Kneeling;
+	if (altitude < height * (kneeling ? 0.4f : 0.5f))
+	{
+		return BodyPart::Legs;
+	}
+	if (altitude > height * (kneeling ? 0.75f : 0.8f))
+	{
+		return BodyPart::Helmet;
+	}
+	return fromSide ? arm : BodyPart::Body;
 }
 
 bool BattleUnit::handleCollision(GameState &state, Collision &c)
@@ -2044,8 +2162,7 @@ bool BattleUnit::handleCollision(GameState &state, Collision &c)
 	auto projectile = c.projectile.get();
 	if (projectile)
 	{
-		auto partHit =
-		    determineBodyPartHit(projectile->damageType, c.position, projectile->velocity);
+		auto partHit = determineBodyPartHit(state, c.position);
 		// If hit in helmet with brainsucker attached -> hit brainsucker instead
 		if (brainSucker && partHit == BodyPart::Helmet)
 		{
@@ -2116,15 +2233,15 @@ void BattleUnit::update(GameState &state, unsigned int ticks)
 
 	if (realTime)
 	{
+		updateMorale(state, ticks);
 		// Miscellaneous state updates, as well as unit's stats
 		updateStateAndStats(state, ticks);
 		// Unit regeneration
 		updateRegen(state, ticks);
 	}
-	// Unit cloak - even in TB unit returns to cloaked after firing based on time
-	updateCloak(state, ticks);
-	// Disruptor Shield capacity/current buffer
-	updateDisruptorShield(state, ticks);
+	updateCloak(state);
+	// Disruptor Shield capacity/current buffer. It only recharges between rounds in TB
+	updateDisruptorShield(state, realTime ? ticks : 0);
 	// Unit events - was under fire, was requested to give way etc.
 	updateEvents(state);
 	// Idling: Auto-movement, auto-body change when idling
@@ -2138,7 +2255,7 @@ void BattleUnit::update(GameState &state, unsigned int ticks)
 
 		// If not running we will consume these twice as fast, if prone thrice as
 		unsigned int moveTicksRemaining =
-		    ticks * agent->modified_stats.getMovementSpeed() * BASE_MOVETICKS_CONSUMPTION_RATE;
+		    ticks * getMovementSpeed() * BASE_MOVETICKS_CONSUMPTION_RATE;
 		unsigned int bodyTicksRemaining = ticks;
 		unsigned int handsTicksRemaining = ticks;
 		unsigned int turnTicksRemaining = ticks;
@@ -2193,8 +2310,11 @@ void BattleUnit::update(GameState &state, unsigned int ticks)
 	}
 	// Unit's attacking state
 	updateAttacking(state, ticks);
-	// Unit's psi attack state
-	updatePsi(state, ticks);
+	// Unit's psi attack state. Between turn based rounds updateTB does this.
+	if (state.current_battle->mode == Battle::Mode::RealTime)
+	{
+		updatePsi(state, ticks);
+	}
 	// AI
 	updateAI(state, ticks);
 	// Who else? :)
@@ -2226,101 +2346,64 @@ void BattleUnit::updateTB(GameState &state)
 	}
 
 	// Miscellaneous state updates, as well as unit's stats
-	updateCloak(state, TICKS_PER_TURN);
-	updateDisruptorShield(state, TICKS_PER_TURN);
-	updateStateAndStats(state, TICKS_PER_TURN);
-	updateRegen(state, TICKS_REGEN_PER_TURN);
+	updateDisruptorShield(state, TICKS_PER_ROUND);
+	updatePsi(state, TICKS_PER_ROUND);
+	updateStateAndStats(state, TICKS_PER_ROUND);
+	updateRegen(state, TICKS_PER_ROUND);
 }
 
-void BattleUnit::updateCloak(GameState &state [[maybe_unused]], unsigned int ticks)
+void BattleUnit::updateCloak(GameState &state)
 {
-	if (isConscious())
+	// TACP 0x76EC8: holding it is enough, and neither moving nor firing gives the unit away
+	auto hides = [&state](const sp<AEquipment> &item)
 	{
-		auto e1 = agent->getFirstItemInSlot(EquipmentSlotType::LeftHand);
-		auto e2 = agent->getFirstItemInSlot(EquipmentSlotType::RightHand);
-
-		if (cloakTicksAccumulated < CLOAK_TICKS_REQUIRED_UNIT)
-		{
-			cloakTicksAccumulated += ticks;
-		}
-		if ((!e1 || e1->type->type != AEquipmentType::Type::CloakingField) &&
-		    (!e2 || e2->type->type != AEquipmentType::Type::CloakingField))
-		{
-			cloakTicksAccumulated = 0;
-		}
-	}
+		return item && item->type->type == AEquipmentType::Type::CloakingField &&
+		       item->canBeUsed(state);
+	};
+	cloaked = isConscious() && (hides(agent->getFirstItemInSlot(EquipmentSlotType::LeftHand)) ||
+	                            hides(agent->getFirstItemInSlot(EquipmentSlotType::RightHand)));
 }
 
 void BattleUnit::updateDisruptorShield(GameState &state, unsigned int ticks)
 {
-	// docs/original-game/findings/B3-G1-wounds-gadgets.md, "Disruptor Shield":
-	// FUN_00057A04 grants unit+0x256 (capacity) a flat +100 while a Disruptor Shield is worn and
-	// equipped, and tops unit+0x254 (current) up from the item's own charge, clamped to
-	// capacity. Calling this every tick would runaway capacity if applied additively each time,
-	// so it is treated here as a one-time grant on the rising edge of "a shield became
-	// available" (capacity was 0), which the bound "+100" flat bonus (not "+=100 forever") and
-	// the doc's own callout of a fresh equip-transfer support. Ongoing regen after that is the
-	// separate, explicitly bound +1/TICKS_PER_DISRUPTOR_SHIELD_REGEN below.
-	auto shield = agent->getFirstShield(state);
-	if (shield)
+	// TACP.EXE v1.0 FUN_00057A04 rebuilds the buffer from the carried shields: 100 points of
+	// capacity and the item's own charge for each one. FUN_00066474 then restores one point a
+	// second to the unit and to the first shield that is not full.
+	disruptorShieldCapacity = 0;
+	disruptorShieldCurrent = 0;
+	sp<AEquipment> charging;
+	for (auto &shield : agent->getShields(state))
 	{
-		if (disruptorShieldCapacity == 0)
+		disruptorShieldCapacity += DISRUPTOR_SHIELD_CAPACITY_BONUS;
+		disruptorShieldCurrent += shield->ammo;
+		if (!charging && shield->ammo < DISRUPTOR_SHIELD_CAPACITY_BONUS)
 		{
-			disruptorShieldCapacity = DISRUPTOR_SHIELD_CAPACITY_BONUS;
-			disruptorShieldCurrent =
-			    std::min(disruptorShieldCurrent + shield->ammo, disruptorShieldCapacity);
-		}
-		if (disruptorShieldCurrent < disruptorShieldCapacity)
-		{
-			disruptorShieldRegenTicksAccumulated += ticks;
-			while (disruptorShieldRegenTicksAccumulated >= TICKS_PER_DISRUPTOR_SHIELD_REGEN)
-			{
-				disruptorShieldRegenTicksAccumulated -= TICKS_PER_DISRUPTOR_SHIELD_REGEN;
-				disruptorShieldCurrent =
-				    std::min(disruptorShieldCurrent + 1, disruptorShieldCapacity);
-				// FUN_0006511C: the same dispatcher call that steps the unit-level buffer also
-				// "regenerates the shield item's own charge field (equipment-instance-table +10)
-				// by 1 per call, gated < 100" - the extracted max_ammo is that 100. Absorption
-				// already decrements this field (FUN_0006508C, in applyDamage), so regenerating
-				// only the buffer would let the two drift apart until FUN_00057A04's equip
-				// transfer re-read the stale item charge.
-				if (shield->ammo < shield->type->max_ammo)
-				{
-					shield->ammo++;
-				}
-			}
-		}
-		else
-		{
-			disruptorShieldRegenTicksAccumulated = 0;
+			charging = shield;
 		}
 	}
-	else if (disruptorShieldCapacity != 0 || disruptorShieldCurrent != 0)
+	disruptorShieldCurrent = std::min(disruptorShieldCurrent, disruptorShieldCapacity);
+	if (!charging)
 	{
-		// No worn/usable shield left to back the buffer - it has no source, so it collapses.
-		// FUN_00064FFC zeroes both fields on shield loss (bound structurally, exact removal
-		// trigger not confirmed); derived here from "no shield present" each tick rather than a
-		// specific unequip event hook.
-		disruptorShieldCapacity = 0;
-		disruptorShieldCurrent = 0;
 		disruptorShieldRegenTicksAccumulated = 0;
+		return;
+	}
+	disruptorShieldRegenTicksAccumulated += ticks;
+	while (disruptorShieldRegenTicksAccumulated >= TICKS_PER_DISRUPTOR_SHIELD_REGEN)
+	{
+		disruptorShieldRegenTicksAccumulated -= TICKS_PER_DISRUPTOR_SHIELD_REGEN;
+		if (charging->ammo < DISRUPTOR_SHIELD_CAPACITY_BONUS)
+		{
+			charging->ammo++;
+			disruptorShieldCurrent++;
+		}
 	}
 }
 
 void BattleUnit::updateStateAndStats(GameState &state, unsigned int ticks)
 {
-	bool realTime = state.current_battle->mode == Battle::Mode::RealTime;
-
 	if (isDead())
 	{
 		return;
-	}
-
-	// Morale (units under mind control cannot have low morale event)
-	if ((realTime || owner == state.current_battle->currentActiveOrganisation) && isConscious() &&
-	    owner == agent->owner)
-	{
-		updateMorale(state, ticks);
 	}
 
 	// Fatal wounds / healing
@@ -2340,110 +2423,117 @@ void BattleUnit::updateStateAndStats(GameState &state, unsigned int ticks)
 			applyEnzymeEffect(state);
 		}
 	}
-
-	// Process fire
-	if (fireDebuffTicksRemaining > 0)
-	{
-		fireDebuffTicksAccumulated += ticks;
-		while (fireDebuffTicksAccumulated >= TICKS_PER_FIRE_EFFECT && fireDebuffTicksRemaining > 0)
-		{
-			fireDebuffTicksAccumulated -= TICKS_PER_FIRE_EFFECT;
-
-			// Damage (power is irrelevant here)
-			applyDamage(state, 1, {&state, "DAMAGETYPE_INCENDIARY"}, BodyPart::Body,
-			            DamageSource::Debuff);
-
-			// Finally, reduce debuff
-			fireDebuffTicksRemaining -= TICKS_PER_FIRE_EFFECT;
-		}
-	}
 }
 
 void BattleUnit::updateMorale(GameState &state, unsigned int ticks)
 {
-	auto e1 = agent->getFirstItemInSlot(EquipmentSlotType::LeftHand);
-	auto e2 = agent->getFirstItemInSlot(EquipmentSlotType::RightHand);
-
-	if (moraleStateTicksRemaining > 0)
+	if (!isConscious())
 	{
-		if (moraleStateTicksRemaining > ticks)
+		return;
+	}
+	moraleTicksAccumulated += ticks;
+	while (moraleTicksAccumulated >= LOWMORALE_CHECK_INTERVAL)
+	{
+		moraleTicksAccumulated -= LOWMORALE_CHECK_INTERVAL;
+		checkMorale(state, LOW_MORALE, 5);
+	}
+}
+
+// TACP FUN_000B2EC4 in real time, FUN_000C1B08 in turn based mode
+void BattleUnit::checkMorale(GameState &state, int highestRoll, int panicRecovery)
+{
+	auto &morale = agent->modified_stats.morale;
+	MoraleState next = moraleState;
+	if (morale <= LOW_MORALE)
+	{
+		if (moraleState != MoraleState::Normal)
 		{
-			moraleStateTicksRemaining -= ticks;
+			morale += panicRecovery;
 		}
-		else
+		else if (randBoundsInclusive(state.rng, 0, highestRoll) >= morale)
 		{
-			// It seems in Apoc unit keeps panicking until reaches positive morale
-			if (agent->modified_stats.morale >= 50)
-			{
-				moraleStateTicksRemaining = 0;
-				moraleState = MoraleState::Normal;
-				sendAgentEvent(state, GameEventType::AgentPanicOver, true);
-				stopAttacking();
-				cancelMissions(state, true);
-				aiList.reset(state, *this);
-			}
-			else
-			{
-				moraleStateTicksRemaining += TICKS_PER_LOWMORALE_STATE;
-				moraleStateTicksRemaining -= ticks;
-				agent->modified_stats.morale += 15;
-			}
+			const int nerve = randBoundsInclusive(state.rng, 0, 9) - morale;
+			next = nerve >= 6   ? MoraleState::PanicFreeze
+			       : nerve >= 3 ? MoraleState::Berserk
+			                    : MoraleState::PanicRun;
 		}
 	}
-	else
+	if (moraleState != MoraleState::Normal && morale > LOW_MORALE)
 	{
-		moraleTicksAccumulated += ticks;
-		while (moraleTicksAccumulated >= LOWMORALE_CHECK_INTERVAL)
-		{
-			moraleTicksAccumulated -= LOWMORALE_CHECK_INTERVAL;
+		endPanic(state);
+		return;
+	}
+	auto canFire = [&](EquipmentSlotType hand)
+	{
+		auto item = agent->getFirstItemInSlot(hand);
+		return item && item->canFire(state);
+	};
+	const bool rooted = !agent->isMovementStateAllowed(MovementState::Normal) &&
+	                    !agent->isMovementStateAllowed(MovementState::Running);
+	if ((next == MoraleState::PanicRun && rooted) ||
+	    (next == MoraleState::Berserk && !canFire(EquipmentSlotType::RightHand) &&
+	     !canFire(EquipmentSlotType::LeftHand)))
+	{
+		next = MoraleState::PanicFreeze;
+	}
+	if (next == moraleState)
+	{
+		return;
+	}
+	moraleState = next;
+	stopAttacking();
+	cancelMissions(state);
+	aiList.reset(state, *this);
+	sendAgentEvent(state,
+	               next == MoraleState::PanicFreeze ? GameEventType::AgentFrozen
+	               : next == MoraleState::Berserk   ? GameEventType::AgentBerserk
+	                                                : GameEventType::AgentPanicked,
+	               true);
+}
 
-			if (randBoundsExclusive(state.rng, 0, 100) < 100 - 2 * agent->modified_stats.morale)
-			{
-				moraleStateTicksRemaining = TICKS_PER_LOWMORALE_STATE;
-				moraleState = (MoraleState)(randBoundsInclusive(state.rng, 1, 3));
-				agent->modified_stats.morale += 15;
-				stopAttacking();
-				cancelMissions(state);
-				aiList.reset(state, *this);
-				// Notify
-				switch (moraleState)
-				{
-					case MoraleState::PanicFreeze:
-						sendAgentEvent(state, GameEventType::AgentFrozen, true);
-						break;
-					case MoraleState::PanicRun:
-						sendAgentEvent(state, GameEventType::AgentPanicked, true);
-						break;
-					case MoraleState::Berserk:
-						sendAgentEvent(state, GameEventType::AgentBerserk, true);
-						break;
-					default:
-						break;
-				}
-				// ai.txt Panic Run: "Drops whatever in hands". Freeze keeps a 50% chance.
-				if (moraleState == MoraleState::PanicRun)
-				{
-					if (e1)
-					{
-						addMission(state, BattleUnitMission::dropItem(*this, e1));
-					}
-					if (e2)
-					{
-						addMission(state, BattleUnitMission::dropItem(*this, e2));
-					}
-				}
-				else if (moraleState == MoraleState::PanicFreeze && randBool(state.rng))
-				{
-					if (e1)
-					{
-						addMission(state, BattleUnitMission::dropItem(*this, e1));
-					}
-					if (e2)
-					{
-						addMission(state, BattleUnitMission::dropItem(*this, e2));
-					}
-				}
-			}
+// TACP FUN_000B3710
+void BattleUnit::endPanic(GameState &state)
+{
+	moraleState = MoraleState::Normal;
+	agent->modified_stats.gainMorale(20);
+	sendAgentEvent(state, GameEventType::AgentPanicOver, true);
+	stopAttacking();
+	cancelMissions(state);
+	aiList.reset(state, *this);
+}
+
+// TACP FUN_000B38DC
+void BattleUnit::spreadMoraleForLoss(GameState &state)
+{
+	const auto &units = state.current_battle->units;
+	auto present = [](const BattleUnit &u) { return !u.isDead() && !u.retreated; };
+	const int weight = (int)agent->rank + 4;
+	int fellows = weight;
+	std::map<int, int> squadLeader;
+	for (const auto &[id, u] : units)
+	{
+		if (u->owner == owner && present(*u))
+		{
+			fellows++;
+			auto &rank = squadLeader[u->squadNumber];
+			rank = std::max(rank, (int)u->agent->rank);
+		}
+	}
+	for (const auto &[id, u] : units)
+	{
+		auto &stats = u->agent->modified_stats;
+		if (!present(*u) || stats.bravery < 10)
+		{
+			continue;
+		}
+		if (u->owner == owner)
+		{
+			const int fear = weight * 100 / fellows * (15 - stats.bravery / 10) / 10;
+			stats.loseMorale(fear * (12 - squadLeader[u->squadNumber]) / 10);
+		}
+		else if (u->owner->isRelatedTo(owner) == Organisation::Relation::Hostile)
+		{
+			stats.gainMorale(std::min(weight * 15 / fellows, weight));
 		}
 	}
 }
@@ -2466,6 +2556,19 @@ void BattleUnit::updateWoundsAndHealing(GameState &state, unsigned int ticks)
 			isHealing = true;
 		}
 	}
+	if (isHealing)
+	{
+		const bool still = current_movement_state == MovementState::None && !falling &&
+		                   current_body_state == target_body_state;
+		healingTicksAccumulated = still ? healingTicksAccumulated + ticks : 0;
+		if (healingTicksAccumulated >= TICKS_PER_MEDIKIT_HEAL)
+		{
+			healingTicksAccumulated = 0;
+			isHealing = --fatalWounds[healingBodyPart] > 0;
+			agent->modified_stats.health = std::min(
+			    agent->modified_stats.health + MEDIKIT_HEAL_HEALTH, agent->current_stats.health);
+		}
+	}
 
 	bool unconscious = isUnconscious();
 	woundTicksAccumulated += ticks;
@@ -2482,21 +2585,8 @@ void BattleUnit::updateWoundsAndHealing(GameState &state, unsigned int ticks)
 					    std::min(w.second, std::max(0, agent->modified_stats.health)));
 				}
 				agent->modified_stats.health -= w.second;
-				if (isHealing && healingBodyPart == w.first)
-				{
-					w.second--;
-					// healing fatal wound heals 5hp, as well as 1hp we just dealt in damage
-					agent->modified_stats.health += 6;
-					agent->modified_stats.health =
-					    std::min(agent->modified_stats.health, agent->current_stats.health);
-				}
 			}
 		}
-	}
-	// If fully healed the body part
-	if (isHealing && fatalWounds[healingBodyPart] == 0)
-	{
-		isHealing = false;
 	}
 	// If died or went unconscious due to wounds
 	if (isDead())
@@ -2537,6 +2627,10 @@ void BattleUnit::updateRegen(GameState &state, unsigned int ticks)
 		{
 			agent->modified_stats.psi_energy++;
 		}
+		// TACP 0x66598: the shield's protection fades once it leaves the hands
+		const int base = agent->modified_stats.psi_defence;
+		mindShieldBonus = hasMindShieldInHand() ? mindShieldPsiDefence(base, true) - base
+		                                        : std::max(0, mindShieldBonus - 1);
 		// Sta regen or expenditure RT
 		if (realTime)
 		{
@@ -2587,17 +2681,6 @@ void BattleUnit::updateRegen(GameState &state, unsigned int ticks)
 					break;
 			}
 		}
-	}
-	// Sta regen TB
-	if (!realTime)
-	{
-		int staRegen = agent->current_stats.stamina >= 1920
-		                   ? 60
-		                   : (agent->current_stats.stamina >= 1280 ? 40 : 20);
-		int tuLeft = 100 * agent->modified_stats.time_units / agent->current_stats.time_units;
-		staRegen = tuLeft < 9 ? 0 : (tuLeft < 18 ? staRegen / 2 : staRegen);
-		agent->modified_stats.stamina =
-		    std::min(agent->modified_stats.stamina + staRegen, agent->current_stats.stamina);
 	}
 }
 
@@ -2959,8 +3042,8 @@ void BattleUnit::updateBody(GameState &state, unsigned int &bodyTicksRemaining)
 void BattleUnit::updateMovementFalling(GameState &state, unsigned int &moveTicksRemaining, bool &)
 {
 	// Falling consumes remaining move ticks
-	auto fallTicksRemaining = moveTicksRemaining / (agent->modified_stats.getMovementSpeed() *
-	                                                BASE_MOVETICKS_CONSUMPTION_RATE);
+	auto fallTicksRemaining =
+	    moveTicksRemaining / (getMovementSpeed() * BASE_MOVETICKS_CONSUMPTION_RATE);
 	moveTicksRemaining = 0;
 
 	if (collisionIgnoredTicks > 0)
@@ -2978,9 +3061,13 @@ void BattleUnit::updateMovementFalling(GameState &state, unsigned int &moveTicks
 	auto previousPosition = position;
 	auto newPosition = position;
 
+	// By the original's rules a unit falls no faster than the floor that gave way under it
+	const float acceleration = state.current_battle->originalCollapse && !launched
+	                               ? FALLING_ACCELERATION_ORIGINAL
+	                               : FALLING_ACCELERATION_UNIT;
 	while (fallTicksRemaining-- > 0)
 	{
-		velocity.z -= FALLING_ACCELERATION_UNIT;
+		velocity.z -= acceleration;
 		newPosition += this->velocity / (float)TICK_SCALE / VELOCITY_SCALE_BATTLE;
 	}
 
@@ -3232,8 +3319,7 @@ void BattleUnit::updateMovementNormal(GameState &state, unsigned int &moveTicksR
 		// Bring all jumpers to constant speed so that we can align leg animation with the edge
 		if (target_body_state == BodyState::Jumping)
 		{
-			moveTicksConsumeRate =
-			    agent->modified_stats.getMovementSpeed() * BASE_MOVETICKS_CONSUMPTION_RATE / 15;
+			moveTicksConsumeRate = getMovementSpeed() * BASE_MOVETICKS_CONSUMPTION_RATE / 15;
 		}
 		// Running is twice as fast
 		else if (current_movement_state == MovementState::Running)
@@ -3381,8 +3467,8 @@ void BattleUnit::updateMovementJumping(GameState &state, unsigned int &moveTicks
 		    VELOCITY_SCALE_BATTLE;
 	}
 
-	auto jumpTicksRemaining = moveTicksRemaining / (agent->modified_stats.getMovementSpeed() *
-	                                                BASE_MOVETICKS_CONSUMPTION_RATE);
+	auto jumpTicksRemaining =
+	    moveTicksRemaining / (getMovementSpeed() * BASE_MOVETICKS_CONSUMPTION_RATE);
 	moveTicksRemaining = 0;
 	auto newPosition = position;
 	while (jumpTicksRemaining-- > 0)
@@ -3794,7 +3880,7 @@ void BattleUnit::updateAttacking(GameState &state, unsigned int ticks)
 		// Decrement timer for residual aiming
 		if (residual_aiming_ticks_remaining > 0)
 		{
-			residual_aiming_ticks_remaining -= ticks;
+			residual_aiming_ticks_remaining -= std::min(residual_aiming_ticks_remaining, ticks);
 		}
 		else if (canHandStateChange(HandState::AtEase))
 		{
@@ -3905,7 +3991,6 @@ void BattleUnit::updateFiring(GameState &state, sp<AEquipment> &weaponLeft,
 					// Can fire and can afford firing, FIRE!
 					firingWeapon->fire(state, targetPosAdjusted,
 					                   targetingMode == TargetingMode::Unit ? targetUnit : nullptr);
-					cloakTicksAccumulated = 0;
 					if (agent->type->inventory)
 					{
 						displayedItem = firingWeapon->type;
@@ -3980,41 +4065,25 @@ void BattleUnit::updateFiring(GameState &state, sp<AEquipment> &weaponLeft,
 }
 void BattleUnit::updatePsi(GameState &state, unsigned int ticks)
 {
-	bool realTime = state.current_battle->mode == Battle::Mode::RealTime;
-	if (psiStatus != PsiStatus::NotEngaged)
+	if (psiStatus == PsiStatus::NotEngaged)
 	{
-		auto e1 = agent->getFirstItemInSlot(EquipmentSlotType::RightHand);
-		auto e2 = agent->getFirstItemInSlot(EquipmentSlotType::LeftHand);
-		if (e1 && e1->type != psiItem)
-		{
-			e1 = nullptr;
-		}
-		if (e2 && e2->type != psiItem)
-		{
-			e2 = nullptr;
-		}
-		auto bender = e1 ? e1 : e2;
-		if (!bender)
+		return;
+	}
+	const auto e1 = agent->getFirstItemInSlot(EquipmentSlotType::RightHand);
+	const auto e2 = agent->getFirstItemInSlot(EquipmentSlotType::LeftHand);
+	if (!(e1 && e1->type == psiItem) && !(e2 && e2->type == psiItem))
+	{
+		stopAttackPsi(state);
+		return;
+	}
+	ticksAccumulatedToNextPsiCheck += ticks;
+	while (psiStatus != PsiStatus::NotEngaged &&
+	       ticksAccumulatedToNextPsiCheck >= TICKS_PER_PSI_CHECK)
+	{
+		ticksAccumulatedToNextPsiCheck -= TICKS_PER_PSI_CHECK;
+		if (!sustainPsiAttack(state, PSI_EFFECT))
 		{
 			stopAttackPsi(state);
-		}
-		else if (realTime)
-		{
-			ticksAccumulatedToNextPsiCheck += ticks;
-			while (ticksAccumulatedToNextPsiCheck >= TICKS_PER_PSI_CHECK)
-			{
-				ticksAccumulatedToNextPsiCheck -= TICKS_PER_PSI_CHECK;
-				auto cost = getPsiCost(psiStatus, false);
-				if (cost > agent->modified_stats.psi_energy)
-				{
-					stopAttackPsi(state);
-				}
-				else
-				{
-					agent->modified_stats.psi_energy -= cost;
-					psiTarget->applyPsiAttack(state, *this, psiStatus, psiItem, false);
-				}
-			}
 		}
 	}
 }
@@ -4028,6 +4097,11 @@ void BattleUnit::updateAI(GameState &state, unsigned int)
 
 	// Decide
 	auto decision = aiList.think(state, *this);
+	// Whoever is on the way out shoots back but does not turn round
+	if (isWithdrawing() && moraleState == MoraleState::Normal)
+	{
+		decision.movement = nullptr;
+	}
 	if (!decision.isEmpty())
 	{
 		LogInfo("AI {0} for unit {1} decided to {2}", decision.ai, id, decision.getName());
@@ -4435,45 +4509,103 @@ void BattleUnit::requestGiveWay(const BattleUnit &requestor,
 	}
 }
 
+// TACP 0x5DE8F..0x5DF3D: the enzyme meets the shield again after the hit itself
+void BattleUnit::addEnzyme(GameState &state, int intensity)
+{
+	if (disruptorShieldCurrent > intensity)
+	{
+		disruptorShieldCurrent -= intensity;
+		agent->drainShields(state, intensity);
+		return;
+	}
+	if (disruptorShieldCurrent > 0)
+	{
+		intensity -= disruptorShieldCurrent;
+		disruptorShieldCurrent = 0;
+		disruptorShieldCapacity = 0;
+		agent->destroyShields(state);
+	}
+	enzymeDebuffIntensity = std::min(MAX_ENZYME_INTENSITY, enzymeDebuffIntensity + intensity);
+}
+
+// TACP FUN_000220AC
 void BattleUnit::applyEnzymeEffect(GameState &state)
 {
-	spawnEnzymeSmoke(state);
+	state.current_battle->addSmoke(state, position, 2 * enzymeDebuffIntensity);
 
-	// Damage random item
-	if (agent->type->inventory && !agent->equipment.empty())
+	auto corrode = [&](const sp<AEquipment> &item, int amount)
 	{
-		auto item = pickRandom(state.rng, agent->equipment);
-		item->armor -= enzymeDebuffIntensity / 2;
-
-		// Item destroyed
-		if (item->armor <= 0)
+		item->armor -= amount;
+		if (item->armor > 0)
 		{
-			if (item->type->type == AEquipmentType::Type::Grenade)
+			return 0;
+		}
+		const int left = -item->armor;
+		if (item->type->type == AEquipmentType::Type::Grenade)
+		{
+			item->explode(state);
+		}
+		else
+		{
+			agent->removeEquipment(state, item);
+		}
+		return left;
+	};
+
+	// One piece of worn armour takes it all. Natural armour takes it on all six parts, a sixth on
+	// the first and all of it on the last, the underside, which has no armour on units with items.
+	// What the armour cannot take goes on to the items.
+	int left = enzymeDebuffIntensity;
+	if (agent->type->hitLayout == HitLayout::Person)
+	{
+		std::vector<sp<AEquipment>> worn;
+		for (const auto &part : agent->type->armor)
+		{
+			if (auto armour = agent->getArmor(part.first))
 			{
-				item->explode(state);
+				worn.push_back(armour);
 			}
-			else
-			{
-				agent->removeEquipment(state, item);
-			}
+		}
+		if (!worn.empty())
+		{
+			left = corrode(pickRandom(state.rng, worn), enzymeDebuffIntensity);
+		}
+	}
+	else
+	{
+		int parts = 6;
+		for (auto part : {BodyPart::Legs, BodyPart::Body, BodyPart::LeftArm, BodyPart::RightArm,
+		                  BodyPart::Helmet})
+		{
+			const int armour =
+			    getNaturalArmour(part) - std::max(1, enzymeDebuffIntensity / parts--);
+			remainingNaturalArmour[part] = std::max(0, armour);
+			left += std::max(0, -armour);
 		}
 	}
 
-	// Finally, reduce debuff
+	// Items share it by the squares they cover. Alien items are immune.
+	std::vector<sp<AEquipment>> items;
+	int squares = 0;
+	for (const auto &item : agent->equipment)
+	{
+		if (item->type->manufacturer != state.getAliens())
+		{
+			items.push_back(item);
+			squares += item->type->equipscreen_size.x * item->type->equipscreen_size.y;
+		}
+	}
+	if (left > 0 && squares > 0)
+	{
+		const int perSquare = std::max(1, left / squares);
+		for (const auto &item : items)
+		{
+			corrode(item,
+			        perSquare * item->type->equipscreen_size.x * item->type->equipscreen_size.y);
+		}
+	}
 
 	enzymeDebuffIntensity--;
-}
-
-void BattleUnit::spawnEnzymeSmoke(GameState &state)
-{
-	// FIXME: Ensure this is proper, for now just emulating vanilla crudely
-	// This makes smoke spawned by enzyme grow smaller when debuff runs out
-	int divisor = std::max(1, 36 / enzymeDebuffIntensity);
-	StateRef<DamageType> smokeDamageType = {&state, "DAMAGETYPE_SMOKE"};
-	// Power of 0 means no spread
-	state.current_battle->placeHazard(state, owner, {&state, id}, smokeDamageType, position,
-	                                  smokeDamageType->hazardType->getLifetime(state), 0, divisor,
-	                                  false);
 }
 
 void BattleUnit::sendAgentEvent(GameState &state, GameEventType type, bool checkOwnership,
@@ -4508,24 +4640,14 @@ void BattleUnit::processExperience(GameState &state)
 		int gain = std::min(experience.reactionHits / agent->current_stats.reactions, 5);
 		agent->current_stats.reactions = std::min(100, agent->current_stats.reactions + gain);
 	}
-	int displayStamina = agent->current_stats.getDisplayStaminaValue();
-	int staminaXP = experience.staminaSpent / 20;
-	if (staminaXP > 0 && displayStamina > 0)
+	// TACP.EXE file 0x10EA18 counts stamina in tens. Half of the stamina gained goes to speed.
+	const int stamina = agent->current_stats.stamina / 10;
+	if (stamina > 0)
 	{
-		int rawGain = staminaXP / displayStamina;
-		if (rawGain > 0)
-		{
-			if (agent->current_stats.speed < 100)
-			{
-				agent->current_stats.speed =
-				    std::min(100, agent->current_stats.speed + std::min(rawGain, 5));
-			}
-			if (agent->current_stats.stamina < 2000)
-			{
-				agent->current_stats.stamina =
-				    std::min(2000, agent->current_stats.stamina + rawGain * 10);
-			}
-		}
+		const int gain = experience.staminaSpent / 10 / stamina;
+		agent->current_stats.stamina = std::min(2000, agent->current_stats.stamina + gain * 10);
+		agent->current_stats.speed =
+		    std::min(100, agent->current_stats.speed + std::min(gain / 2, 5));
 	}
 	if (experience.killScore > 0)
 	{
@@ -4536,15 +4658,10 @@ void BattleUnit::processExperience(GameState &state)
 			agent->current_stats.health += healthGain;
 			agent->modified_stats.health += healthGain;
 		}
-		if (agent->current_stats.bravery < 100)
+		const int bravery = agent->current_stats.bravery / 10;
+		if (bravery > 0 && bravery < 10 && experience.killScore / bravery > 5)
 		{
-			bool gain = agent->current_stats.bravery <= 0
-			                ? true
-			                : experience.killScore * 2 > agent->current_stats.bravery;
-			if (gain)
-			{
-				agent->current_stats.bravery = std::min(100, agent->current_stats.bravery + 10);
-			}
+			agent->current_stats.bravery += 10;
 		}
 	}
 	agent->updateModifiedStats();
@@ -4603,6 +4720,12 @@ void BattleUnit::executeAIDecision(GameState &state, AIDecision &decision)
 void BattleUnit::executeAIAction(GameState &state, AIAction &action)
 {
 	if (action.inProgress(*this))
+	{
+		return;
+	}
+
+	// The decision outlives a throw: a grenade that has left our hands cannot be used again.
+	if (action.item && action.item->ownerAgent != agent)
 	{
 		return;
 	}
@@ -4853,7 +4976,6 @@ void BattleUnit::dropDown(GameState &state)
 	state.current_battle->checkMissionEnd(state, false, true);
 	state.current_battle->checkIfBuildingDisabled(state);
 	// Reset states, cancel actions
-	cloakTicksAccumulated = 0;
 	stopAttacking();
 	stopAttackPsi(state);
 	// Iterate over copy as stopAttackPsi will modify the map.
@@ -4873,7 +4995,7 @@ void BattleUnit::dropDown(GameState &state)
 	setBodyState(state, target_body_state);
 	startFalling(state);
 	brainSucker.clear();
-	fireDebuffTicksRemaining = 0;
+	fireIntensity = 0;
 	enzymeDebuffIntensity = 0;
 	moraleState = MoraleState::Normal;
 	BodyState targetState = isDead() ? BodyState::Dead : BodyState::Downed;
@@ -4986,7 +5108,6 @@ void BattleUnit::retreat(GameState &state)
 	stopAttackPsi(state);
 	retreated = true;
 	removeFromSquad(*state.current_battle);
-	state.current_battle->refreshLeadershipBonus(agent->owner);
 	sendAgentEvent(state, GameEventType::AgentLeftCombat, true);
 	state.current_battle->checkMissionEnd(state, true, true);
 }
@@ -5050,6 +5171,38 @@ bool BattleUnit::useSpawner(GameState &state, const AEquipmentType &item)
 	return true;
 }
 
+// How a kill changes what organisations think of the killer's (TACP.EXE file 0xBB413)
+static void blameAttacker(GameState &state, StateRef<Organisation> victim,
+                          StateRef<Organisation> attacker, int score)
+{
+	if (victim == attacker)
+	{
+		return;
+	}
+	const auto civilian = state.getCivilian();
+	if (victim != civilian)
+	{
+		const bool hostile = victim->isRelatedTo(attacker) == Organisation::Relation::Hostile;
+		victim->adjustRelationTo(state, attacker, hostile ? -(score / 2) : -score * 3);
+	}
+	for (auto &org : state.organisations)
+	{
+		if (org.first == victim.id || org.first == civilian.id)
+		{
+			continue;
+		}
+		const auto relation = org.second->isRelatedTo(victim);
+		if (relation == Organisation::Relation::Allied)
+		{
+			org.second->adjustRelationTo(state, attacker, -(score / 2));
+		}
+		else if (relation == Organisation::Relation::Hostile)
+		{
+			org.second->adjustRelationTo(state, attacker, score / 4);
+		}
+	}
+}
+
 void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool violently)
 {
 	auto attackerOrg = attacker ? attacker->agent->owner : nullptr;
@@ -5098,62 +5251,15 @@ void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool viole
 		fw().soundBackend->playSample(pickRandom(state.rng, agent->type->dieSfx.at(agent->gender)),
 		                              position);
 	}
-	// Morale and score
+	// Score
 	auto player = state.getPlayer();
-	// Find next highest ranking officer
-	state.current_battle->refreshLeadershipBonus(ourOrg);
-	// Penalty for teamkills or bonus for eliminating a hostile
 	if (attacker && attackerOrg == ourOrg)
 	{
-		// Teamkill penalty morale
-		attacker->agent->modified_stats.loseMorale(20);
 		attacker->combatRating -= agent->type->score;
 	}
-	else if (attacker && attackerOrg->isRelatedTo(ourOrg) == Organisation::Relation::Hostile)
-	{
-		// Bonus for killing a hostile
-		attacker->agent->modified_stats.gainMorale(
-		    20 * state.current_battle->leadershipBonus[attackerOrg]);
-		for (auto &u : state.current_battle->units)
-		{
-			if (u.first != attacker.id || !u.second->isConscious() ||
-			    u.second->agent->owner != attackerOrg)
-			{
-				continue;
-			}
-			// Agents from attacker team gain morale
-			u.second->agent->modified_stats.gainMorale(
-			    10 * state.current_battle->leadershipBonus[attackerOrg]);
-		}
-	}
-	// Adjust relationships
 	if (attacker)
 	{
-		// If we're hostile to attacker - lose 5 points
-		if (ourOrg->isRelatedTo(attackerOrg) == Organisation::Relation::Hostile)
-		{
-			ourOrg->adjustRelationTo(state, attackerOrg, -5.0f);
-		}
-		// If we're not hostile to attacker - lose 30 points
-		else
-		{
-			ourOrg->adjustRelationTo(state, attackerOrg, -30.0f);
-		}
-		// Our allies lose 5 points, enemies gain 2 points
-		for (auto &org : state.organisations)
-		{
-			if (org.first != attackerOrg.id && org.first != state.getCivilian().id)
-			{
-				if (org.second->isRelatedTo(ourOrg) == Organisation::Relation::Hostile)
-				{
-					org.second->adjustRelationTo(state, attackerOrg, 2.0f);
-				}
-				else if (org.second->isRelatedTo(ourOrg) == Organisation::Relation::Allied)
-				{
-					org.second->adjustRelationTo(state, attackerOrg, -5.0f);
-				}
-			}
-		}
+		blameAttacker(state, owner, attacker->owner, agent->type->score);
 	}
 	// Score for death/kill. A brainsucked or controlled unit counts for whoever controls it
 	// (TACP.EXE file 0xBB364 reads the organisation that taking control overwrites).
@@ -5174,41 +5280,6 @@ void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool viole
 			state.current_battle->score.friendlyFire -= agent->type->score;
 		}
 	}
-	// Penalty for unit in squad dying
-	int moraleLossPenalty = 0;
-	switch (agent->rank)
-	{
-		case Rank::Rookie:
-		case Rank::Squaddie:
-			moraleLossPenalty = 100;
-			break;
-		case Rank::SquadLeader:
-			moraleLossPenalty = 110;
-			break;
-		case Rank::Sergeant:
-			moraleLossPenalty = 120;
-			break;
-		case Rank::Captain:
-			moraleLossPenalty = 130;
-			break;
-		case Rank::Colonel:
-			moraleLossPenalty = 150;
-			break;
-		case Rank::Commander:
-			moraleLossPenalty = 175;
-			break;
-	}
-	// Surviving units lose morale
-	for (auto &u : state.current_battle->units)
-	{
-		if (u.second->agent->owner != ourOrg)
-		{
-			continue;
-		}
-		u.second->agent->modified_stats.loseMorale(
-		    (110 - u.second->agent->modified_stats.bravery) /
-		    (100 + state.current_battle->leadershipBonus[ourOrg]) * moraleLossPenalty / 500);
-	}
 	// Events
 	if (owner == state.current_battle->currentPlayer)
 	{
@@ -5223,6 +5294,10 @@ void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool viole
 	removeFromSquad(*state.current_battle);
 	// Agent also dies
 	agent->die(state);
+	spreadMoraleForLoss(state);
+	// TACP 0x60816
+	stopAttackPsi(state);
+	endPsiAttacksOnThis(state);
 	if (!destroy)
 	{
 		// Animate body
@@ -5248,34 +5323,8 @@ void BattleUnit::fallUnconscious(GameState &state, StateRef<BattleUnit> attacker
 	{
 		if (config().getBool("OpenApoc.Mod.StunHostileAction"))
 		{
-			auto attackerOrg = attacker->agent->owner;
-			auto ourOrg = agent->owner;
-
-			// If we're hostile to attacker - lose 3 points
-			if (ourOrg->isRelatedTo(attackerOrg) == Organisation::Relation::Hostile)
-			{
-				ourOrg->adjustRelationTo(state, attackerOrg, -3.0f);
-			}
-			// If we're not hostile to attacker - lose 20 points
-			else
-			{
-				ourOrg->adjustRelationTo(state, attackerOrg, -20.0f);
-			}
-			// Our allies lose 3 points, enemies gain 1.5 points
-			for (auto &org : state.organisations)
-			{
-				if (org.first != attackerOrg.id && org.first != state.getCivilian().id)
-				{
-					if (org.second->isRelatedTo(ourOrg) == Organisation::Relation::Hostile)
-					{
-						org.second->adjustRelationTo(state, attackerOrg, 1.5f);
-					}
-					else if (org.second->isRelatedTo(ourOrg) == Organisation::Relation::Allied)
-					{
-						org.second->adjustRelationTo(state, attackerOrg, -3.0f);
-					}
-				}
-			}
+			// Not in the original: three fifths of what a kill costs
+			blameAttacker(state, owner, attacker->owner, agent->type->score * 3 / 5);
 		}
 	}
 	sendAgentEvent(state, GameEventType::AgentUnconscious, true);
@@ -5474,8 +5523,8 @@ bool BattleUnit::useItem(GameState &state, sp<AEquipment> item)
 		case AEquipmentType::Type::Teleporter:
 			return false;
 		// Items that do nothing via an explicit "use" action.
-		// CloakingField and DisruptorShield are passive: both are bound (docs/original-game/
-		// findings/B3-G1-wounds-gadgets.md) as per-tick effects driven off simply being worn
+		// CloakingField and DisruptorShield are passive: both take effect simply by being
+		// worn or held
 		// (see BattleUnit::updateCloak / BattleUnit::updateDisruptorShield), not a triggered
 		// action, so returning false here is correct rather than "not yet implemented".
 		case AEquipmentType::Type::AlienDetector:
@@ -5546,13 +5595,14 @@ bool BattleUnit::useMedikit(GameState &state, BodyPart part)
 			LogWarning("Notify unsufficient TU for medikit");
 			return false;
 		}
+		// TACP 0x3FE15: only real time gives health back
 		fatalWounds[part]--;
-		agent->modified_stats.health += 5;
 	}
-	else
+	else if (!isHealing || healingBodyPart != part)
 	{
 		isHealing = true;
 		healingBodyPart = part;
+		healingTicksAccumulated = 0;
 	}
 	return true;
 }

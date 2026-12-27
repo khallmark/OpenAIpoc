@@ -1039,7 +1039,7 @@
     <key>AGENTTYPE_X-COM_BASE_TURRET_LASER</key>
     <value>
       <id>AGENTTYPE_X-COM_BASE_TURRET_LASER</id>
-      <name>X-COM Laser Base Turret</name>
+      <name>X-COM Plasma Base Turret</name>
       <role>Soldier</role>
       <possible_genders>
         <entry>Male</entry>
@@ -1091,6 +1091,7 @@
       <bodyType>AGENTBODYTYPE_BASE_TURRET</bodyType>
       <appearance_count>1</appearance_count>
       <immuneToFatalWounds>true</immuneToFatalWounds>
+      <hitLayout>Creature</hitLayout>
       <image_packs>
         <entry>
           <entry>
@@ -1105,30 +1106,30 @@
       <armor>
         <entry>
           <key>Legs</key>
-          <value>0</value>
+          <value>35</value>
         </entry>
         <entry>
           <key>Body</key>
-          <value>0</value>
+          <value>35</value>
         </entry>
         <entry>
           <key>LeftArm</key>
-          <value>0</value>
+          <value>35</value>
         </entry>
         <entry>
           <key>RightArm</key>
-          <value>0</value>
+          <value>35</value>
         </entry>
         <entry>
           <key>Helmet</key>
-          <value>0</value>
+          <value>35</value>
         </entry>
       </armor>
       <damage_modifier>DAMAGEMODIFIER_GUN_EMPLACEMENT</damage_modifier>
-      <equipment_layout>AGENTEQUIPMENTLAYOUT_BUILTIN</equipment_layout>
+      <equipment_layout>AGENTEQUIPMENTLAYOUT_FULL</equipment_layout>
       <aiType>Loner</aiType>
       <score>0</score>
-      <built_in_weapon_right>AEQUIPMENTTYPE_X-COM_BASE_TURRET_LASER</built_in_weapon_right>
+      <built_in_weapon_right>AEQUIPMENTTYPE_MEGAPOL_PLASMA_GUN</built_in_weapon_right>
     </value>
   </entry>
   <entry>
@@ -1188,6 +1189,7 @@
       <bodyType>AGENTBODYTYPE_BASE_TURRET</bodyType>
       <appearance_count>1</appearance_count>
       <immuneToFatalWounds>true</immuneToFatalWounds>
+      <hitLayout>Creature</hitLayout>
       <image_packs>
         <entry>
           <entry>
@@ -1202,30 +1204,30 @@
       <armor>
         <entry>
           <key>Legs</key>
-          <value>0</value>
+          <value>35</value>
         </entry>
         <entry>
           <key>Body</key>
-          <value>0</value>
+          <value>35</value>
         </entry>
         <entry>
           <key>LeftArm</key>
-          <value>0</value>
+          <value>35</value>
         </entry>
         <entry>
           <key>RightArm</key>
-          <value>0</value>
+          <value>35</value>
         </entry>
         <entry>
           <key>Helmet</key>
-          <value>0</value>
+          <value>35</value>
         </entry>
       </armor>
       <damage_modifier>DAMAGEMODIFIER_GUN_EMPLACEMENT</damage_modifier>
-      <equipment_layout>AGENTEQUIPMENTLAYOUT_BUILTIN</equipment_layout>
+      <equipment_layout>AGENTEQUIPMENTLAYOUT_FULL</equipment_layout>
       <aiType>Loner</aiType>
       <score>0</score>
-      <built_in_weapon_right>AEQUIPMENTTYPE_X-COM_BASE_TURRET_DISRUPTOR</built_in_weapon_right>
+      <built_in_weapon_right>AEQUIPMENTTYPE_DISRUPTOR_GUN</built_in_weapon_right>
     </value>
   </entry>
 </agent_types>

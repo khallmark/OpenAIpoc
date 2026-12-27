@@ -89,6 +89,7 @@ const cases = [
   ["a large texture", "megapol", (j) => { info(j).kind = "pod"; }, /1024 x 1024, limit 512/],
   ["no game entry", "m4000", (j) => { info(j).covers = []; }, /covers no game data/],
   ["a missing socket", "m4000", (j) => { node(j, "muzzle").name = "barrel"; }, /no socket muzzle/],
+  ["a weapon for both hands without a point for the left", "m4000", (j) => { node(j, "support").name = "rest"; }, /no socket support/],
   ["a weapon that points backwards", "m4000", (j) => { node(j, "muzzle").translation[2] *= -1; }, /along \+Z/],
   ["a missing craft slot", "valkyrie-interceptor", (j) => { node(j, "slot_01").name = "slot_09"; }, /no socket slot_01/],
   ["a mirrored node", "sd-elite", (j) => { node(j, "booster_l").scale = [-1, 1, 1]; }, /scaled or mirrored/],
@@ -500,10 +501,19 @@ test("cloth lasts as long as its clip", () => {
   assert.match(together(new Map([["humanoid-clips", clips], ["civilian-female-2", dress]])).join(), /cloth of walk lasts/);
 });
 
-test("a damaged variant keeps the sockets of its base", () => {
-  const a = check(file("valkyrie-interceptor"), "valkyrie-interceptor").info, b = check(file("valkyrie-interceptor.damaged"), "valkyrie-interceptor.damaged").info;
-  b.socketsAt.slot_00[12] += 1;
-  assert.match(together(new Map([["valkyrie-interceptor", a], ["b", b]])).join(), /slot_00 moved/);
+test("a damaged variant keeps the sockets and the hidden mounts of its base", () => {
+  const read_ = (id) => check(file(id), id).info, both = (change) => {
+    const b = read_("valkyrie-interceptor.damaged");
+    change(b);
+    return together(new Map([["valkyrie-interceptor", read_("valkyrie-interceptor")], ["b", b]])).join();
+  };
+  assert.equal(both(() => {}), "");
+  assert.match(both((b) => { b.socketsAt.slot_00[12] += 1; }), /slot_00 moved/);
+  // The fire of an engine inside the hull leaves by this point.
+  assert.match(both((b) => { b.socketsAt.exhaust[14] += 1; }), /exhaust moved/);
+  // The game swaps to this hull below half health; the engine must stay inside it.
+  assert.match(both((b) => { delete b.hidden; }), /mounts inside the hull differ/);
+  assert.match(both((b) => { b.hidden = ["slot_00"]; }), /mounts inside the hull differ/);
 });
 
 test("repeated modules share one mesh", () => {
@@ -525,6 +535,25 @@ test("the page lists every prop", async () => {
   assert.deepEqual([...shown].filter((id) => !models.has(id)), []);
 });
 
+test("every planter box stands as in its sprite", async () => {
+  // The angle on the tile at which the foot of each box fits its sprite. A square looks the same after a quarter turn.
+  const stands = { "06F177": 54, "30F113": 54, "06F182": 54, "30F119": 54, "06F179": 62, "30F116": 72 };
+  const { default: families } = await import("../ground/props/plants.js"), { default: planters } = await import("../ground/props/enhanced/planters.js");
+  const { readModel } = await import("../ground/library.js"), { tags } = families.find((f) => f.name === planters.name);
+  assert.deepEqual(Object.keys(planters.models).sort(), Object.keys(tags).sort());
+  for (const [tag, id] of Object.entries(planters.models)) {
+    const glb = file(id), { faces } = readModel(glb.buffer.slice(glb.byteOffset, glb.byteOffset + glb.length));
+    const points = faces.flatMap((f) => f.corners.map((c) => c.at)), floor = Math.min(...points.map((p) => p[2]));
+    // The four posts reach the floor. Their outer corners are the farthest points there.
+    const foot = points.filter((p) => p[2] < floor + 0.01).map(([x, y]) => [Math.hypot(x, y), Math.atan2(y, x) * 180 / Math.PI]);
+    const reach = Math.max(...foot.map(([far]) => far)), corners = foot.filter(([far]) => far > reach - 0.02);
+    for (const [, angle] of corners) {
+      const off = (((angle - 45 + tags[tag].yaw - (stands[tag] ?? 0)) % 90) + 135) % 90 - 45;
+      assert.ok(Math.abs(off) < 1, `${tag} ${id}: the box stands ${off.toFixed(1)} degrees off`);
+    }
+  }
+});
+
 test("the checklist agrees with the models", () => {
   const rows = JSON.parse(readFileSync(new URL("checklist.json", import.meta.url))), { models } = all();
   for (const [id, m] of models) if (!m.variantOf && !["clips", "prop"].includes(m.kind)) for (const key of m.covers) {
@@ -537,4 +566,209 @@ test("the checklist agrees with the models", () => {
     for (const id of r.looks ?? [r.model ?? "megapol"]) assert.ok(models.has(id), r.key);
     assert.equal(Boolean(r.damaged), models.has(`${r.model}.damaged`), r.key);
   }
+});
+
+// What this measures: each engine the game allows in a drawn engine mount is
+// put there, and every edge of the engine that passes through a face of the
+// hull is counted when nothing of the hull lies between that crossing and an
+// eye straight to the left, right, above or below. So it finds a hull that
+// cuts through an engine in plain sight, as the Valkyrie's tail did.
+// It does not prove that an engine is covered: one that touches no face of the
+// hull, one that only a hull edge enters, and a cut that shows only from a
+// slanted view all pass. A count is of crossings, not of holes or pixels.
+// A mount in `hidden` is never fitted here, because no viewer draws its item;
+// ground/units.test.mjs and the validator's rule for variants keep that so.
+// Listed: mounts whose fitted engine is meant to stand in the open.
+const CRADLE = { slot_00: { "SD Special": "rides in an open cradle on the roof, with a ring and a pipe through it" } };
+const OPEN_MOUNTS = { "space-liner": CRADLE, "space-liner.damaged": CRADLE };
+test("no hull cuts through an engine in a drawn mount where it shows from the side, above or below", () => {
+  const kit = JSON.parse(readFileSync(new URL("../vehicles/loadouts.json", import.meta.url)));
+  const named = new Map(JSON.parse(readFileSync(new URL("checklist.json", import.meta.url))).map((r) => [r.name, r.model]));
+  const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const move = (m, [x, y, z]) => [0, 1, 2].map((i) => m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i]);
+  // Sockets only turn and move, so the way back is the transpose.
+  const back = (m, p) => { const d = minus(p, m.slice(12, 15)); return [0, 4, 8].map((c) => dot(m.slice(c, c + 3), d)); };
+  const open = (id) => {
+    const f = parse(file(id)), s = scene(f.json), faces = [];
+    f.json.nodes.forEach((n, k) => {
+      // The flame is light, not metal.
+      if (n.mesh === undefined || !s.world[k] || /^flame/.test(n.name)) return;
+      for (const p of f.json.meshes[n.mesh].primitives) {
+        const at = read(f, p.attributes.POSITION).data, corners = read(f, p.indices).data, point = (i) => move(s.world[k], at.subarray(i * 3, i * 3 + 3));
+        for (let i = 0; i < corners.length; i += 3) faces.push([point(corners[i]), point(corners[i + 1]), point(corners[i + 2])]);
+      }
+    });
+    return { info: info(f.json), faces, socket: (name) => s.world[s.names.get(name)] };
+  };
+  /** Where the segment from o to e passes through a face, from 0 to 1, or -1. */
+  const pierce = (o, e, [a, b, c]) => {
+    const d = minus(e, o), e1 = minus(b, a), e2 = minus(c, a), p = cross(d, e2), det = dot(e1, p);
+    if (Math.abs(det) < 1e-12) return -1;
+    const s = minus(o, a), u = dot(s, p) / det, q = cross(s, e1), v = dot(d, q) / det, t = dot(e2, q) / det;
+    return u >= 0 && v >= 0 && u + v <= 1 && t > 0 && t < 1 ? t : -1;
+  };
+  /** The faces of a hull by the cells of half a unit that they touch. */
+  const sort = (faces) => {
+    const cells = new Map(), cell = (v) => Math.floor(v * 2), span = (lo, hi, each) => {
+      for (let x = cell(lo[0]); x <= cell(hi[0]); x++) for (let y = cell(lo[1]); y <= cell(hi[1]); y++) for (let z = cell(lo[2]); z <= cell(hi[2]); z++) each(`${x},${y},${z}`);
+    };
+    const box = (points) => [0, 1].map((top) => [0, 1, 2].map((k) => Math[top ? "max" : "min"](...points.map((p) => p[k]))));
+    faces.forEach((f) => span(...box(f), (key) => cells.get(key)?.push(f) ?? cells.set(key, [f])));
+    return (o, e) => { const near = new Set(); span(...box([o, e]), (key) => cells.get(key)?.forEach((f) => near.add(f))); return [...near]; };
+  };
+  const shown = [];
+  // The damaged hull is drawn in the game below half health, with the same equipment.
+  const hulls = Object.entries(kit.vehicles).flatMap(([name, craft]) => [named.get(name), `${named.get(name)}.damaged`].filter((id) => id && existsSync(new URL(`glb/${id}.glb`, import.meta.url))).map((id) => [id === named.get(name) ? name : `damaged ${name}`, craft, id]));
+  assert.ok(hulls.some(([, , id]) => id.endsWith(".damaged")));
+  for (const [name, craft, id] of hulls) {
+    const hull = open(id);
+    const mounts = craft.slots.map(([type, , , w, h, fitted], i) => ({ type, w, h, fitted, slot: `slot_${String(i).padStart(2, "0")}` }))
+      .filter((m) => m.type === "engine" && hull?.info.slots?.[m.slot] && !hull.info.hidden?.includes(m.slot));
+    if (!mounts.length) continue;
+    const near = sort(hull.faces), size = Math.max(...hull.faces.flat(2).map(Math.abs)) * 3;
+    for (const { slot, w, h, fitted } of mounts) {
+      // Only X-COM's craft can be refitted. The others keep what they were built with.
+      const fits = craft.refit ? Object.keys(kit.items).filter((n) => { const [type, where, iw, ih] = kit.items[n]; return type === "engine" && where !== (craft.ground ? "air" : "ground") && iw <= w && ih <= h; }) : [fitted];
+      for (const item of fits) {
+        if (OPEN_MOUNTS[id]?.[slot]?.[item]) continue;
+        const engine = open(named.get(item)), to = (p) => move(hull.socket(slot), back(engine.socket("mount"), p));
+        let cuts = 0;
+        for (const face of engine.faces.map((f) => f.map(to))) for (let k = 0; k < 3; k++) {
+          const o = face[k], e = face[(k + 1) % 3];
+          for (const f of near(o, e)) {
+            const t = pierce(o, e, f);
+            if (t < 0) continue;
+            const at = o.map((v, i) => v + (e[i] - v) * t);
+            // Library axes: Z runs along the craft, so these four look across it.
+            if ([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]].some((d) => { const from = at.map((v, i) => v + d[i] * 0.02), far = at.map((v, i) => v + d[i] * size); return near(from, far).every((g) => pierce(from, far, g) < 0); })) cuts++;
+          }
+        }
+        if (cuts) shown.push(`${item} in the ${name}: the hull cuts it in ${cuts} places that show`);
+      }
+    }
+  }
+  assert.deepEqual(shown, []);
+});
+
+/** The triangles of a model's full level in its own axes, without glass. */
+const solid = (id) => {
+  const f = parse(file(id)), s = scene(f.json), faces = [];
+  const move = (m, x, y, z) => [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]];
+  f.json.nodes.forEach((n, k) => {
+    if (n.mesh === undefined || !s.world[k]) return;
+    for (const p of f.json.meshes[n.mesh].primitives) {
+      if (f.json.materials[p.material].alphaMode === "BLEND") continue;
+      const at = read(f, p.attributes.POSITION).data, corners = read(f, p.indices).data, point = (i) => move(s.world[k], at[i * 3], at[i * 3 + 1], at[i * 3 + 2]);
+      for (let i = 0; i < corners.length; i += 3) faces.push([point(corners[i]), point(corners[i + 1]), point(corners[i + 2])]);
+    }
+  });
+  return faces;
+};
+/** Square units of faces seen from behind by an eye far away at this yaw and
+ *  pitch in degrees, where no face seen from the front lies before them. The
+ *  model is drawn at `fine` samples to a unit; a back within `thin` units of a
+ *  front is the other side of a plate, not a hole. */
+const insideSeen = (faces, yaw, pitch, fine = 16, thin = 0.03) => {
+  const turn = yaw * Math.PI / 180, tilt = pitch * Math.PI / 180, cy = Math.cos(turn), sy = Math.sin(turn), cp = Math.cos(tilt), sp = Math.sin(tilt), eye = [sy * cp, sp, cy * cp], right = [cy, 0, -sy], up = [-sy * sp, cp, -cy * sp];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], flat = faces.map((t) => t.map((p) => [dot(p, right) * fine, dot(p, up) * fine, dot(p, eye)]));
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const t of flat) for (const [x, y] of t) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  x0 = Math.floor(x0) - 1; y0 = Math.floor(y0) - 1;
+  const w = Math.ceil(x1) - x0 + 2, h = Math.ceil(y1) - y0 + 2, front = new Float32Array(w * h).fill(-Infinity), back = new Float32Array(w * h).fill(-Infinity);
+  for (const [a, b, c] of flat) {
+    // Counter-clockwise towards the eye is the outside of a face.
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]), near = area > 0 ? front : back;
+    if (Math.abs(area) < 1e-9) continue;
+    const span = (k, low, size) => [Math.max(0, Math.ceil(Math.min(a[k], b[k], c[k]) - low - 0.5)), Math.min(size - 1, Math.floor(Math.max(a[k], b[k], c[k]) - low - 0.5))];
+    const [xa, xb] = span(0, x0, w), [ya, yb] = span(1, y0, h);
+    for (let y = ya; y <= yb; y++) for (let x = xa; x <= xb; x++) {
+      const px = x + x0 + 0.5, py = y + y0 + 0.5;
+      const u = ((b[0] - px) * (c[1] - py) - (c[0] - px) * (b[1] - py)) / area, v = ((c[0] - px) * (a[1] - py) - (a[0] - px) * (c[1] - py)) / area;
+      if (u < 0 || v < 0 || u + v > 1) continue;
+      const depth = u * a[2] + v * b[2] + (1 - u - v) * c[2];
+      if (depth > near[y * w + x]) near[y * w + x] = depth;
+    }
+  }
+  let shown = 0;
+  for (let i = 0; i < w * h; i++) if (back[i] > front[i] + thin) shown++;
+  return shown / (fine * fine);
+};
+
+// A hull is one skin, drawn from outside only. Where it is left open, the web
+// viewers show a hole and the game, which draws both sides, the unlit inside.
+// Each hull is looked at with no equipment, from above, below and eight sides
+// at five heights. The limit is in square units of one view: a closed hull
+// leaves under 0.04 where two skins pass through each other.
+const HOLE = 0.05;
+const LOOKS = [[0, 89], [0, -89], ...[60, 30, 0, -25, -60].flatMap((pitch) => [0, 45, 90, 135, 180, 225, 270, 315].map((yaw) => [yaw, pitch]))];
+// Hulls that still show this much of their inside in their worst view, measured
+// when the Hawk, the Griffon and the civilian car were closed (25.09, 2.13 and
+// 0.08 before). None may get worse, and one that is closed must leave this list.
+const UNSEALED = {
+  "space-liner": 0.2, "space-liner.damaged": 0.2, "valkyrie-interceptor": 0.14, "valkyrie-interceptor.damaged": 0.14,
+  "alien-battleship.damaged": 0.14, stormdog: 0.1,
+};
+test("an empty hull does not show its inside", () => {
+  const open = [];
+  for (const [id, { kind }] of all().models) {
+    if (!["craft", "ufo"].includes(kind)) continue;
+    const faces = solid(id), worst = LOOKS.map(([yaw, pitch]) => [insideSeen(faces, yaw, pitch), yaw, pitch]).sort((a, b) => b[0] - a[0])[0];
+    const limit = UNSEALED[id] ?? HOLE;
+    if (worst[0] > limit) open.push(`${id}: ${worst[0].toFixed(2)} square units of its inside show from yaw ${worst[1]}, pitch ${worst[2]}; limit ${limit}`);
+    else if (id in UNSEALED && worst[0] <= HOLE) open.push(`${id}: closed now, take it out of UNSEALED`);
+  }
+  assert.deepEqual(open, []);
+});
+
+test("a weapon that says one hand holds it may leave out the point for the other", () => {
+  assert.equal(broken("m4000", (j) => { node(j, "support").name = "rest"; info(j).hands = 1; }), "");
+  assert.match(broken("m4000", (j) => { node(j, "muzzle").name = "barrel"; info(j).hands = 1; }), /no socket muzzle/);
+});
+
+// The checklist carries the game's own count of hands for each item.
+test("a model has a point for the left hand when the game holds it in both, and only then if it says so", () => {
+  const rows = JSON.parse(readFileSync(new URL("checklist.json", import.meta.url))), wrong = [];
+  for (const [id, m] of all().models) {
+    const mine = rows.filter((r) => r.model === id);
+    if (m.space !== "ground" || !["weapon", "item"].includes(m.kind) || !mine.length) continue;
+    const both = mine.some((r) => r.hands === 2), has = Boolean(node(parse(file(id)).json, "support"));
+    if (both && !has) wrong.push(`${id}: held in both hands, but has no support point`);
+    if (m.hands !== undefined && m.hands !== (both ? 2 : 1)) wrong.push(`${id}: says ${m.hands} hands, the game ${both ? 2 : 1}`);
+    if (m.hands === 1 && has) wrong.push(`${id}: says one hand, but has a support point`);
+  }
+  assert.deepEqual(wrong, []);
+});
+
+// steady() sends the left hand to the support point of the weapon in every clip
+// that uses both hands. A point that the arm cannot reach cleanly throws the
+// elbow from one side to the other between two frames. Largest turn of the left
+// upper arm in one frame at 60 a second; a hand reaching for a rifle turns it
+// 16 degrees at most.
+test("no weapon throws the left elbow about from one frame to the next", async (t) => {
+  const { T, load, attach, play, steady } = await openStage(t), jumps = [];
+  const weapons = listed("glb").filter((id) => { const json = parse(file(id)).json; return json.scenes[0].extras.openapoc.space === "ground" && node(json, "grip") && (node(json, "support") || node(json, "muzzle")); });
+  assert.ok(weapons.length >= 19 && weapons.includes("mind-bender") && weapons.includes("forceweb"));
+  for (const suit of ["xcom-disruptor", "marsec", "megapol"]) {
+    const model = await load(suit), at = (name) => model.root.getObjectByName(name).getWorldPosition(new T.Vector3());
+    for (const name of weapons) {
+      const held = attach(model, "grip_r", await load(name), "grip");
+      for (const { name: clip } of model.clips) {
+        const duration = play(model, clip), frames = Math.max(2, Math.round(duration * 60));
+        if (!model.twoHanded) continue;
+        let last, worst = 0, where = 0;
+        for (let i = 0; i <= frames; i++) {
+          model.mixer.setTime((i / frames) * duration * 0.99999);
+          steady(model);
+          model.root.updateMatrixWorld(true);
+          const arm = at("forearm_l").sub(at("upperarm_l")).normalize(), turn = last ? T.MathUtils.radToDeg(arm.angleTo(last)) : 0;
+          if (turn > worst) [worst, where] = [turn, i];
+          last = arm;
+        }
+        if (worst > 25) jumps.push(`${suit} ${clip} with ${name}: the left upper arm turns ${worst.toFixed(0)} degrees at frame ${where} of ${frames}`);
+      }
+      held.removeFromParent();
+    }
+  }
+  assert.deepEqual(jumps, []);
 });

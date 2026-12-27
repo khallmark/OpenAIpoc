@@ -1,7 +1,7 @@
 // Structural collapse in the battlescape and the city, on small synthetic maps and without
 // rendering.
-// The expected counts record OpenApoc's current rules. They are the control for later work on the
-// original game's rules, so a change here is a change in what falls.
+// The expected counts record what falls by OpenApoc's own rules and by the original game's, so a
+// change here is a change in what falls.
 #include "framework/configfile.h"
 #include "framework/framework.h"
 #include "game/state/battle/battle.h"
@@ -28,6 +28,7 @@
 #include "game/state/tilemap/tileobject_scenery.h"
 #include "test_helpers.h"
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <random>
 #include <set>
@@ -65,6 +66,7 @@ StateRef<BattleMapPartType> partType(Type type, bool bedrock)
 		entry->floor = type == Type::Ground;
 		entry->height = 1;
 		entry->size = 6;
+		entry->damageModifier = {g_state.get(), "DAMAGEMODIFIER_TERRAIN_1_"};
 	}
 	StateRef<BattleMapPartType> ref{g_state.get(), id};
 	// Bedrock breaks into itself, so landing debris never opens the bottom of the map.
@@ -119,12 +121,14 @@ struct Result
 	std::vector<std::tuple<int, Key, bool>> trace;
 	// Which parts each part held up before the cut.
 	std::vector<std::set<std::pair<Vec3<int>, Type>>> links;
+	std::deque<Battle::Break> breaks;
 	bool settled = false;
 };
 
 // Destroys the cut parts in one tick and runs the battle until nothing moves. heapSeed changes only
 // the addresses of the parts, never the order in which the battle holds them.
-Result collapse(const std::set<Key> &layout, const std::vector<Key> &cuts, unsigned heapSeed = 0)
+Result collapse(const std::set<Key> &layout, const std::vector<Key> &cuts, unsigned heapSeed = 0,
+                bool original = false)
 {
 	constexpr Vec3<int> size{16, 16, 5};
 	constexpr int maxTicks = 1200;
@@ -180,7 +184,9 @@ Result collapse(const std::set<Key> &layout, const std::vector<Key> &cuts, unsig
 		battle->map->addObjectToMap(parts[i]);
 	}
 	replaced.clear();
-	battle->initialMapPartLinkUp();
+	battle->originalCollapse = original;
+	if (!original)
+		battle->initialMapPartLinkUp();
 
 	Result result;
 	for (auto &part : parts)
@@ -196,7 +202,7 @@ Result collapse(const std::set<Key> &layout, const std::vector<Key> &cuts, unsig
 	for (int tick = 1; tick <= maxTicks && !result.settled; tick++)
 	{
 		battle->update(*g_state, 1);
-		result.settled = true;
+		result.settled = battle->collapseChecks.empty();
 		for (size_t i = ground; i < keys.size(); i++)
 		{
 			const auto &part = *parts[i];
@@ -217,6 +223,7 @@ Result collapse(const std::set<Key> &layout, const std::vector<Key> &cuts, unsig
 	for (size_t i = ground; i < keys.size(); i++)
 		if (!fell[i] && !gone[i])
 			result.standing.insert(keys[i]);
+	result.breaks = battle->breaks;
 	g_state->current_battle = nullptr;
 	return result;
 }
@@ -227,21 +234,24 @@ struct Scene
 	std::set<Key> parts;
 	std::vector<Key> cuts;
 	size_t standing;
+	// What stands in the original game, from running its own code on the same map.
+	size_t original;
 };
 
 std::vector<Scene> scenes()
 {
 	return {
-	    {"span, one post cut", span(), {post(4, 6, 0)}, 3},
-	    {"span, both posts cut", span(), {post(4, 6, 0), post(8, 6, 0)}, 0},
-	    {"slab, one corner cut", cornerSlab(), {post(4, 4, 0)}, 23},
+	    {"span, one post cut", span(), {post(4, 6, 0)}, 3, 2},
+	    {"span, both posts cut", span(), {post(4, 6, 0), post(8, 6, 0)}, 0, 0},
+	    {"slab, one corner cut", cornerSlab(), {post(4, 4, 0)}, 23, 39},
 	    {"slab, all corners cut",
 	     cornerSlab(),
 	     {post(4, 4, 0), post(9, 4, 0), post(4, 9, 0), post(9, 9, 0)},
+	     0,
 	     0},
-	    {"tower, ground posts cut", tower(), {post(4, 4, 0), post(4, 5, 0), post(4, 6, 0)}, 27},
-	    {"tower, top posts cut", tower(), {post(4, 4, 2), post(4, 5, 2), post(4, 6, 2)}, 51},
-	    {"doubled, posts cut", doubled(), {post(4, 6, 0), post(5, 6, 0)}, 22},
+	    {"tower, ground posts cut", tower(), {post(4, 4, 0), post(4, 5, 0), post(4, 6, 0)}, 27, 18},
+	    {"tower, top posts cut", tower(), {post(4, 4, 2), post(4, 5, 2), post(4, 6, 2)}, 51, 27},
+	    {"doubled, posts cut", doubled(), {post(4, 6, 0), post(5, 6, 0)}, 22, 22},
 	};
 }
 
@@ -279,16 +289,104 @@ bool test_severed_supports()
 	return true;
 }
 
+// A loop of floors, each resting only on its neighbours, with one corner on a post.
+std::set<Key> loop()
+{
+	std::set<Key> parts{post(4, 4, 0), post(4, 4, 1)};
+	for (int x = 4; x <= 8; x++)
+		for (int y = 4; y <= 8; y++)
+			if (x != 6 || y != 6)
+				parts.insert(slab(x, y, 2));
+	return parts;
+}
+
+bool test_original_rules()
+{
+	for (const auto &scene : scenes())
+	{
+		const auto intact = collapse(scene.parts, {}, 0, true);
+		TEST_CHECK(intact.trace.empty(), "{0}: fell without a cut", scene.name);
+		const auto result = collapse(scene.parts, scene.cuts, 0, true);
+		TEST_CHECK(result.settled, "{0}: parts were still falling at the end", scene.name);
+		TEST_CHECK(result.standing.size() == scene.original,
+		           "{0}: {1} parts stand, the original leaves {2}", scene.name,
+		           result.standing.size(), scene.original);
+	}
+	// Floors can hold each other up until something near them breaks.
+	TEST_CHECK(collapse(loop(), {}, 0, true).standing == loop(), "The loop fell without a cut");
+	TEST_CHECK(collapse(loop(), {slab(8, 8, 2)}, 0, true).standing ==
+	               std::set<Key>({post(4, 4, 0), post(4, 4, 1), slab(4, 4, 2)}),
+	           "The cut loop should fall up to its post");
+	return true;
+}
+
+// Drops one floor onto another, both held only by a post, and says whether the lower one broke.
+bool breaksFloorBelow(int size, int constitution, int levels)
+{
+	auto slabType = partType(Type::Ground, false);
+	const auto [usualSize, usualConstitution] = std::pair{slabType->size, slabType->constitution};
+	slabType->size = size;
+	slabType->constitution = constitution;
+	std::set<Key> parts{post(6, 6, 0), slab(6, 6, 1)};
+	for (int z = 1; z <= levels; z++)
+		parts.insert(post(6, 6, z));
+	parts.insert(slab(6, 6, levels + 1));
+	const auto standing = collapse(parts, {post(6, 6, levels)}, 0, true).standing;
+	slabType->size = usualSize;
+	slabType->constitution = usualConstitution;
+	return !standing.count(slab(6, 6, 1));
+}
+
+bool test_original_landing_damage()
+{
+	// The original deals size * 4 * speed, give or take a fifth. The speed is 6 after a fall of
+	// one level and 10 after three.
+	TEST_CHECK(breaksFloorBelow(6, 115, 1), "A heavy floor must break the floor one level below");
+	TEST_CHECK(!breaksFloorBelow(6, 173, 1), "A strong floor must hold a fall of one level");
+	TEST_CHECK(!breaksFloorBelow(2, 60, 1), "A light floor must not break a stronger one");
+	TEST_CHECK(breaksFloorBelow(6, 173, 3), "A longer fall must do more damage");
+	TEST_CHECK(!breaksFloorBelow(60, 255, 3), "Nothing breaks a part of strength 255");
+	return true;
+}
+
+bool test_breaks_are_recorded()
+{
+	// Cut parts break where they stood. The rest break once each, at the bottom of their fall.
+	const std::vector<Key> cuts{post(4, 6, 0), post(8, 6, 0)};
+	for (const bool original : {false, true})
+	{
+		const auto result = collapse(span(), cuts, 0, original);
+		size_t lost = 0, cut = 0, fell = 0;
+		for (const auto &[tick, key, destroyed] : result.trace)
+			lost += destroyed;
+		unsigned id = 0;
+		for (const auto &part : result.breaks)
+		{
+			TEST_CHECK(part.id == ++id, "Break {0} is numbered {1}", id, part.id);
+			TEST_CHECK(!part.blast, "Nothing exploded here");
+			if (part.type == partType(Type::Ground, true).id)
+				continue;
+			(part.fell ? fell : cut)++;
+			TEST_CHECK(part.position.z < 1, "A part broke at height {0}", part.position.z);
+		}
+		TEST_CHECK(cut == cuts.size() && cut + fell == lost,
+		           "{0} parts were lost, but {1} were cut and {2} fell", lost, cut, fell);
+	}
+	return true;
+}
+
 bool test_collapse_ignores_memory_layout()
 {
 	for (const auto &scene : scenes())
 	{
 		const auto expected = collapse(scene.parts, scene.cuts);
+		const auto original = collapse(scene.parts, scene.cuts, 0, true);
 		int different = 0;
 		for (unsigned seed = 1; seed <= 40; seed++)
 		{
 			const auto other = collapse(scene.parts, scene.cuts, seed);
 			different += other.trace != expected.trace || other.links != expected.links;
+			different += collapse(scene.parts, scene.cuts, seed, true).trace != original.trace;
 		}
 		TEST_CHECK(!different, "{0}: {1} of 40 memory layouts changed the collapse", scene.name,
 		           different);
@@ -302,13 +400,16 @@ struct CityResult
 	std::vector<std::tuple<int, Vec3<int>, bool>> trace;
 	std::vector<std::set<Vec3<int>>> links;
 	std::set<Vec3<int>> lost;
+	std::map<Vec3<int>, UString> standing;
 	bool settled = false;
 };
 
 // The same for blocks of city scenery, which stand on a solid level 1.
 CityResult cityCollapse(const std::vector<Vec3<int>> &layout, const std::vector<Vec3<int>> &cuts,
-                        unsigned heapSeed = 0)
+                        unsigned heapSeed = 0, bool original = false,
+                        const std::function<void(City &)> &afterwards = {})
 {
+	config().set("OpenApoc.NewFeature.OriginalCollapse", original);
 	constexpr Vec3<int> size{12, 12, 8};
 	constexpr int maxTicks = 1200;
 	const UString cityId = "CITYMAP_COLLAPSE", typeId = "CITYTILE_COLLAPSE_BLOCK";
@@ -371,7 +472,7 @@ CityResult cityCollapse(const std::vector<Vec3<int>> &layout, const std::vector<
 	for (int tick = 1; tick <= maxTicks && !result.settled; tick++)
 	{
 		city->update(*g_state, 1);
-		result.settled = true;
+		result.settled = city->collapseQueue.empty() && city->fallingColumns.empty();
 		for (size_t i = ground; i < parts.size(); i++)
 		{
 			const auto &part = *parts[i];
@@ -391,6 +492,11 @@ CityResult cityCollapse(const std::vector<Vec3<int>> &layout, const std::vector<
 				result.settled = false;
 		}
 	}
+	for (const auto &part : city->scenery)
+		if (part->tileObject && !part->falling)
+			result.standing[part->currentPosition] = part->type.id;
+	if (afterwards)
+		afterwards(*city);
 	g_state->cities.erase(cityId);
 	return result;
 }
@@ -426,18 +532,91 @@ bool test_city_collapse()
 	return true;
 }
 
+std::vector<Vec3<int>> pillar(int x, int top)
+{
+	std::vector<Vec3<int>> parts;
+	for (int z = 2; z <= top; z++)
+		parts.push_back({x, 5, z});
+	return parts;
+}
+
+// Every part here weighs 10 and breaks when hit with more than 20.
+bool test_city_original_rules()
+{
+	const UString rubble = "CITYTILE_CITYMAP_";
+	TEST_CHECK(cityCollapse(hubAndArms(), {}, 0, true).trace.empty(), "It fell without a cut");
+
+	// What hangs beside a gap goes too, so one tower takes all four arms and the hub with it. They
+	// are too light to hurt the other towers.
+	const auto hanging = cityCollapse(hubAndArms(), {{5, 3, 2}}, 0, true);
+	TEST_CHECK(hanging.settled, "The hanging parts were still falling at the end");
+	TEST_CHECK(
+	    hanging.lost ==
+	        std::set<Vec3<int>>(
+	            {{5, 3, 2}, {5, 3, 3}, {5, 3, 4}, {5, 4, 4}, {4, 5, 4}, {6, 5, 4}, {5, 6, 4}, hub}),
+	    "One tower down took {0} parts, expected 8", hanging.lost.size());
+
+	// Two parts land with 20, which the neighbour withstands. Three land with 30, which it doesn't.
+	for (const auto &[top, breaks, heap] :
+	     {std::tuple{4, false, "214"}, std::tuple{5, true, "213"}})
+	{
+		auto layout = pillar(5, top);
+		layout.push_back({6, 5, 2});
+		const auto result = cityCollapse(layout, {{5, 5, 2}}, 0, true);
+		TEST_CHECK(result.settled && result.lost.count({6, 5, 2}) == breaks,
+		           "A column of {0} must {1} what stands beside it", top - 2,
+		           breaks ? "break" : "spare");
+		const auto left = result.standing.find({5, 5, 2});
+		TEST_CHECK(left != result.standing.end() && left->second == rubble + heap,
+		           "A column of {0} left {1}, expected rubble {2}", top - 2,
+		           left == result.standing.end() ? "nothing" : left->second, heap);
+	}
+	return true;
+}
+
+bool test_city_rubble_is_repaired()
+{
+	bool rebuilt = false, cleared = false;
+	cityCollapse(pillar(5, 5), {{5, 5, 2}}, 0, true,
+	             [&](City &city)
+	             {
+		             const Vec3<int> home{5, 5, 2}, street{8, 8, 2};
+		             const StateRef<SceneryTileType> block{g_state.get(),
+		                                                   "CITYTILE_COLLAPSE_BLOCK"};
+		             city.initial_tiles[home] = block;
+		             auto stray = mksp<Scenery>();
+		             stray->city = {g_state.get(), city.id};
+		             stray->initialPosition = street;
+		             stray->becomeRubble({g_state.get(), "CITYTILE_CITYMAP_215"});
+		             city.scenery.push_back(stray);
+		             for (const auto &s : city.scenery)
+			             if (s->initialPosition.z == 1 || s->initialPosition.z > 2)
+				             city.initial_tiles[s->initialPosition] = block;
+
+		             city.repairScenery(*g_state, true);
+		             const auto part = city.map->getTile(home)->presentScenery;
+		             rebuilt = part && part->type == block && !part->rubble;
+		             cleared = !city.map->getTile(street)->presentScenery;
+	             });
+	TEST_CHECK(rebuilt, "The rubble of a building was not rebuilt");
+	TEST_CHECK(cleared, "The rubble on an open street was not cleared");
+	return true;
+}
+
 bool test_city_collapse_ignores_memory_layout()
 {
 	// Whichever arms the hub leans on, one of these cuts takes it down.
 	for (const auto &foot : {Vec3<int>{5, 3, 2}, {3, 5, 2}, {7, 5, 2}, {5, 7, 2}})
 	{
 		const auto expected = cityCollapse(hubAndArms(), {foot});
+		const auto original = cityCollapse(hubAndArms(), {foot}, 0, true);
 		int links = 0, falls = 0;
 		for (unsigned seed = 1; seed <= 40; seed++)
 		{
 			const auto other = cityCollapse(hubAndArms(), {foot}, seed);
 			links += other.links != expected.links;
 			falls += other.trace != expected.trace;
+			falls += cityCollapse(hubAndArms(), {foot}, seed, true).trace != original.trace;
 		}
 		TEST_CHECK(!links && !falls,
 		           "Tower at {0} cut: of 40 memory layouts, {1} changed the supports and {2} the "
@@ -466,8 +645,13 @@ int main(int argc, char **argv)
 	const int rc = runTestSuite({
 	    {"intact_structures_stand", test_intact_structures_stand},
 	    {"severed_supports", test_severed_supports},
+	    {"original_rules", test_original_rules},
+	    {"original_landing_damage", test_original_landing_damage},
+	    {"breaks_are_recorded", test_breaks_are_recorded},
 	    {"collapse_ignores_memory_layout", test_collapse_ignores_memory_layout},
 	    {"city_collapse", test_city_collapse},
+	    {"city_original_rules", test_city_original_rules},
+	    {"city_rubble_is_repaired", test_city_rubble_is_repaired},
 	    {"city_collapse_ignores_memory_layout", test_city_collapse_ignores_memory_layout},
 	});
 	g_state.reset();

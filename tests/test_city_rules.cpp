@@ -10,6 +10,7 @@
 #include "game/state/city/scenery.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vehiclemission.h"
+#include "game/state/city/vequipment.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/aequipmenttype.h"
 #include "game/state/rules/agenttype.h"
@@ -187,8 +188,8 @@ static bool test_purchase_deduct()
 	seller->purchase(state, buyer, item, 1);
 	TEST_REQUIRE(buyer->owner->balance == balanceBefore - price, "buyer balance {0}, expected {1}",
 	             buyer->owner->balance, balanceBefore - price);
-	TEST_REQUIRE(seller->balance == sellerBefore + price, "seller balance {0}, expected {1}",
-	             seller->balance, sellerBefore + price);
+	TEST_REQUIRE(seller->balance == sellerBefore, "seller balance {0}, expected {1}",
+	             seller->balance, sellerBefore);
 	TEST_REQUIRE(state.economy[item.id].currentStock == stockBefore - 1, "stock {0}, expected {1}",
 	             state.economy[item.id].currentStock, stockBefore - 1);
 	size_t cargoAfter = 0;
@@ -270,9 +271,8 @@ static bool test_cargo_expiry_refund()
 
 	TEST_REQUIRE(buyer->owner->balance == buyerBefore, "buyer balance {0}, expected refund to {1}",
 	             buyer->owner->balance, buyerBefore);
-	TEST_REQUIRE(seller->balance == sellerBefore + price,
-	             "seller balance {0}, expected to keep purchase credit {1}", seller->balance,
-	             sellerBefore + price);
+	TEST_REQUIRE(seller->balance == sellerBefore, "seller balance {0}, expected {1}",
+	             seller->balance, sellerBefore);
 	TEST_REQUIRE(state.economy[item.id].currentStock == stockBefore, "stock {0}, expected {1}",
 	             state.economy[item.id].currentStock, stockBefore);
 	return true;
@@ -588,24 +588,16 @@ static bool test_overspawn_invasion()
 	             mothership->city.id);
 	TEST_REQUIRE(mothershipsInHuman >= 1, "expected a human-city mothership");
 	TEST_REQUIRE(!invader->missions.empty(), "invading mothership has no missions");
-	bool sawInfiltrate = false;
-	bool sawAttackBuilding = false;
+	// UFO2P.EXE role 10: it brings an Overspawn. It does not infiltrate.
+	int drops = 0;
 	for (auto &m : invader->missions)
 	{
-		if (m.type == VehicleMission::MissionType::InfiltrateSubvert && m.subvert == false)
-		{
-			sawInfiltrate = true;
-		}
-		if (m.type == VehicleMission::MissionType::AttackBuilding)
-		{
-			sawAttackBuilding = true;
-		}
+		drops += m.type == VehicleMission::MissionType::DropOverspawn;
+		TEST_REQUIRE(m.type != VehicleMission::MissionType::InfiltrateSubvert &&
+		                 m.type != VehicleMission::MissionType::AttackBuilding,
+		             "Overspawn mothership has mission {0}", (int)m.type);
 	}
-	TEST_REQUIRE(sawInfiltrate,
-	             "Overspawn mothership has no InfiltrateSubvert (subvert=false); "
-	             "front={0} back={1}",
-	             (int)invader->missions.front().type, (int)invader->missions.back().type);
-	TEST_REQUIRE(!sawAttackBuilding, "Overspawn mothership was given AttackBuilding");
+	TEST_REQUIRE(drops == 1, "Overspawn mothership has {0} DropOverspawn missions", drops);
 	return true;
 }
 
@@ -1396,6 +1388,23 @@ static bool test_manufacture_type02_ammo_ids()
 	return true;
 }
 
+// UFO2P non-4 manufacturing_data records 31 and 32 at 0x140342: topics 54 and 55
+static bool test_dimension_missiles_need_both_topics()
+{
+	auto &state = *g_state;
+	for (const auto *id :
+	     {"MANUFACTURE_DIMENSION_MISSILE_LAUNCHER", "MANUFACTURE_DIMENSION_MISSILE"})
+	{
+		auto it = state.research.topics.find(id);
+		TEST_REQUIRE(it != state.research.topics.end(), "{0} missing", id);
+		TEST_CHECK(
+		    hasExactDep(*it->second, ResearchDependency::Type::All,
+		                {"RESEARCH_DIMENSION_MISSILE_LAUNCHER", "RESEARCH_DIMENSION_MISSILE"}),
+		    "{0} does not need both topics", id);
+	}
+	return true;
+}
+
 static bool test_manufacture_disruptor_armor_ids()
 {
 	auto &state = *g_state;
@@ -1768,52 +1777,6 @@ static bool test_detection_weights_from_exe()
 	return true;
 }
 
-static bool test_organic_factory_gates_ufo_growth()
-{
-	auto &state = *g_state;
-	Building *factory = nullptr;
-	for (auto &b : state.buildings)
-	{
-		if (b.second && b.second->function.id == "BUILDINGFUNCTION_ORGANIC_FACTORY")
-		{
-			factory = b.second.get();
-			break;
-		}
-	}
-	TEST_REQUIRE(factory != nullptr, "BUILDINGFUNCTION_ORGANIC_FACTORY missing");
-	TEST_REQUIRE(factory->isAlive(), "organic factory should start alive");
-	TEST_REQUIRE(UFOGrowth::craftFactoryIntact(state), "intact while factory lives");
-
-	auto savedParts = factory->buildingParts;
-	factory->buildingParts.clear();
-	TEST_REQUIRE(!factory->isAlive(), "empty parts should kill the factory");
-	TEST_REQUIRE(!UFOGrowth::craftFactoryIntact(state), "destroyed factory must stop growth");
-
-	int before = 0;
-	for (auto &vp : state.vehicles)
-	{
-		if (vp.second && vp.second->city.id == "CITYMAP_ALIEN")
-		{
-			before++;
-		}
-	}
-	state.updateUfoGrowth();
-	int after = 0;
-	for (auto &vp : state.vehicles)
-	{
-		if (vp.second && vp.second->city.id == "CITYMAP_ALIEN")
-		{
-			after++;
-		}
-	}
-	TEST_REQUIRE(after == before, "updateUfoGrowth spawned {0} after factory death (was {1})",
-	             after, before);
-
-	factory->buildingParts = savedParts;
-	TEST_REQUIRE(UFOGrowth::craftFactoryIntact(state), "restored factory should be intact");
-	return true;
-}
-
 static bool test_ufo_incursion_table()
 {
 	auto &state = *g_state;
@@ -2155,6 +2118,180 @@ static bool test_militarized_from_org_type()
 	return true;
 }
 
+// UFO2P.EXE file 0xF4704: hostile organisations plan raids on whatever X-COM owns now, with the
+// odds at files 0x188E4C and 0x188E6A
+static bool test_raids_reach_bought_bases()
+{
+	auto &state = *g_state;
+	auto player = state.getPlayer();
+	const StateRef<City> city{&state, "CITYMAP_HUMAN"};
+	StateRef<Organisation> cult{&state, "ORG_CULT_OF_SIRIUS"};
+	StateRef<Organisation> megapol{&state, "ORG_MEGAPOL"};
+	const auto difficulty = state.difficulty;
+	const auto timer = state.organisation_raid_rules.nextRaidTimer;
+
+	// The Government sells one of its buildings
+	StateRef<Building> bought;
+	for (const auto &b : city->buildings)
+	{
+		if (b->owner == state.getGovernment() && !b->base)
+		{
+			bought = b;
+			break;
+		}
+	}
+	TEST_REQUIRE((bool)bought, "no Government building");
+	const int workforce = bought->currentWorkforce;
+	const int room = bought->maximumWorkforce;
+	bought->owner = player;
+	bought->updateWorkforce(state);
+	TEST_CHECK(bought->currentWorkforce == 0, "{0} civilians still work for X-COM",
+	           bought->currentWorkforce);
+
+	std::map<StateRef<Organisation>, std::map<StateRef<City>, std::list<Organisation::RaidMission>>>
+	    missionsBefore;
+	std::map<StateRef<Organisation>, std::map<StateRef<Organisation>, float>> relationsBefore;
+	for (auto &o : state.organisations)
+	{
+		const StateRef<Organisation> org{&state, o.first};
+		missionsBefore[org] = o.second->raid_missions;
+		relationsBefore[org] = o.second->current_relations;
+		o.second->raid_missions.clear();
+	}
+
+	// How often each incident comes up against X-COM. Its workforce is 0, so the Cult uses the
+	// last row of its table, and Megapol, which never does, the middle row of the other one.
+	const auto odds = [&](StateRef<Organisation> raider, int level)
+	{
+		state.difficulty = level;
+		for (auto &r : raider->current_relations)
+		{
+			r.second = r.first == player ? -60.0f : 0.0f;
+		}
+		std::map<OrganisationRaid::Type, int> seen;
+		const int runs = 4000;
+		for (int i = 0; i < runs; i++)
+		{
+			state.organisation_raid_rules.nextRaidTimer = 0;
+			raider->setRaidMissions(state, city);
+			for (const auto &m : raider->raid_missions[city])
+			{
+				seen[m.type]++;
+				const auto delay = m.time - state.gameTime.getTicks();
+				if (m.target->owner != player || delay < 50 * TICKS_PER_MINUTE ||
+				    delay > 1250 * TICKS_PER_MINUTE)
+				{
+					seen[OrganisationRaid::Type::None]++;
+				}
+			}
+			raider->raid_missions.clear();
+		}
+		std::map<OrganisationRaid::Type, float> percent;
+		for (const auto &s : seen)
+		{
+			percent[s.first] = 100.0f * s.second / runs;
+		}
+		return percent;
+	};
+	const auto near = [](float value, float expected) { return std::abs(value - expected) < 3.0f; };
+	auto percent = odds(cult, 4);
+	TEST_CHECK(percent[OrganisationRaid::Type::None] == 0, "an incident has a bad target or time");
+	TEST_CHECK(near(percent[OrganisationRaid::Type::Raid], 25.0f) &&
+	               percent[OrganisationRaid::Type::Storm] == 0,
+	           "the Cult raids {0}% and storms {1}%", percent[OrganisationRaid::Type::Raid],
+	           percent[OrganisationRaid::Type::Storm]);
+	percent = odds(cult, 0);
+	TEST_CHECK(near(percent[OrganisationRaid::Type::Raid], 8.2f), "a Novice's Cult raids {0}%",
+	           percent[OrganisationRaid::Type::Raid]);
+	percent = odds(megapol, 4);
+	TEST_CHECK(near(percent[OrganisationRaid::Type::Raid], 36.8f) &&
+	               near(percent[OrganisationRaid::Type::Storm], 25.0f),
+	           "Megapol raids {0}% and storms {1}%", percent[OrganisationRaid::Type::Raid],
+	           percent[OrganisationRaid::Type::Storm]);
+
+	// The bought building is as likely as any other X-COM one
+	std::map<StateRef<Building>, int> targets;
+	int owned = 0;
+	for (const auto &b : city->buildings)
+	{
+		owned += b->owner == player;
+	}
+	for (int i = 0; i < 2000; i++)
+	{
+		targets[player->pickRandomBuilding(state, city)]++;
+	}
+	TEST_CHECK(targets.size() == (size_t)owned && near(targets[bought] / 20.0f, 100.0f / owned),
+	           "{0} of {1} X-COM buildings are targets, the new one {2} times in 2000",
+	           targets.size(), owned, targets[bought]);
+
+	// Ten incidents at a time, and none against the aliens
+	cult->current_relations[state.getAliens()] = -60.0f;
+	for (int i = 0; i < 40; i++)
+	{
+		state.organisation_raid_rules.nextRaidTimer = 0;
+		cult->setRaidMissions(state, city);
+	}
+	size_t waiting = 0, againstAliens = 0;
+	for (const auto &m : cult->raid_missions[city])
+	{
+		waiting++;
+		againstAliens += m.target->owner == state.getAliens();
+	}
+	TEST_CHECK(waiting == 10 && againstAliens == 0, "{0} incidents wait, {1} against the aliens",
+	           waiting, againstAliens);
+
+	// Only a base can be raided; on X-COM's other buildings nothing happens
+	for (const auto type : {OrganisationRaid::Type::Attack, OrganisationRaid::Type::Raid,
+	                        OrganisationRaid::Type::Storm})
+	{
+		cult->current_relations[player] = -60.0f;
+		player->current_relations[cult] = -60.0f;
+		Organisation::RaidMission(0, type, bought).execute(state, city, cult);
+		TEST_CHECK(cult->current_relations[player] == -60.0f &&
+		               player->current_relations[cult] == -60.0f,
+		           "incident {0} on a building without a base changed relations", (int)type);
+	}
+
+	// Incitement: Megapol's worst enemy falls 25 with the target, if the target prefers Megapol
+	StateRef<Organisation> victim{&state, "ORG_MARSEC"};
+	StateRef<Building> office;
+	for (const auto &b : city->buildings)
+	{
+		if (b->owner == victim)
+		{
+			office = b;
+		}
+	}
+	TEST_REQUIRE((bool)office, "Marsec has no building");
+	for (const float liked : {10.0f, -10.0f})
+	{
+		for (auto &r : megapol->current_relations)
+		{
+			r.second = r.first == cult ? -80.0f : 0.0f;
+		}
+		victim->current_relations[megapol] = liked;
+		victim->current_relations[cult] = 0.0f;
+		Organisation::RaidMission(0, OrganisationRaid::Type::Incite, office)
+		    .execute(state, city, megapol);
+		TEST_CHECK(victim->current_relations[cult] == (liked > 0 ? -25.0f : 0.0f),
+		           "Marsec's view of the Cult is {0} when it gives Megapol {1}",
+		           victim->current_relations[cult], liked);
+	}
+
+	for (auto &o : state.organisations)
+	{
+		const StateRef<Organisation> org{&state, o.first};
+		o.second->raid_missions = missionsBefore[org];
+		o.second->current_relations = relationsBefore[org];
+	}
+	bought->owner = state.getGovernment();
+	bought->maximumWorkforce = room;
+	bought->currentWorkforce = workforce;
+	state.difficulty = difficulty;
+	state.organisation_raid_rules.nextRaidTimer = timer;
+	return true;
+}
+
 static bool test_nearby_intact_buildings()
 {
 	// FUN_0006f5e4: first 15 intact buildings in building order within a +-14 box.
@@ -2177,45 +2314,31 @@ static bool test_nearby_intact_buildings()
 	return true;
 }
 
-static bool test_unmanned_ufo_loot()
+// UFO2P.EXE file 0x10E730: a Probe or Scout teaches only its own type
+static bool test_ufo_recovery_unlocks()
 {
 	auto &state = *g_state;
-	Vehicle *recoverer = nullptr;
-	for (auto &v : state.vehicles)
+	int unmanned = 0, manned = 0;
+	for (const auto &[id, type] : state.vehicle_types)
 	{
-		if (v.second && v.second->owner == state.getPlayer() && v.second->homeBuilding)
+		if (type->researchUnlock.empty())
 		{
-			recoverer = v.second.get();
-			break;
+			continue;
 		}
-	}
-	TEST_REQUIRE(recoverer != nullptr, "no player vehicle with a home building");
-
-	StateRef<VEquipmentType> eq;
-	for (auto &e : state.vehicle_equipment)
-	{
-		if (e.second && e.second->store_space > 0)
+		std::set<UString> topics;
+		for (const auto &topic : type->researchUnlock)
 		{
-			eq = {&state, e.first};
-			break;
+			topics.insert(topic.id);
 		}
+		const size_t systems = topics.count("RESEARCH_UNLOCK_ALIEN_CRAFT_CONTROL_SYSTEMS") +
+		                       topics.count("RESEARCH_UNLOCK_ALIEN_CRAFT_ENERGY_SOURCE") +
+		                       topics.count("RESEARCH_UNLOCK_ALIEN_CRAFT_PROPULSION");
+		(type->battle_map ? manned : unmanned)++;
+		TEST_CHECK(systems == (type->battle_map ? 3 : 0) && topics.size() == systems + 1,
+		           "{0} unlocks {1} topics, {2} of them alien systems", id, topics.size(), systems);
 	}
-	TEST_REQUIRE(!!eq, "no vehicle equipment with store_space");
-
-	Vehicle recovered;
-	recovered.loot.push_back(eq);
-	recovered.loot.push_back(eq);
-	const auto cargoBefore = recoverer->cargo.size();
-	recoverer->loadUnmannedUfoLoot(state, recovered);
-	TEST_REQUIRE(recovered.loot.empty(), "recovered loot not cleared");
-	TEST_REQUIRE(recoverer->cargo.size() == cargoBefore + 1, "cargo entries {0}",
-	             recoverer->cargo.size());
-	const auto &c = recoverer->cargo.back();
-	TEST_REQUIRE(c.id == eq.id, "cargo id {0}", c.id);
-	TEST_REQUIRE(c.count == 2, "cargo count {0}", c.count);
-	TEST_REQUIRE(c.cost == 0, "salvage must be free");
-	TEST_REQUIRE(c.destination == recoverer->homeBuilding, "destination {0}", c.destination.id);
-	recoverer->cargo.pop_back();
+	TEST_CHECK(unmanned == 2 && manned == 8, "{0} unmanned and {1} manned UFO types", unmanned,
+	           manned);
 	return true;
 }
 
@@ -3214,12 +3337,90 @@ static bool test_detection_ufo2p_rules()
 	baseBuilding->current_crew[egg] = 1;
 	baseBuilding->ticksDetectionTimeOut = 0;
 	baseBuilding->detected = false;
-	baseBuilding->updateDetection(state, 50 * TICKS_PER_DETECTION_ATTEMPT[state.difficulty]);
+	for (int i = 0; i < 50; i++)
+	{
+		baseBuilding->detect(state);
+	}
 	TEST_REQUIRE(!baseBuilding->detected, "X-COM building detection was forced");
 	baseBuilding->current_crew = savedBaseCrew;
 
 	state.gameTime = savedTime;
 	state.difficulty = savedDifficulty;
+	return true;
+}
+
+// FUN_0006f964: every five minutes it searches the next five buildings, stops at the first where it
+// finds aliens and goes on from there. It does nothing while the player is in the alien dimension.
+static bool test_detection_takes_turns()
+{
+	auto &state = *g_state;
+	const auto savedTime = state.gameTime;
+	const auto savedCity = state.current_city;
+	const auto savedNext = state.nextBuildingToSearch;
+	const auto savedWeekScore = state.weekScore;
+	const auto savedTotalScore = state.totalScore;
+	auto &buildings = state.cities["CITYMAP_HUMAN"]->buildings;
+	std::vector<std::map<StateRef<AgentType>, int>> savedCrews;
+	for (auto &b : buildings)
+	{
+		savedCrews.push_back(b->current_crew);
+		b->current_crew.clear();
+		b->ticksDetectionTimeOut = 0;
+		b->detected = false;
+	}
+	state.current_city = {&state, "CITYMAP_HUMAN"};
+	state.gameTime = GameTime(TICKS_PER_DAY);
+	const auto last = static_cast<unsigned>(buildings.size()) - 1;
+	const auto found = [&]
+	{
+		std::set<unsigned> indices;
+		for (unsigned i = 0; i <= last; i++)
+		{
+			if (buildings[i]->detected)
+			{
+				indices.insert(i);
+			}
+		}
+		return indices;
+	};
+	// Enough aliens to be found nearly every time
+	for (unsigned i : {12u, 13u, last})
+	{
+		buildings[i]->current_crew[{&state, "AGENTTYPE_ANTHROPOD"}] = 100000;
+	}
+	state.rng.seed(1);
+	state.nextBuildingToSearch = 0;
+	state.updateEndOfFiveMinutes();
+	state.updateEndOfFiveMinutes();
+	TEST_CHECK(found().empty(), "found aliens in the first ten buildings");
+	state.updateEndOfFiveMinutes();
+	TEST_CHECK(found() == std::set<unsigned>{12}, "third search found {0}", found().size());
+	state.updateEndOfFiveMinutes();
+	TEST_CHECK((found() == std::set<unsigned>{12, 13}), "fourth search found {0}", found().size());
+	// Six hours without another alert, and the round starts again after the last building
+	state.nextBuildingToSearch = 12;
+	state.updateEndOfFiveMinutes();
+	TEST_CHECK(state.nextBuildingToSearch == 17, "next is {0}", state.nextBuildingToSearch);
+	state.nextBuildingToSearch = last;
+	state.current_city = {&state, "CITYMAP_ALIEN"};
+	state.updateEndOfFiveMinutes();
+	TEST_CHECK(!buildings[last]->detected, "searched from the alien dimension");
+	state.current_city = {&state, "CITYMAP_HUMAN"};
+	state.updateEndOfFiveMinutes();
+	TEST_CHECK(buildings[last]->detected && state.nextBuildingToSearch == 0, "next is {0}",
+	           state.nextBuildingToSearch);
+
+	for (unsigned i = 0; i <= last; i++)
+	{
+		buildings[i]->current_crew = savedCrews[i];
+		buildings[i]->ticksDetectionTimeOut = 0;
+		buildings[i]->detected = false;
+	}
+	state.weekScore = savedWeekScore;
+	state.totalScore = savedTotalScore;
+	state.nextBuildingToSearch = savedNext;
+	state.current_city = savedCity;
+	state.gameTime = savedTime;
 	return true;
 }
 
@@ -3396,6 +3597,222 @@ static bool test_downed_craft_scores_once()
 	return true;
 }
 
+// UFO2P.EXE file 0xDCB18: who asks X-COM for work each day
+static bool test_nobody_else_lives_in_a_bought_base()
+{
+	// An applicant housed in the building X-COM had bought counted against the new base, which has
+	// no quarters, and every hire at every base was refused from then on.
+	auto &state = *g_state;
+	const auto player = state.getPlayer();
+	const auto seller = state.getGovernment();
+	TEST_REQUIRE(seller->buildings.size() > 1, "the government needs a building to spare");
+	auto building = seller->buildings.back();
+	const auto residents = [&]
+	{
+		return std::count_if(state.agents.begin(), state.agents.end(),
+		                     [&](const auto &a)
+		                     {
+			                     return !a.second->isDead() && a.second->homeBuilding == building &&
+			                            a.second->isApplicant(state);
+		                     });
+	};
+	const auto before = residents();
+	building->changeOwner(state, player);
+	TEST_CHECK(building->owner == player, "X-COM does not own the building");
+	for (int day = 0; day < 300; day++)
+	{
+		state.updateApplicants();
+		TEST_REQUIRE(residents() <= before, "day {0}: an applicant moved into X-COM's base", day);
+	}
+
+	Base base(state, building);
+	auto lodger = std::find_if(state.agents.begin(), state.agents.end(), [&](const auto &a)
+	                           { return !a.second->isDead() && a.second->isApplicant(state); });
+	TEST_REQUIRE(lodger != state.agents.end(), "no applicant to lodge");
+	const auto home = lodger->second->homeBuilding;
+	lodger->second->homeBuilding = building;
+	TEST_CHECK(base.getUsage(state, FacilityType::Capacity::Quarters) == 0,
+	           "an applicant fills X-COM's quarters");
+	lodger->second->homeBuilding = home;
+	building->changeOwner(state, seller);
+	TEST_CHECK(std::count(seller->buildings.begin(), seller->buildings.end(), building) == 1,
+	           "the seller did not get its building back");
+	return true;
+}
+
+static bool test_applicants_come_and_go()
+{
+	auto &state = *g_state;
+	StateRef<Organisation> player = state.getPlayer();
+	StateRef<Organisation> mutants{&state, "ORG_MUTANT_ALLIANCE"};
+	StateRef<Organisation> self{&state, "ORG_S_E_L_F_"};
+	using Role = AgentType::Role;
+	const std::map<Role, int> limits = {
+	    {Role::Soldier, 100}, {Role::BioChemist, 50}, {Role::Engineer, 50}, {Role::Physicist, 50}};
+	const UString human = "AGENTTYPE_X-COM_AGENT_HUMAN", hybrid = "AGENTTYPE_X-COM_AGENT_HYBRID",
+	              android = "AGENTTYPE_X-COM_AGENT_ANDROID";
+	const auto listed = [&]
+	{
+		std::map<UString, std::set<UString>> result;
+		for (const auto &a : state.agents)
+		{
+			if (!a.second->isDead() && a.second->isApplicant(state))
+			{
+				result[a.second->type.id].insert(a.first);
+			}
+		}
+		return result;
+	};
+	const auto personnel = [&](Role role)
+	{
+		return std::count_if(state.agents.begin(), state.agents.end(),
+		                     [&](const auto &a)
+		                     {
+			                     return !a.second->isDead() && a.second->type->role == role &&
+			                            (a.second->owner == player || a.second->isApplicant(state));
+		                     });
+	};
+
+	// Everyone hates X-COM, but people still want the job. Only the Mutant Alliance and S.E.L.F.
+	// hold their own back.
+	std::map<StateRef<Organisation>, float> relations;
+	for (auto &o : state.organisations)
+	{
+		relations[{&state, o.first}] = o.second->getRelationTo(player);
+		o.second->current_relations[player] = -100;
+	}
+	std::map<UString, int> arrivals;
+	const int days = 200;
+	auto before = listed();
+	for (const auto &guest : {hybrid, android})
+	{
+		before.erase(guest);
+	}
+	for (int day = 0; day < days; day++)
+	{
+		state.updateApplicants();
+		auto after = listed();
+		for (const auto &type :
+		     {human, UString("AGENTTYPE_X-COM_BIOCHEMIST"), UString("AGENTTYPE_X-COM_MECHANIC"),
+		      UString("AGENTTYPE_X-COM_QUANTUM_PHYSICIST")})
+		{
+			const auto arrived =
+			    std::count_if(after[type].begin(), after[type].end(),
+			                  [&](const UString &id) { return !before[type].count(id); });
+			const int left = int(before[type].size() + arrived - after[type].size());
+			TEST_REQUIRE(arrived <= 3 && left <= int(before[type].size()) / 3 + 1,
+			             "day {0}, {1}: {2} arrived and {3} of {4} left", day, type, arrived, left,
+			             before[type].size());
+			arrivals[type] += (int)arrived;
+		}
+		before = after;
+	}
+	TEST_CHECK(before[hybrid].empty() && before[android].empty(),
+	           "{0} hybrids and {1} androids came from hostile organisations",
+	           before[hybrid].size(), before[android].size());
+	for (const auto &a : arrivals)
+	{
+		TEST_CHECK(a.second > days * 1.2 && a.second < days * 1.8, "{0}: {1} arrivals in {2} days",
+		           a.first, a.second, days);
+	}
+
+	mutants->current_relations[player] = 0;
+	self->current_relations[player] = 0;
+	std::set<UString> guests;
+	for (int day = 0; day < 20; day++)
+	{
+		state.updateApplicants();
+		auto now = listed();
+		for (const auto &type : {hybrid, android})
+		{
+			if (!now[type].empty())
+			{
+				guests.insert(type);
+			}
+		}
+	}
+	TEST_CHECK(guests.size() == 2, "only {0} of hybrids and androids came", guests.size());
+
+	// X-COM takes everyone, until each class is full
+	std::vector<sp<Agent>> hired;
+	for (int day = 0; day < 200; day++)
+	{
+		for (auto &a : state.agents)
+		{
+			if (!a.second->isDead() && a.second->isApplicant(state))
+			{
+				a.second->owner = player;
+				hired.push_back(a.second);
+			}
+		}
+		state.updateApplicants();
+	}
+	int total = 0;
+	for (const auto &[role, limit] : limits)
+	{
+		const auto count = (int)personnel(role);
+		total += count;
+		TEST_CHECK(count <= limit, "{0} people in class {1}, limit {2}", count, (int)role, limit);
+	}
+	TEST_CHECK(total == 180, "{0} people work for X-COM or want to, expected 180", total);
+
+	for (auto &a : hired)
+	{
+		a->die(state, true);
+		a->handleDeath(state);
+	}
+	for (auto &[org, relation] : relations)
+	{
+		auto o = org;
+		o->current_relations[player] = relation;
+	}
+	return true;
+}
+
+// The 3D city draws each shot from the mount of its weapon, whoever owns the craft. The path that
+// decides the hits still starts at the craft's own muzzle.
+static bool test_every_craft_fires_from_its_mount()
+{
+	auto &state = *g_state;
+	StateRef<City> city = {&state, "CITYMAP_HUMAN"};
+	const struct
+	{
+		const char *type;
+		StateRef<Organisation> owner;
+		std::vector<int> slots;
+	} cases[] = {{"VEHICLETYPE_VALKYRIE_INTERCEPTOR", state.getPlayer(), {0, 1}},
+	             {"VEHICLETYPE_VALKYRIE_INTERCEPTOR", {&state, "ORG_MARSEC"}, {0, 1}},
+	             {"VEHICLETYPE_ALIEN_MOTHERSHIP", state.getAliens(), {0, 1, 2}}};
+	for (const auto &expected : cases)
+	{
+		auto craft = city->placeVehicle(state, {&state, expected.type}, expected.owner,
+		                                Vec3<float>{70, 70, 11}, 0.0f);
+		if (craft->equipment.empty())
+			craft->equipDefaultEquipment(state);
+		std::vector<int> slots;
+		for (const auto &item : craft->equipment)
+		{
+			if (item->type->type != EquipmentSlotType::VehicleWeapon)
+				continue;
+			item->ammo = item->type->max_ammo;
+			item->weaponState = VEquipment::WeaponState::Ready;
+			TEST_REQUIRE(item->fire(state, {60, 70, 11}), "{0} did not fire", item->type.id);
+			const auto &shot = city->projectiles.back();
+			TEST_CHECK(shot->launch.hull == expected.type, "shot from hull '{0}'",
+			           shot->launch.hull);
+			TEST_CHECK(shot->position == craft->getMuzzleLocation(), "{0} moved the path",
+			           item->type.id);
+			slots.push_back(shot->launch.slot);
+		}
+		std::sort(slots.begin(), slots.end());
+		TEST_CHECK(slots == expected.slots, "{0} of {1} fired from {2} slots, first {3}",
+		           expected.type, expected.owner.id, slots.size(), slots.empty() ? -1 : slots[0]);
+		city->projectiles.clear();
+		craft->die(state, true);
+	}
+	return true;
+}
+
 // UFO2P.EXE file 0xB8A27: aimed shots offend a building's owner more than stray ones
 static bool test_building_hits_offend_by_intent()
 {
@@ -3546,6 +3963,7 @@ int main(int argc, char **argv)
 	return runTestSuite({
 	    {"ufo_mission_preference_loaded", test_ufo_mission_preference_loaded},
 	    {"detection_ufo2p_rules", test_detection_ufo2p_rules},
+	    {"detection_takes_turns", test_detection_takes_turns},
 	    {"alien_growth_ufo2p_rules", test_alien_growth_ufo2p_rules},
 	    {"alien_movement_ufo2p_rules", test_alien_movement_ufo2p_rules},
 	    {"new_game_seed_and_first_incursion", test_new_game_seed_and_first_incursion},
@@ -3577,6 +3995,7 @@ int main(int argc, char **argv)
 	    {"alien_raid_research_chain", test_alien_raid_research_chain},
 	    {"alien_building_exe_rows", test_alien_building_exe_rows},
 	    {"manufacture_type02_ammo_ids", test_manufacture_type02_ammo_ids},
+	    {"dimension_missiles_need_both_topics", test_dimension_missiles_need_both_topics},
 	    {"manufacture_disruptor_armor_ids", test_manufacture_disruptor_armor_ids},
 	    {"craft_ammo_manufacturers", test_craft_ammo_manufacturers},
 	    {"craft_ammo_economy_ids", test_craft_ammo_economy_ids},
@@ -3586,14 +4005,14 @@ int main(int argc, char **argv)
 	    {"research_item_prereq_gates", test_research_item_prereq_gates},
 	    {"ufopaedia_alien_craft_group", test_ufopaedia_alien_craft_group},
 	    {"detection_weights_from_exe", test_detection_weights_from_exe},
-	    {"organic_factory_gates_ufo_growth", test_organic_factory_gates_ufo_growth},
 	    {"ufo_incursion_table", test_ufo_incursion_table},
 	    {"ufo_incursion_spawn_xy", test_ufo_incursion_spawn_xy},
 	    {"ufo_incursion_follow_type", test_ufo_incursion_follow_type},
 	    {"subversion_prefers_one_known_base", test_subversion_prefers_one_known_base},
 	    {"militarized_from_org_type", test_militarized_from_org_type},
+	    {"raids_reach_bought_bases", test_raids_reach_bought_bases},
 	    {"nearby_intact_buildings", test_nearby_intact_buildings},
-	    {"unmanned_ufo_loot", test_unmanned_ufo_loot},
+	    {"ufo_recovery_unlocks", test_ufo_recovery_unlocks},
 	    {"cequip_score_req", test_cequip_score_req},
 	    {"aequip_artifact_and_resist", test_aequip_artifact_and_resist},
 	    {"aequip_market_week0", test_aequip_market_week0},
@@ -3611,7 +4030,10 @@ int main(int argc, char **argv)
 	    {"aliens_reaching_a_base_do_not_start_a_defence",
 	     test_aliens_reaching_a_base_do_not_start_a_defence},
 	    {"downed_craft_scores_once", test_downed_craft_scores_once},
+	    {"applicants_come_and_go", test_applicants_come_and_go},
+	    {"every_craft_fires_from_its_mount", test_every_craft_fires_from_its_mount},
 	    {"building_hits_offend_by_intent", test_building_hits_offend_by_intent},
 	    {"falling_craft_costs_no_city_damage", test_falling_craft_costs_no_city_damage},
+	    {"nobody_else_lives_in_a_bought_base", test_nobody_else_lives_in_a_bought_base},
 	});
 }

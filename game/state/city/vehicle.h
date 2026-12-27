@@ -292,10 +292,6 @@ class Vehicle : public StateObject<Vehicle>,
 
 	void processRecoveredVehicle(GameState &state);
 	void dropCarriedVehicle(GameState &state);
-	// RecoverVehicle unmanned UFO: probe/scout have no battle_map. Load
-	// extracted vehicle loot onto this craft (same cargo path as a won
-	// UfoRecovery battle) before the wreck is removed.
-	void loadUnmannedUfoLoot(GameState &state, Vehicle &recovered);
 
 	// Provide cargo or passenger service. Loads cargo or passengers or bio.
 	// If otherOrg true - provides service to other orgs but only if type provides freight
@@ -360,6 +356,8 @@ class Vehicle : public StateObject<Vehicle>,
 
 	int getMaxHealth() const;
 	int getHealth() const;
+	// What the market pays for this craft as it stands
+	int getResaleValue(const GameState &state) const;
 
 	int getMaxShield() const;
 	int getShield() const;
@@ -378,6 +376,8 @@ class Vehicle : public StateObject<Vehicle>,
 	// This is the 'sum' of all armors?
 	int getArmor() const;
 	int getAccuracy() const;
+	// How far a shot may stray, in thousandths of the distance to its target
+	int getShotDispersion(const VEquipmentType &weapon, StateRef<Vehicle> target) const;
 	int getTopSpeed() const;
 	int getAcceleration() const;
 	int getWeight() const;
@@ -437,6 +437,9 @@ class Vehicle : public StateObject<Vehicle>,
 	bool cargoDeliverableAtCurrentBuilding(const Cargo &c) const;
 
 	// Following members are not serialized, but rather setup during game
+
+	// The Overspawn's current frame seen from this side: shadow, lower part, upper part
+	std::vector<sp<Image>> getWalkingLayers(VehicleType::Direction direction) const;
 
 	up<VehicleMover> mover;
 	sp<Doodad> smokeDoodad;

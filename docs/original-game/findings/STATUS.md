@@ -43,7 +43,7 @@ FILE.
 | Pass-2 "open" | Resolved by | Outcome |
 |---|---|---|
 | B5 type 1-vs-3 | `B5-enzyme-pass3.md` | The question was malformed. Types 1 and 3 are treated identically by all 11 consumers across 17 call sites. Closed negative. |
-| K1 (20 functions unexamined) | `K1-cloak.md` | All 19 readers of the type field examined. Three recognise `0x0a`; none implements concealment. Closed negative. |
+| K1 (20 functions unexamined) | `K1-cloak.md` | Bound: `FUN_00076ec8` halves the range at which a unit holding a cloaking field is seen, and spreads shots at it. |
 | U1(b) field semantics | `U1b-gate-consumer.md`, `U1-arrived-flag-and-0x168.md` | Overturned, then implemented. |
 | B2 | `unitaihelper.cpp:255` | Implemented, and labelled PRIOR-ART at the code rather than presented as recovered. |
 | B4 | depends on B3 | B3 is a closed negative (no recovered heal threshold). Blocked on an absence, which effort cannot lift. |
@@ -80,7 +80,7 @@ overturned claims this project had already committed.
 | **K1** cloak | **CLOSED — negative.** All 19 readers of `agent_general_data`'s type field enumerated. Three recognise `0x0a`; none implements concealment. Decisive: `FUN_00066474`, the tick dispatcher hosting Mind Shield and Disruptor Shield cadences, has **no `0x0a` case at either hand slot** — there is no tick site to host a threshold. `CLOAK_TICKS_REQUIRED_UNIT` is forum folklore, now labelled as such at the constant. |
 | **C2** secondary objectives | **CLOSED — triple negative.** Queen live capture is generic (all 13 species share the pair). Sectoid rescue → Mutant alliance has no consumer: `Sectoid` appears exactly once in all of TACP, in the briefing prose. The evacuation phase does not exist — the "units will be lost" string's pool neighbours are `Abort mission?` / `Yes` / `No`. |
 | **B5** enzyme | **NOT BOUND, but properly.** Types 1 and 3 are treated identically by every consumer in the binary — 11 functions, 17 call sites. The armour-vs-health asymmetry that would discriminate them does not exist anywhere in the overlay code. |
-| **A2** psi upkeep | **CLOSED — negative.** No literal table in 3.17 MB, all 24 permutations. Strings unreachable four independent ways, validated against a live control. Panic stays at `3`; locking the test to the code was right. |
+| **A2** psi upkeep | **BOUND.** The table is at TACP VA `0x1C6F20`, 8 bytes a row, which is why a search for a contiguous run of costs missed it. Panic is `3`. |
 | **U1(b)** | **OVERTURNED.** The earlier "gate can never fire" reading was wrong on both halves — constitution does take damage and is repaired, and `+0x168` is recomputed at runtime. |
 | **U1(a)** arrived flag | **IMPLEMENTED.** See below. |
 

@@ -1,5 +1,9 @@
 # U1(b) — the `+0x168`-vs-constitution gate's consumer, and what it takes to map it
 
+> **Settled since.** The percentage is the package's own `type_percent`, not one per role, and a damaged escort
+leaves too: `FUN_000588f8` run in an emulator sends it to the gate while its leader lives. See
+[resolved facts 8.8](../../superhuman-plan/evidence/resolved-facts.md).
+
 **Scope note on citations.** Binary: `UFO2P.EXE` (canonical, CRC32 `0x4749ffc1`), `.object1`. VA is the
 Ghidra listing address; file offset is `.object1`'s `MemoryBlockSourceInfo` file-bytes offset, taken
 directly from a fresh `DumpListingRange.java`-style raw dump's own `file=` field for every instruction

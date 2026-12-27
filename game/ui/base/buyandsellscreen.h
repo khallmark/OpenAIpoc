@@ -7,7 +7,7 @@ namespace OpenApoc
 
 class BuyAndSellScreen : public TransactionScreen
 {
-  private:
+  protected:
 	// Get the left side index.
 	int getLeftIndex() override;
 	// Get the right side index.

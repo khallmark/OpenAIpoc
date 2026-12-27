@@ -143,7 +143,7 @@ def body(m, c):
     skin_ = figure(MAN)
     cloth_ = lambda u, z, d=0.0: skin_(u, z, d + 0.06)
     front, rear = flat(skin_), flat(skin_, True)
-    loft(m, cloth_, [13.8, 14.7, 15.4, 16.1, 16.9, 17.7, 18.5, 19.2, 19.8, 20.3, 20.75, 21.1], c["under"], trunk_weight, 22)
+    loft(m, cloth_, [13.8, 14.7, 15.4, 16.9, 18.5, 19.2, 19.8, 20.3, 20.75, 21.1], c["under"], trunk_weight, 18)
     # Open collar with a brass pin on each point, and the zip.
     soft = lambda p: trunk_weight(min(21.4, p.z))
     neck = torso([(20.6, 1.75, 1.36, 0.15), (21.0, 1.28, 1.20, 0.14), (21.5, 1.10, 1.12, 0.10), (22.2, 1.16, 1.20, 0.08)])
@@ -198,15 +198,20 @@ def body(m, c):
     # Radio: brass speaker in a dark case, with its aerial.
     p = front(1.32, 19.35, 0.36)
     n = Vector((0.16, -1, 0.10)).normalized()
-    m.can(p, n, [(-0.3, 0.0), (-0.3, 0.70), (0.12, 0.70), (0.18, 0.64), (0.18, 0.56), (0.12, 0.54), (0.20, 0.30), (0.22, 0.0)], c["leather"], 14, trim={5: c["brass"], 6: c["brass"], 7: c["brass"]})
-    side = n.cross(Vector((0, 0, 1))).normalized()
-    bar = (side * -0.8 + n.cross(side) * 0.6).normalized()
-    m.tube([p + n * 0.22 - bar * 0.52, p + n * 0.24 + bar * 0.52], 0.06, c["leather"], sides=6)
+    m.can(p, n, [(-0.3, 0.0), (-0.3, 0.70), (0.12, 0.70), (0.18, 0.64), (0.18, 0.0)], c["leather"], 16)
+    # The staff portrait has a semicircular grille above three separate keys.
+    side = Vector((0, 0, 1)).cross(n).normalized()
+    bar = side * 0.8 + n.cross(side) * 0.6
+    up = n.cross(bar)
+    face = lambda x, z, d: p + bar * x + up * z + n * d
+    m.cut(face, [(0.54 * cos(i * pi / 10), 0.03 + 0.54 * sin(i * pi / 10)) for i in range(11)], c["brass"], 0.22, edge=0.025, under=0.14)
+    for x in (-0.31, 0, 0.31):
+        m.can(face(x, -0.24, 0.18), n, [(-0.05, 0.12), (0.06, 0.12), (0.09, 0.09)], c["brass"], 8)
     a, b = Vector((1.22, -1.78, 19.9)), Vector((2.28, -1.62, 22.9))
     m.tube([a, a.lerp(b, 0.12), a.lerp(b, 0.52), a.lerp(b, 0.56)], lambda t: 0.17 - 0.05 * t, c["leather"], sides=8)
     m.tube([a.lerp(b, 0.52), b], 0.045, c["brass"], sides=6)
     for t in (0.72, 0.86, 1.0):
-        m.ball(a.lerp(b, t), (0.08, 0.08, 0.08), c["leather" if t < 1 else "brass"], sides=6, rings=4)
+        m.ball(a.lerp(b, t), (0.08, 0.08, 0.08), c["leather" if t < 1 else "brass"], sides=6, rings=3)
     # Belt, pouches and the X buckle.
     belt = lambda u, z, d=0.0: skin_(u, z, d + 0.18)
     band(m, belt, 14.35, 15.10, c["leather"], 0.02, thick=0.24)
@@ -295,8 +300,12 @@ def helmet(m, c):
     cap_peak(m, h, c["leather"], 0.735, 0.85, 58, 0.20, 0.26)
     m.on("l").rigid("head")
     f = flat(slope)
-    m.cut(f, [(x * 0.52, 25.22 + z * 0.50) for x, z in CROSS], c["badge"], 0.13, step=0.6, edge=0.05)
-    stud(m, f, 0, 25.22, c["brass"], 0.25, 0.12)
+    m.cut(f, [(-0.68, 24.56), (0.68, 24.56), (0.68, 25.82), (-0.68, 25.82)], c["board"], 0.08, step=0.55, edge=0.05)
+    m.cut(f, [(x * 0.52, 25.22 + z * 0.50) for x, z in CROSS], c["badge"], 0.18, step=0.6, edge=0.05)
+    stud(m, f, 0, 25.22, c["brass"], 0.25, 0.18)
+    m.cut(f, [(-0.94, 24.44), (0.94, 24.44), (0.94, 24.62), (-0.94, 24.62)], c["board"], 0.12, step=0.4, edge=0.03)
+    for u in (-23, 23):
+        m.ball(slope(u, 24.55, 0.13), 0.09, c["rib"], sides=6, rings=3)
     # Seams between the front panel and the crown.
     for s in "lr":
         m.on(s).rigid("head")

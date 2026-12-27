@@ -20,10 +20,9 @@
 namespace OpenApoc
 {
 
-// Four engine hours. Engine ticks are VANILLA_TICKS_PER_SECOND * TICKS_MULTIPLIER.
-// City Speed1 now matches vanilla half-rate, so wall-clock training at Speed1 matches original.
-static const unsigned TICKS_PER_PHYSICAL_TRAINING = 4 * TICKS_PER_HOUR;
-static const unsigned TICKS_PER_PSI_TRAINING = 4 * TICKS_PER_HOUR;
+// UFO2P.EXE files 0xCE5A8 and 0xCE6FC: a full day at home earns 960 points
+static const int HEALING_POINTS_PER_HEALTH = 48;
+static const int TRAINING_POINTS_PER_DAY = 160;
 
 template <> sp<Agent> StateObject<Agent>::get(const GameState &state, const UString &id)
 {
@@ -177,6 +176,13 @@ StateRef<Agent> AgentGenerator::createAgent(GameState &state, StateRef<Organisat
 	else
 	{
 		initialEquipment.push_back(type->built_in_weapon_right.get());
+		// TACP 0x24339: a base turret whose gun takes ammunition comes with two loads. The first
+		// goes into the gun and the other is carried.
+		if (type->built_in_weapon_right && !type->built_in_weapon_right->ammo_types.empty())
+		{
+			initialEquipment.insert(initialEquipment.end(), 2,
+			                        type->built_in_weapon_right->ammo_types.begin()->get());
+		}
 		initialEquipment.push_back(type->built_in_weapon_left.get());
 	}
 
@@ -730,6 +736,7 @@ sp<AEquipment> Agent::addEquipmentAsAmmoByType(StateRef<AEquipmentType> equipmen
 		        e->type->ammo_types.end())
 		{
 			e->payloadType = equipmentType;
+			e->lastLoadedAmmoType = equipmentType;
 			e->ammo = equipmentType->max_ammo;
 			return e;
 		}
@@ -818,24 +825,30 @@ void Agent::removeEquipment(GameState &state, sp<AEquipment> object)
 	updateIsBrainsucker();
 }
 
-void Agent::updateSpeed()
+int Agent::getEncumbrance() const
 {
 	int encumbrance = 0;
 	for (auto &item : equipment)
 	{
 		encumbrance += item->getWeight();
 	}
-	overEncumbred = current_stats.strength * 4 < encumbrance;
-	encumbrance *= encumbrance;
+	return encumbrance;
+}
 
+int Agent::slowByWeight(int speed) const
+{
+	const int encumbrance = getEncumbrance() * getEncumbrance();
 	// Expecting str to never be 0
-	int strength = current_stats.strength;
-	strength *= strength * 16;
+	const int strength = current_stats.strength * current_stats.strength * 16;
+	return ((strength + encumbrance) / 2 + speed * (strength - encumbrance)) /
+	       (strength + encumbrance);
+}
 
+void Agent::updateSpeed()
+{
+	overEncumbred = current_stats.strength * 4 < getEncumbrance();
 	// Ensure actual speed is at least "1"
-	modified_stats.speed = std::max(
-	    8, ((strength + encumbrance) / 2 + current_stats.speed * (strength - encumbrance)) /
-	           (strength + encumbrance));
+	modified_stats.speed = std::max(8, slowByWeight(current_stats.speed));
 }
 
 void Agent::updateModifiedStats()
@@ -855,8 +868,8 @@ int Agent::getNaturalArmour(BodyPart bodyPart) const
 void Agent::applyBattleDifficulty(int difficulty)
 {
 	// UFO2P FUN_000ad93c (file 0x10FFE0) and TACP FUN_0001f830 (file 0x7A2D4); divisions truncate.
-	// The X-COM roster is never scaled, and UFO2P skips record 0x15, which the extractor names
-	// the Corporate Boss.
+	// The X-COM roster is never scaled. UFO2P skips image 0x15, the base turret, which the
+	// extractor names the Corporate Boss, but TACP creates the turrets and does scale them.
 	if (type->playable || type.id == "AGENTTYPE_CORPORATE_BOSS")
 	{
 		return;
@@ -1032,6 +1045,11 @@ void Agent::die(GameState &state, bool silent)
 
 bool Agent::isDead() const { return getHealth() <= 0; }
 
+bool Agent::isApplicant(const GameState &state) const
+{
+	return owner != state.getPlayer() && (type->playable || type->role != AgentType::Role::Soldier);
+}
+
 void Agent::handleDeath(GameState &state)
 {
 	if (isDead() && status == AgentStatus::Alive)
@@ -1097,64 +1115,65 @@ void Agent::updateEachSecond(GameState &state)
 	}
 }
 
-void Agent::updateDaily(GameState &state [[maybe_unused]]) { recentlyFought = false; }
+bool Agent::isAtHome() const
+{
+	return homeBuilding && (currentBuilding == homeBuilding ||
+	                        (currentVehicle && currentVehicle->currentBuilding == homeBuilding));
+}
+
+bool Agent::isWounded() const { return modified_stats.health < current_stats.health; }
+
+void Agent::updateDaily(GameState &state)
+{
+	const int healed = std::min(healingPoints / HEALING_POINTS_PER_HEALTH,
+	                            current_stats.health - modified_stats.health);
+	healingPoints = 0;
+	modified_stats.health += std::max(0, healed);
+
+	const auto train = [&](int &points, void (Agent::*once)(GameState &))
+	{
+		if (points < TRAINING_POINTS_PER_DAY)
+		{
+			return;
+		}
+		points = 0;
+		const float multiplier = config().getFloat("OpenApoc.Cheat.StatGrowthMultiplier");
+		for (float days = multiplier; days > 0; days--)
+		{
+			if (days >= 1 || randBoundsExclusive(state.rng, 0, 100) < days * 100)
+			{
+				(this->*once)(state);
+			}
+		}
+	};
+	train(physicalTrainingPoints, &Agent::trainPhysical);
+	train(psiTrainingPoints, &Agent::trainPsi);
+}
 
 void Agent::updateHourly(GameState &state)
 {
-	StateRef<Base> base;
-	if (currentBuilding == homeBuilding)
+	if (!isAtHome() || !homeBuilding->base)
 	{
-		// agent is in home building
-		base = currentBuilding->base;
-	}
-	else if (currentVehicle && currentVehicle->currentBuilding == homeBuilding)
-	{
-		// agent is in a vehicle stationed in home building
-		base = currentVehicle->currentBuilding->base;
-	}
-
-	if (!base)
-	{
-		// not in a base
 		return;
 	}
-
-	// Heal
-	if (modified_stats.health < current_stats.health && !recentlyFought)
+	// The wounded heal and do not train. Each kind shares its facilities among those at home.
+	const auto earn = [&](int &points, FacilityType::Capacity facility)
 	{
-		auto usage = base->getUsage(state, FacilityType::Capacity::Medical);
-		if (usage < 999.f)
-		{
-			usage = std::max(100.f, usage);
-			// As per Roger Wong's guide, healing is 0.8 points an hour
-			healingProgress += 80.0f / usage;
-			if (healingProgress > 1.0f)
-			{
-				healingProgress -= 1.0f;
-				modified_stats.health++;
-			}
-		}
+		const auto &base = homeBuilding->base;
+		const int people = std::max(1, base->getCapacityUsed(state, facility));
+		points += 4 * std::min(10, 10 * base->getCapacityTotal(facility) / people);
+	};
+	if (isWounded())
+	{
+		earn(healingPoints, FacilityType::Capacity::Medical);
 	}
-	// Train
-	if (trainingAssignment != TrainingAssignment::None)
+	else if (trainingAssignment == TrainingAssignment::Physical)
 	{
-		auto usage = base->getUsage(state, trainingAssignment == TrainingAssignment::Physical
-		                                       ? FacilityType::Capacity::Training
-		                                       : FacilityType::Capacity::Psi);
-		if (usage < 999.f)
-		{
-			usage = std::max(100.f, usage);
-			// As per Roger Wong's guide
-			auto mult = config().getFloat("OpenApoc.Cheat.StatGrowthMultiplier");
-			if (trainingAssignment == TrainingAssignment::Physical)
-			{
-				trainPhysical(state, TICKS_PER_HOUR * 100 / usage * mult);
-			}
-			else
-			{
-				trainPsi(state, TICKS_PER_HOUR * 100 / usage * mult);
-			}
-		}
+		earn(physicalTrainingPoints, FacilityType::Capacity::Training);
+	}
+	else if (trainingAssignment == TrainingAssignment::Psi)
+	{
+		earn(psiTrainingPoints, FacilityType::Capacity::Psi);
 	}
 }
 
@@ -1212,83 +1231,57 @@ void Agent::updateMovement(GameState &state, unsigned ticks)
 	}
 }
 
-void Agent::trainPhysical(GameState &state, unsigned ticks)
+void Agent::trainPhysical(GameState &state)
 {
-	trainingPhysicalTicksAccumulated += ticks;
-	while (trainingPhysicalTicksAccumulated >= TICKS_PER_PHYSICAL_TRAINING)
+	// The original stores accuracy the other way round, with 4 as its best value
+	if (randBoundsExclusive(state.rng, 0, 100) < 96 - current_stats.accuracy)
 	{
-		trainingPhysicalTicksAccumulated -= TICKS_PER_PHYSICAL_TRAINING;
-
-		if (randBoundsExclusive(state.rng, 0, 100) >= current_stats.health)
-		{
-			current_stats.health++;
-			modified_stats.health++;
-		}
-		if (randBoundsExclusive(state.rng, 0, 100) >= current_stats.accuracy)
-		{
-			current_stats.accuracy++;
-		}
-		if (randBoundsExclusive(state.rng, 0, 100) >= current_stats.reactions)
-		{
-			current_stats.reactions++;
-		}
-		if (randBoundsExclusive(state.rng, 0, 100) >= current_stats.speed)
-		{
-			current_stats.speed++;
-			current_stats.restoreTU();
-		}
-		if (randBoundsExclusive(state.rng, 0, 2000) >= current_stats.stamina)
-		{
-			current_stats.stamina += 20;
-		}
-		if (randBoundsExclusive(state.rng, 0, 100) >= current_stats.strength)
-		{
-			current_stats.strength++;
-		}
-		updateModifiedStats();
+		current_stats.accuracy++;
 	}
+	if (randBoundsExclusive(state.rng, 0, 100) >= current_stats.reactions)
+	{
+		current_stats.reactions++;
+	}
+	if (randBoundsExclusive(state.rng, 0, 2000) >= current_stats.stamina)
+	{
+		current_stats.stamina += 10;
+	}
+	if (randBoundsExclusive(state.rng, 0, 100) >= current_stats.speed)
+	{
+		current_stats.speed++;
+		current_stats.restoreTU();
+	}
+	if (randBoundsExclusive(state.rng, 0, 100) >= current_stats.strength)
+	{
+		current_stats.strength++;
+	}
+	if (randBoundsExclusive(state.rng, 0, 100) >= current_stats.health)
+	{
+		current_stats.health++;
+		modified_stats.health++;
+	}
+	updateModifiedStats();
 }
 
-void Agent::trainPsi(GameState &state, unsigned ticks)
+void Agent::trainPsi(GameState &state)
 {
-	trainingPsiTicksAccumulated += ticks;
-	while (trainingPsiTicksAccumulated >= TICKS_PER_PSI_TRAINING)
+	const auto improves = [&](int initial, int current)
+	{ return randBoundsExclusive(state.rng, 0, 100) < 3 * initial - current; };
+	if (improves(initial_stats.psi_attack, current_stats.psi_attack))
 	{
-		trainingPsiTicksAccumulated -= TICKS_PER_PSI_TRAINING;
-
-		// FIXME: Ensure correct
-		// Roger Wong gives this info:
-		// - Improve up to 3x base value
-		// - Chance is 100 - (3 x current - initial)
-		// - Hybrids have much higher chance to improve and humans hardly ever improve
-		// This seems very wong (lol)!
-		//	 For example, if initial is 50, no improvement ever possible because 100 - (150-50) = 0
-		// already)
-		//   Or, for initial 10, even at 30 the formula would be 100 - (90-10) = 20% improve chance
-		//   In this formula the bigger is the initial stat, the harder it is to improve
-		// Therefore, we'll use a formula that makes sense and follows what he said.
-		// Properties of our formula:
-		// - properly gives 0 chance when current = 3x initial
-		// - gives higher chance with higher initial values
-
-		if (randBoundsExclusive(state.rng, 0, 100) <
-		    3 * initial_stats.psi_attack - current_stats.psi_attack)
-		{
-			current_stats.psi_attack += current_stats.psi_energy / 20;
-		}
-		if (randBoundsExclusive(state.rng, 0, 100) <
-		    3 * initial_stats.psi_defence - current_stats.psi_defence)
-		{
-			current_stats.psi_defence += current_stats.psi_energy / 20;
-		}
-		if (randBoundsExclusive(state.rng, 0, 100) <
-		    3 * initial_stats.psi_energy - current_stats.psi_energy)
-		{
-			current_stats.psi_energy++;
-		}
-
-		updateModifiedStats();
+		current_stats.psi_attack =
+		    std::min(100, current_stats.psi_attack + current_stats.psi_energy / 20);
 	}
+	if (improves(initial_stats.psi_defence, current_stats.psi_defence))
+	{
+		current_stats.psi_defence =
+		    std::min(99, current_stats.psi_defence + current_stats.psi_energy / 20);
+	}
+	if (improves(initial_stats.psi_energy, current_stats.psi_energy))
+	{
+		current_stats.psi_energy = std::min(100, current_stats.psi_energy + 1);
+	}
+	updateModifiedStats();
 }
 
 StateRef<BattleUnitAnimationPack> Agent::getAnimationPack() const
@@ -1395,16 +1388,41 @@ sp<AEquipment> Agent::getFirstItemByType(AEquipmentType::Type itemType) const
 	return nullptr;
 }
 
-sp<AEquipment> Agent::getFirstShield(GameState &state) const
+std::list<sp<AEquipment>> Agent::getShields(GameState &state) const
 {
+	std::list<sp<AEquipment>> shields;
 	for (auto &e : equipment)
 	{
 		if (e->type->type == AEquipmentType::Type::DisruptorShield && e->canBeUsed(state))
 		{
-			return e;
+			shields.push_back(e);
 		}
 	}
-	return nullptr;
+	return shields;
+}
+
+void Agent::drainShields(GameState &state, int damage)
+{
+	// TACP.EXE v1.0 FUN_0006508C
+	for (auto &shield : getShields(state))
+	{
+		if (damage < shield->ammo)
+		{
+			shield->ammo -= damage;
+			return;
+		}
+		damage -= shield->ammo;
+		removeEquipment(state, shield);
+	}
+}
+
+void Agent::destroyShields(GameState &state)
+{
+	// TACP.EXE v1.0 FUN_00064FFC
+	for (auto &shield : getShields(state))
+	{
+		removeEquipment(state, shield);
+	}
 }
 
 StateRef<BattleUnitImagePack> Agent::getImagePack(BodyPart bodyPart) const

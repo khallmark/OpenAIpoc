@@ -21,12 +21,13 @@ class Renderer;
 class RGBImage;
 class TileObject;
 class Palette;
+class Vehicle;
 
 class TilePlugin
 {
 	void *library = nullptr, *instance = nullptr;
 	const OATileRendererV1 *api = nullptr;
-	const OATileRendererV2 *api2 = nullptr;
+	const OATileRendererV5 *api2 = nullptr;
 	CityInput human, alien;
 	CityFade fade;
 	uint64_t revision = 0;
@@ -94,7 +95,15 @@ class TilePlugin
 	// Open the trusted module the player chose and set path to its mod folder, or return null.
 	// The caller unloads it.
 	static void *open(UString &path);
+	// Whether the mod in this folder draws the game in its own way
+	static bool provides(const UString &path);
+	// The player's choice, or empty for the Classic view. It is never up to a mod.
+	static UString chosen();
+	static void choose(const UString &folder);
+	// Tell the player, once, why the chosen module does not run
+	static void reportFailure(void *library, UString reason = "");
 	static up<TilePlugin> load();
+	static OAWalker walkerPose(const Vehicle &vehicle);
 	~TilePlugin();
 	bool city(const GameState &state, Vec2<int> size, Vec2<int> origin, const Palette &palette);
 	void drawLayer(Renderer &r, int z) const;
@@ -105,7 +114,7 @@ class TilePlugin
 	           const Palette &palette, const SceneLook &look, SceneCount &count);
 	// Whether a click goes through this part, which the last scene showed as faded.
 	bool open(Vec3<int> part) const { return fade.open(part); }
-	// Whether this part is bare land, where ruins of the old city may stand.
+	// Whether a click on this part may aim at a ruin: bare land, or a shaft or walk of the slum.
 	bool bare(Vec3<int> part) const;
 	// See City::outside.
 	City::Struck strike(Vec3<float> from, Vec3<float> to, int power, Vec3<float> &at) const;

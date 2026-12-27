@@ -1,7 +1,6 @@
 """Upper class civilians. Only the eight-way unit sprites show them."""
 
 from civilian_parts import *
-from floor_parts import keep, padded, settle
 
 
 def coat_man(name):
@@ -108,7 +107,8 @@ def coat_man(name):
             h = Head(m, c, MAN)
             h.hair(m, c["hair"], lambda u, t: lerp(-0.12, 0.10 - 0.04 * cos(math.radians(u)), hairline(u, t, 0.78, 0.48, 0.24)), 10, 22)
             hat(m, (0, 0.0, 24.45), [(0.10, 0), (0.05, 1.4), (-0.06, 2.3), (0.04, 2.66), (0.13, 2.68), (0.18, 2.56), (0.10, 1.95), (0.15, 1.62), (0.40, 1.58), (0.92, 1.50), (1.08, 1.38), (1.12, 1.0), (1.06, 0)], c["felt"], squash=(0.96, 1.0))
-            m.lathe([(0.17, 1.60), (0.19, 1.68), (0.44, 1.65), (0.46, 1.55)], c["boots"], axis="z", at=(0, 0, 24.45), sides=32, squash=(0.96, 1.0), caps=False)
+            band_rows = m.lathe([(0.17, 1.60), (0.19, 1.68), (0.44, 1.65), (0.46, 1.55)], c["boots"], axis="z", at=(0, 0, 24.45), sides=32, squash=(0.96, 1.0), caps=False)
+            m.grid([band_rows[-1][0], band_rows[0][0]], c["boots"], wrap=True, smooth=False)
 
         def sleeve(s):
             def make(m):
@@ -191,7 +191,20 @@ def long_skirt(name):
             tufts(m, fur, c["fur"], 66, 0.80, 0.13, 7)
 
         def legs(m):
-            drape(m, cone, 15.4, lambda u: 3.2 + 0.18 * sin(math.radians(u) * 3 + 1), c["skirt"], weight=lambda p: hang(p, 1.0, 1.7), sides=44, rows=13)
+            # Tuck the front pleats against the shins. When both knees fold under
+            # her, the centre hem must travel with the calves rather than the hips.
+            def skirt(u, z, lift=0.0):
+                p = cone(u, z, lift)
+                p.y += 0.62 * max(0, -p.y) * smoothstep(10, 6.5, z) * smoothstep(2.5, 0.4, abs(p.x))
+                return p
+
+            def follow(p):
+                weights = hang(p, 1.0, 1.7)
+                if "hips" in weights:
+                    weights["hips"] *= smoothstep(3, 7, p.z)
+                return weights
+
+            drape(m, skirt, 15.4, lambda u: 3.2 + 0.18 * sin(math.radians(u) * 3 + 1), c["skirt"], weight=follow, sides=44, rows=13)
             for s in "lr":
                 leg(m, s, c["skin"], 0.74, span=(0.80, 0.95), rows=4)
                 shoe(m, s, c["shoes"], c["shoes"], 2.5, 0.60, 0.88, 0.15, heel=1)
@@ -204,7 +217,8 @@ def long_skirt(name):
             brim = lambda p: (p.x, p.y, p.z + (0.10 * sin(3 * math.atan2(p.y, p.x) + 0.6) - 0.16) * smoothstep(1.7, 3.2, math.hypot(p.x, p.y)))
             hat(m, (0, 0.10, 24.15), [(0.12, 0), (0.08, 1.4), (0.02, 2.6), (0.0, 3.0), (0.03, 3.26, c["lace"]), (0.16, 3.30, c["lace"]), (0.24, 3.02, c["hat"]), (0.30, 2.3), (0.42, 1.92), (1.00, 1.92), (1.50, 1.66), (1.74, 1.08), (1.78, 0)], c["hat"], tilt=3, warp=brim)
             m.xf = Matrix.Translation((0, 0.10, 24.15)) @ Matrix.Rotation(math.radians(-3), 4, "X")
-            m.lathe([(0.33, 1.95), (0.38, 2.04), (0.66, 1.98), (0.70, 1.88)], c["lace"], axis="z", sides=32, caps=False)
+            band_rows = m.lathe([(0.33, 1.95), (0.38, 2.04), (0.66, 1.98), (0.70, 1.88)], c["lace"], axis="z", sides=32, caps=False)
+            m.grid([band_rows[-1][0], band_rows[0][0]], c["lace"], wrap=True, smooth=False)
             m.xf = Matrix()
 
         def sleeve(s):
@@ -214,16 +228,11 @@ def long_skirt(name):
                 hand(m, s, c["skin"], 0.80)
             return make
         person({"body": body, "legs": legs, "helmet": helmet, "left_arm": sleeve("l"), "right_arm": sleeve("r")})
-        # The skirt round her knee would go through the floor when she falls.
-        settle(bpy.data.objects["rig"], (TURNS[:2], TURNS, padded))
-    build.finish = keep(TURNS)
     return build
 
 
-TURNS = ["thigh_l", "shin_l", "foot_l"]
-USES = ["civilian_parts.py", "floor_parts.py", "humanoid_clips.py", "humanoid_parts.py"]
+USES = ["civilian_parts.py", "humanoid_parts.py"]
 MODELS = {
     "upper-class-male-1": entry(coat_man("upper-class-male-1"), ["AGENTTYPE_UPPER_CLASS_MALE_1"], ["face above the mouth, under the hat"]),
     "upper-class-female-2": entry(long_skirt("upper-class-female-2"), ["AGENTTYPE_UPPER_CLASS_FEMALE_2"], ["face and hair under the hat", "legs under the skirt"]),
 }
-MODELS["upper-class-female-2"][1]["turns"] = TURNS

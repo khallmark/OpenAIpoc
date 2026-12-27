@@ -526,7 +526,7 @@ sp<TransactionControl> TransactionControl::createControl(GameState &state,
 	{
 		return nullptr;
 	}
-	int price = 0;
+	const int price = vehicle->getResaleValue(state);
 	int storeSpace = 0;
 	std::vector<int> initialStock;
 	// Fill out stock
@@ -544,47 +544,6 @@ sp<TransactionControl> TransactionControl::createControl(GameState &state,
 			baseIndex++;
 		}
 	}
-	// Fill out economy data
-	{
-		bool economyUnavailable = true;
-		if (state.economy.find(vehicle->type.id) != state.economy.end())
-		{
-			auto &economy = state.economy[vehicle->type.id];
-			int week = state.gameTime.getWeek();
-			price = economy.currentPrice;
-			economyUnavailable = economy.weekAvailable == 0 || economy.weekAvailable > week;
-		}
-		if (economyUnavailable)
-		{
-			// Nothing, we can still sell it for parts or transfer!
-		}
-	}
-	LogInfo("Vehicle type {0} starting price {1}", vehicle->type.id, price);
-	// Add price of ammo and equipment
-	for (auto &e : vehicle->equipment)
-	{
-		if (state.economy.find(e->type.id) != state.economy.end())
-		{
-			price += state.economy[e->type.id].currentPrice;
-			if (e->ammo > 0 && state.economy.find(e->type->ammo_type.id) != state.economy.end())
-			{
-				price += e->ammo * state.economy[e->type->ammo_type.id].currentPrice;
-			}
-			LogInfo("Vehicle type {0} price increased to {1} after counting {2}", vehicle->type.id,
-			        price, e->type.id);
-		}
-	}
-	// Subtract price of default equipment
-	for (auto &e : vehicle->type->initial_equipment_list)
-	{
-		if (state.economy.find(e.second.id) != state.economy.end())
-		{
-			price -= state.economy[e.second.id].currentPrice;
-			LogInfo("Vehicle type {0} price decreased to {1} after counting {2}", vehicle->type.id,
-			        price, e.second.id);
-		}
-	}
-	LogInfo("Vehicle type {0} final price {1}", vehicle->type.id, price);
 
 	auto manufacturer = vehicle->type->manufacturer;
 	bool isAmmo = false;

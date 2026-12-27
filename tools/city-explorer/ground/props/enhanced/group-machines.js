@@ -1,5 +1,5 @@
 // Consoles, lab and plant machines, and the engines in the warehouse. Every shape
-// is a file in models/glb, built by models/source/machine_*.py.
+// is a file in models/glb, built by models/source/machine_*.py and wraparound_desk.py.
 const FRONT=0, SIDE=-90, BACK=180, FAR=90;
 
 // One copy per tag. `at` is the middle of its floor space; most stand in the
@@ -9,7 +9,7 @@ const kind=(name,placed,model,...copies)=>({name,placed,model,copies:copies.flat
 
 const cabinets=[
     kind('Warning pylon',221,'warning-pylon',
-        on('01F15',FRONT,[12,8.6],'warning-pylon-red'),on('02F105',FRONT,[12,8.6]),on('02F104 28F74 30F177',SIDE,[8.6,12])),
+        on('01F15',FRONT,[13.5,8.6],'warning-pylon-red'),on('02F105',FRONT,[13.5,8.6]),on('02F104 28F74 30F177',SIDE,[8.6,13.5])),
     kind('Control wall',290,'control-wall',
         on('03F158',SIDE,[4.2,12]),on('03F159 05F77 11F191 33F2',FRONT,[12,4.2],'control-wall-yellow')),
     kind('Server cabinet',211,'server-cabinet',
@@ -57,8 +57,10 @@ const consoles=[
         on('02F205 05F68',FRONT,[12,8]),on('02F206 03F136',SIDE,[8,12],'orange-control-booth-mirrored')),
     kind('Lab monitor desk',53,'lab-monitor-desk',on('03F166',FRONT,[10,10])),
     kind('Lab flask desk',76,'lab-flask-desk',on('03F167 04F206 05F65',FRONT,[12,8])),
-    kind('Wraparound control desk',21,'wraparound-control-desk',
+    kind('Wraparound control desk',18,'wraparound-control-desk',
         {cells:{'19F11':[0,0,0],'19F9':[1,0,0],'19F10':[2,0,0]},yaw:FRONT},
+        // One water plant has a desk with two middle tiles.
+        {cells:{'20F11':[0,0,0],'20F9':[[1,0,0],[2,0,0]],'20F10':[3,0,0]},yaw:FRONT,model:'wraparound-control-desk-wide'},
         on('20F11',FRONT,[12,12],'wraparound-control-desk-left'),on('20F9',FRONT,[12,12],'wraparound-control-desk-middle'),
         on('20F10',FRONT,[12,12],'wraparound-control-desk-right')),
 ];
@@ -69,7 +71,7 @@ const plant=[
     kind('Floor intake',44,'floor-intake',
         {cells:{'02F93':[0,0,0],'02F92':[0,1,0]},at:[8.4,24],yaw:FRONT},{cells:{'05F172':[0,0,0],'05F171':[0,1,0]},at:[8.4,24],yaw:FRONT}),
     kind('Blue barrel machine',190,'blue-barrel-machine',on('04F85 27F49',FRONT),on('21F29',SIDE,[6,12],'blue-barrel-machine-gray')),
-    kind('Twin instrument tower',25,'twin-instrument-tower',on('04F83',SIDE,[6,12]),on('04F84',FRONT,[12,6])),
+    kind('Twin instrument tower',25,'twin-instrument-tower',on('04F83',SIDE,[6.8,12.3]),on('04F84',FRONT,[13.2,6.6])),
     kind('Dark floor unit',205,'dark-floor-unit',on('28F154',FRONT),on('28F155',FRONT,[12,12],'dark-floor-unit-tall')),
     kind('Bed scanner',121,'bed-scanner-desk',
         on('03F170 05F47',FRONT),on('03F171 05F48',FRONT,[12,12],'bed-scanner-bed'),on('03F172 05F49',FRONT,[12,12],'bed-scanner-cabinet')),
@@ -88,6 +90,7 @@ const engines=[
 ];
 
 export default {
+    breaks:'frame',
     runs:{
         1:'177:01F15 247:01F92',
         2:'280:02F82-85 286:02F88-93 301:02F104-105 324:02F128-129 328:02F132 330:02F134-135 399:02F205-206',

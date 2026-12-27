@@ -38,7 +38,7 @@ void Model::frustum(double x, double y, double w, double z, double X, double Y, 
 		quad(u[0], u[1], u[2], u[3], cap);
 }
 
-sp<Model> authored(const std::string &name)
+sp<Model> authored(const std::string &name, const Pictures &pictures)
 {
 	auto model = mksp<Model>();
 	for (const auto &part : cityParts)
@@ -52,8 +52,29 @@ sp<Model> authored(const std::string &name)
 			// The file has equal axes and Y up. The map's levels are lower than its tiles are wide.
 			std::array<float, 3> p;
 			read(part.points + vertex * 12, p);
-			const auto exact = [](double v) { return std::round(v * 65536) / 65536; };
+			// Halves round up, as Math.round does in cityparts.js.
+			const auto exact = [](double v) { return std::floor(v * 65536 + .5) / 65536; };
 			return Point{exact(p[0]), exact(p[2]), exact(p[1] * std::sqrt(1.5))};
+		};
+		// The light of a face above 1 has an alpha below 1.
+		const auto light = [&](int vertex)
+		{
+			std::array<uint16_t, 4> color;
+			read(part.light + vertex * 8, color);
+			return float(color[0]) / color[3];
+		};
+		const bool flat = part.ink >= 0;
+		const auto paint = [&](int vertex) -> Vec2<float>
+		{
+			// As with any flat paint, clad() turns the ink into a material.
+			if (flat)
+				return {part.ink + .5f, atlasHeight - .5f};
+			std::array<float, 2> place;
+			read(part.places + vertex * 8, place);
+			const auto picture = pictures.find(part.picture);
+			if (picture == pictures.end())
+				throw std::out_of_range(name + " needs the picture " + part.picture);
+			return picture->second(place[0] * 256., place[1] * 256.);
 		};
 		std::vector<uint16_t> indices(part.count);
 		std::memcpy(indices.data(), part.file + part.indices, part.count * 2);
@@ -67,19 +88,76 @@ sp<Model> authored(const std::string &name)
 				d = indices[i + 5];
 				i += 3;
 			}
-			uint16_t light;
-			read(part.light + a * 8, light);
-			// As with any flat paint, clad() turns the ink into a material.
-			const Vec2<float> ink(part.ink + .5f, atlasHeight - .5f);
 			model->quads.push_back({{corner(a), corner(b), corner(c), corner(d)},
-			                        {ink, ink, ink, ink},
-			                        light / 65535.f,
+			                        {paint(a), paint(b), paint(c), paint(d)},
+			                        light(a),
 			                        part.ink});
 		}
 	}
 	if (model->quads.empty())
 		throw std::out_of_range("The City's GLB models have no " + name);
 	return model;
+}
+
+bool hasAuthored(const std::string &name)
+{
+	return std::any_of(std::begin(cityParts), std::end(cityParts),
+	                   [&](const auto &part) { return part.name == name; });
+}
+
+sp<Model> groundPart(int tile)
+{
+	if (!((tile >= 1 && tile <= 12) || (tile >= 169 && tile <= 176) ||
+	      (tile >= 875 && tile <= 883) || (tile >= 941 && tile <= 946)))
+		return nullptr;
+	const auto name = "ground-" + std::to_string(tile);
+	// The places stay in the sprite. Whoever draws a rear side knows which sprite that is, and
+	// the shader dulls the scrub.
+	const auto sprite = [](double u, double v) { return UV{u, v}; };
+	const auto part = authored(name, {{"tile", sprite}, {"rear", sprite}, {"waste", sprite}});
+	auto sides = mksp<Model>();
+	sides->quads.resize(5);
+	int found = 0;
+	for (const auto &q : part->quads)
+	{
+		const auto &p = q.points;
+		const Point n = glm::cross(p[2] - p[0], p[3] - p[1]), size = glm::abs(n);
+		const double most = std::max({size.x, size.y, size.z});
+		const int axis = size.x == most ? 0 : size.y == most ? 1 : 2;
+		const int direction = 2 * axis + (n[axis] < 0), column = axis ? 0 : 1,
+		          row = axis == 2 ? 1 : 2;
+		if (direction == 5)
+			continue;
+		found |= 1 << direction;
+		int first = 0;
+		for (int i = 1; i < 4; i++)
+			if (p[i][column] + p[i][row] < p[first][column] + p[first][row])
+				first = i;
+		const auto along = [&](int i)
+		{ return p[(first + i) % 4][column] - p[(first + i) % 4][row]; };
+		const int step = along(1) > along(3) ? 1 : 3;
+		auto &side = sides->quads[direction] = q;
+		for (int i = 0; i < 4; i++)
+		{
+			side.points[i] = p[(first + i * step) % 4];
+			side.uv[i] = q.uv[(first + i * step) % 4];
+		}
+		// The file rounds it to 16 bits.
+		side.light = std::round(q.light * 1000) / 1000;
+	}
+	if (part->quads.size() != 5 || found != 31)
+		throw std::out_of_range("The City's GLB models need four sides and a top for " + name);
+	return sides;
+}
+
+void append(Model &m, const Model &part, double x, double z)
+{
+	for (auto q : part.quads)
+	{
+		for (auto &p : q.points)
+			p += Point{x, 0, z};
+		m.quads.push_back(q);
+	}
 }
 
 int Builder::tile(int p) const { return p < 0 || p >= 100000 ? 0 : mesh.layout[p]; }
@@ -130,6 +208,7 @@ Sheet Builder::sheet(int w, int h, int gap)
 	rowHeight = std::max(rowHeight, h);
 	if ((sheetY + h) * atlasWidth > int(scene.atlas.size()))
 		scene.atlas.resize((sheetY + h + 7) / 8 * 8 * atlasWidth);
+	scene.prints.push_back({s});
 	return s;
 }
 
@@ -161,6 +240,7 @@ void Builder::clad(Model &model, bool enamel)
 		{
 			// A few cool highlights, spaced like the flecks on the cheek of the fin's sprite.
 			mat.panel = sheet(side, side, 8);
+			scene.prints.back().plain = c;
 			mat.width = 11;
 			mat.height = 12;
 			const int highlight = c == 87 ? 241 : c == 6 || c == 16 || c == 66 ? c + 1 : c - 1;
@@ -176,6 +256,7 @@ void Builder::clad(Model &model, bool enamel)
 				if (c < lo || c > hi)
 					continue;
 				mat.panel = sheet(side, side, 8);
+				scene.prints.back().plain = c;
 				mat.width = w;
 				mat.height = h;
 				int contrast = lo == 6 || lo == 66 ? 1 : 2;
@@ -202,6 +283,7 @@ void Builder::clad(Model &model, bool enamel)
 		if (wall && !mat.wall.w)
 		{
 			mat.wall = sheet(side, side, 8);
+			scene.prints.back().plain = c;
 			for (int y = 0; y < side; y++)
 				for (int x = 0; x < side; x++)
 				{
@@ -235,18 +317,47 @@ void Builder::clad(Model &model, bool enamel)
 	}
 }
 
+// Map parts that stand alone: rubble, sheds, road legs and single odd parts. Each
+// has a node of its own in the City's GLB models, named after its number there.
+void Builder::scenery()
+{
+	std::map<int, sp<Model>> models;
+	for (int p = 0; p < 100000; p++)
+	{
+		const int t = tile(p);
+		if (!t || scene.parts[p] != Part::Original)
+			continue;
+		if (!models.count(t))
+		{
+			const auto name = "scenery-" + std::to_string(t);
+			auto &model = models[t];
+			if (!hasAuthored(name))
+				continue;
+			auto pictures = paving;
+			pictures["tile"] = [t](double u, double v) { return tileUV(t, u, v); };
+			model = authored(name, pictures);
+			clad(*model);
+		}
+		if (models[t])
+			place(models[t], p, 0, 1, 24, Part::Rebuilt);
+	}
+}
+
 // Reassemble multi-storey sprites before sampling a wall. The floor above often
 // masks rubble or windows painted on the tile below.
 Sheet Builder::composite(const Rows &rows, int size)
 {
 	int w = size * 64 + 1, h = int(rows.size()) * 16 + size * 32 + 1;
 	auto s = sheet(w, h);
+	auto &picture = scene.prints.back().picture;
 	for (int k = 0; k < int(rows.size()); k++)
 		for (int i = 0; i < int(rows[k].size()); i++)
 		{
 			int id = rows[k][i];
 			if (!id)
 				continue;
+			if (picture == NoPicture)
+				picture = id;
 			int x = i % size, y = i / size, l = s.x + 32 * (size - 1 + x - y),
 			    top = s.y + 16 * (int(rows.size()) - 1 - k + x + y);
 			for (int b = 0; b < 49; b++)
@@ -289,6 +400,7 @@ Builder::Builder(CityMesh &mesh) : mesh(mesh), scene(mesh.scene), footprints(100
 	buildings();
 	vegetation();
 	transit();
+	scenery();
 	for (int p = 0; !aprons.empty() && p < 100000; p++)
 		if (const int t = tile(p);
 		    (t == 934 || t == 941 || t == 942 || (t >= 875 && t <= 883)) && aprons.count(apron(p)))

@@ -86,7 +86,9 @@ struct VehicleEquipmentLayout
 
 static_assert(sizeof(struct VehicleEquipmentLayout) == 362, "invalid VehicleEquipmentLayout size");
 
-#define NUM_VEHICLES 33
+// 33 craft and road vehicles, then the Overspawn, which has no entry in the name table
+#define NUM_VEHICLES 34
+#define VEHICLE_OVERSPAWN 33
 
 #define VEHICLE_DATA_OFFSET_START 0x189C8C
 #define VEHICLE_DATA_OFFSET_END                                                                    \

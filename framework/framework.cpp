@@ -10,6 +10,7 @@
 #include "framework/jukebox.h"
 #include "framework/logger_file.h"
 #include "framework/logger_sdldialog.h"
+#include "framework/mods.h"
 #include "framework/options.h"
 #include "framework/os/app_paths.h"
 #include "framework/os/display_size.h"
@@ -19,6 +20,7 @@
 #include "framework/sound_interface.h"
 #include "framework/stagestack.h"
 #include "library/sp.h"
+#include "library/strings_format.h"
 #include "library/xorshift.h"
 #include <SDL.h>
 #include <cstdio>
@@ -111,10 +113,12 @@ class FrameworkPrivate
 	int uiScale;
 	// Mouse input from the OS is ignored while the window is not the focused one.
 	bool windowFocused = true;
-	// The finger that started the current gesture, held until it lifts. SDL_FingerID is
-	// 64-bit and iOS derives it from a UITouch pointer, so it must not be narrowed.
-	SDL_FingerID primaryFingerId = 0;
-	bool primaryFingerActive = false;
+	// Off while the screen is being touched, where an arrow would only mark the last tap.
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+	bool cursorVisible = false;
+#else
+	bool cursorVisible = true;
+#endif
 
 	// iOS only: disambiguates what a touch-synthesized left button press means before
 	// forwarding it, since SDL's touch->mouse synthesis (SDL_HINT_TOUCH_MOUSE_EVENTS) fires
@@ -129,7 +133,8 @@ class FrameworkPrivate
 		ForwardedRight // released as a long-press-synthesized right MOUSE_DOWN
 	};
 	TouchPressState touchPressState = TouchPressState::Idle;
-	Vec2<int> touchPressOrigin{0, 0};
+	Vec2<int> touchPressOrigin{0, 0}; // in display pixels
+	Vec2<int> touchPressPoint{0, 0};  // the same place in window points
 	Uint32 touchPressStartTicks = 0;
 
 	up<ThreadPool> threadPool;
@@ -164,6 +169,20 @@ class FrameworkPrivate
 		this->threadPool.reset(new ThreadPool(threadPoolSize));
 	}
 };
+
+// This save carries the same hazard as the one in shutdownFramework():
+// applyAppBundlePathDefaults() has already pointed Data and ModPath inside the .app, and an app
+// bundle's absolute path changes on every reinstall - on iOS the container UUID changes outright.
+// Recording them here would leave the next launch reading a bundle that no longer exists, which is
+// exactly what happened the first time this ran on a simulator. Strip them, write, then re-derive
+// for this session, which applyAppBundlePathDefaults() does only when they are the relative
+// defaults.
+static void saveConfigWhileRunning(const UString &programName)
+{
+	revertBundleInternalPathsForSave();
+	config().save();
+	applyAppBundlePathDefaults(programName);
+}
 
 Framework::Framework(const UString programName, bool createWindow)
     : p(new FrameworkPrivate), programName(programName), createWindow(createWindow)
@@ -233,16 +252,7 @@ Framework::Framework(const UString programName, bool createWindow)
 		if (!picked.empty() && cdPathLooksValid(picked))
 		{
 			Options::cdPathOption.set(picked);
-			// This save carries the same hazard as the one in shutdownFramework():
-			// applyAppBundlePathDefaults() has already pointed Data and ModPath inside the
-			// .app, and an app bundle's absolute path changes on every reinstall - on iOS the
-			// container UUID changes outright. Recording them here would leave the next launch
-			// reading a bundle that no longer exists, which is exactly what happened the first
-			// time this ran on a simulator. Strip them, write, then re-derive for this session,
-			// which applyAppBundlePathDefaults() does only when they are the relative defaults.
-			revertBundleInternalPathsForSave();
-			config().save();
-			applyAppBundlePathDefaults(programName);
+			saveConfigWhileRunning(programName);
 		}
 	}
 	LogInfo("Loading config\n");
@@ -650,7 +660,10 @@ std::chrono::steady_clock::time_point Framework::renderFrame()
 		{
 			renderer->draw(p->toolTipImage, p->toolTipPosition);
 		}
-		this->cursor->render();
+		if (p->cursorVisible)
+		{
+			this->cursor->render();
+		}
 		if (p->scaleSurface)
 		{
 			RendererSurfaceBinding scaleBind(*this->renderer, p->defaultSurface);
@@ -793,18 +806,38 @@ void Framework::pushEvent(up<Event> e)
 
 void Framework::pushEvent(Event *e) { this->pushEvent(up<Event>(e)); }
 
+void Framework::enterBackground()
+{
+	const auto start = std::chrono::steady_clock::now();
+	p->ProgramStages.enterBackground();
+	if (config().getBool("Config.Save"))
+	{
+		saveConfigWhileRunning(programName);
+	}
+	// iOS ends an app that takes more than about five seconds here.
+	LogInfo("Ready for the background after {0} ms",
+	        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+	                                                              start)
+	            .count());
+}
+
 namespace
 {
 // SDL calls event watchers synchronously as it queues each event -- including from inside the
 // modal loop macOS runs while a window edge is dragged, when nothing else of ours runs. Redraw on
-// the size changes it reports there, so the picture follows the drag.
-int SDLCALL liveResizeWatch(void *userdata, SDL_Event *event)
+// the size changes it reports there, so the picture follows the drag. iOS likewise suspends the
+// app as soon as the watchers return, before the event would be read from the queue.
+int SDLCALL immediateEventWatch(void *userdata, SDL_Event *event)
 {
 	if (event->type == SDL_WINDOWEVENT && (event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
 	                                       event->window.event == SDL_WINDOWEVENT_RESIZED ||
 	                                       event->window.event == SDL_WINDOWEVENT_EXPOSED))
 	{
 		static_cast<Framework *>(userdata)->redrawForLiveResize();
+	}
+	else if (event->type == SDL_APP_DIDENTERBACKGROUND)
+	{
+		static_cast<Framework *>(userdata)->enterBackground();
 	}
 	return 1;
 }
@@ -819,23 +852,25 @@ void Framework::translateSdlEvents()
 #if defined(__APPLE__) && TARGET_OS_IPHONE
 	// A touch-synthesized left press (SDL_HINT_TOUCH_MOUSE_EVENTS, which() == SDL_TOUCH_MOUSEID)
 	// is held back until we know it isn't the start of a pan: it's either released first (a tap
-	// - release DOWN immediately followed by UP), it moves past kTouchTapSlopPixels before that
+	// - release DOWN immediately followed by UP), it moves past kTouchTapSlopPoints before that
 	// (a drag - release DOWN tagged TouchStartedAsPan so CityView/BattleView know not to also
 	// select/attack from it), or it sits still past kTouchLongPressMs (a long press - release it
 	// as a right button instead, since SDL's synthesis only ever presses the left one).
-	static constexpr int kTouchTapSlopPixels = 12;
+	static constexpr int kTouchTapSlopPoints = 10;
 	static constexpr Uint32 kTouchLongPressMs = 450;
-	auto releaseBufferedTouchPress = [this](Uint8 button, bool startedAsPan)
+	auto releaseBufferedTouchPress =
+	    [this](Uint8 button, bool startedAsPan, Vec2<int> moved = {0, 0})
 	{
 		Event *downEvent = new MouseEvent(EVENT_MOUSE_DOWN);
 		downEvent->mouse().X = p->touchPressOrigin.x;
 		downEvent->mouse().Y = p->touchPressOrigin.y;
-		downEvent->mouse().DeltaX = 0;
-		downEvent->mouse().DeltaY = 0;
+		downEvent->mouse().DeltaX = moved.x;
+		downEvent->mouse().DeltaY = moved.y;
 		downEvent->mouse().WheelVertical = 0;
 		downEvent->mouse().WheelHorizontal = 0;
 		downEvent->mouse().Button = SDL_BUTTON(button);
 		downEvent->mouse().TouchStartedAsPan = startedAsPan;
+		downEvent->mouse().Touch = true;
 		pushEvent(up<Event>(downEvent));
 		p->touchPressState = button == SDL_BUTTON_RIGHT
 		                         ? FrameworkPrivate::TouchPressState::ForwardedRight
@@ -844,7 +879,7 @@ void Framework::translateSdlEvents()
 #endif
 
 	// macOS runs a modal loop for as long as a window edge is dragged, and it runs inside this
-	// pump; liveResizeWatch() redraws from there while the flag is up.
+	// pump; immediateEventWatch() redraws from there while the flag is up.
 	// Every SDL_PollEvent pumps, so the flag covers the whole loop; the watcher only runs inside
 	// SDL's own calls, never in the middle of this loop's handling of an event.
 	p->insideEventPump = true;
@@ -909,21 +944,23 @@ void Framework::translateSdlEvents()
 				// FIXME: Do nothing?
 				break;
 			case SDL_MOUSEMOTION:
+				if (e.motion.which != SDL_TOUCH_MOUSEID)
+				{
+					p->cursorVisible = true;
+				}
 #if defined(__APPLE__) && TARGET_OS_IPHONE
 				if (e.motion.which == SDL_TOUCH_MOUSEID &&
 				    p->touchPressState == FrameworkPrivate::TouchPressState::Buffering)
 				{
-					int x = coordWindowToDisplayX(e.motion.x);
-					int y = coordWindowToDisplayY(e.motion.y);
-					int dx = x - p->touchPressOrigin.x;
-					int dy = y - p->touchPressOrigin.y;
-					if (dx * dx + dy * dy <= kTouchTapSlopPixels * kTouchTapSlopPixels)
+					const Vec2<int> moved = Vec2<int>{e.motion.x, e.motion.y} - p->touchPressPoint;
+					if (moved.x * moved.x + moved.y * moved.y <=
+					    kTouchTapSlopPoints * kTouchTapSlopPoints)
 					{
 						// Still ambiguous - could yet be a tap or a long press. Don't forward
 						// motion for a press we haven't released as a mouse-down yet.
 						break;
 					}
-					releaseBufferedTouchPress(SDL_BUTTON_LEFT, /*startedAsPan=*/true);
+					releaseBufferedTouchPress(SDL_BUTTON_LEFT, /*startedAsPan=*/true, moved);
 					// Fall through and forward this same motion like any other mouse move.
 				}
 #endif
@@ -935,6 +972,7 @@ void Framework::translateSdlEvents()
 				fwE->mouse().WheelVertical = 0;   // These should be handled
 				fwE->mouse().WheelHorizontal = 0; // in a separate event
 				fwE->mouse().Button = e.motion.state;
+				fwE->mouse().Touch = e.motion.which == SDL_TOUCH_MOUSEID;
 				pushEvent(up<Event>(fwE));
 				break;
 			case SDL_MOUSEWHEEL:
@@ -963,6 +1001,8 @@ void Framework::translateSdlEvents()
 					p->touchPressState = FrameworkPrivate::TouchPressState::Buffering;
 					p->touchPressOrigin = {coordWindowToDisplayX(e.button.x),
 					                       coordWindowToDisplayY(e.button.y)};
+					p->touchPressPoint = {e.button.x, e.button.y};
+					p->cursorVisible = false;
 					p->touchPressStartTicks = e.button.timestamp;
 					break;
 				}
@@ -1021,51 +1061,25 @@ void Framework::translateSdlEvents()
 				pushEvent(up<Event>(fwE));
 				break;
 			case SDL_FINGERDOWN:
-				if (!touch_events_enabled)
-					break;
-				if (!p->primaryFingerActive)
-				{
-					p->primaryFingerActive = true;
-					p->primaryFingerId = e.tfinger.fingerId;
-				}
-				fwE = new FingerEvent(EVENT_FINGER_DOWN);
-				fwE->finger().X = static_cast<int>(e.tfinger.x * displayGetWidth());
-				fwE->finger().Y = static_cast<int>(e.tfinger.y * displayGetHeight());
-				fwE->finger().DeltaX = static_cast<int>(e.tfinger.dx * displayGetWidth());
-				fwE->finger().DeltaY = static_cast<int>(e.tfinger.dy * displayGetHeight());
-				fwE->finger().Id = e.tfinger.fingerId;
-				fwE->finger().IsPrimary =
-				    p->primaryFingerActive && e.tfinger.fingerId == p->primaryFingerId;
-				pushEvent(up<Event>(fwE));
-				break;
 			case SDL_FINGERUP:
-				if (!touch_events_enabled)
-					break;
-				fwE = new FingerEvent(EVENT_FINGER_UP);
-				fwE->finger().X = static_cast<int>(e.tfinger.x * displayGetWidth());
-				fwE->finger().Y = static_cast<int>(e.tfinger.y * displayGetHeight());
-				fwE->finger().DeltaX = static_cast<int>(e.tfinger.dx * displayGetWidth());
-				fwE->finger().DeltaY = static_cast<int>(e.tfinger.dy * displayGetHeight());
-				fwE->finger().Id = e.tfinger.fingerId;
-				fwE->finger().IsPrimary =
-				    p->primaryFingerActive && e.tfinger.fingerId == p->primaryFingerId;
-				pushEvent(up<Event>(fwE));
-				if (p->primaryFingerActive && e.tfinger.fingerId == p->primaryFingerId)
-				{
-					p->primaryFingerActive = false;
-				}
-				break;
 			case SDL_FINGERMOTION:
 				if (!touch_events_enabled)
 					break;
-				fwE = new FingerEvent(EVENT_FINGER_MOVE);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+				// A second finger makes this a pinch, so the first one is not a tap or a long
+				// press.
+				if (e.type == SDL_FINGERDOWN && SDL_GetNumTouchFingers(e.tfinger.touchId) > 1 &&
+				    p->touchPressState == FrameworkPrivate::TouchPressState::Buffering)
+				{
+					p->touchPressState = FrameworkPrivate::TouchPressState::Idle;
+				}
+#endif
+				fwE = new FingerEvent(e.type == SDL_FINGERDOWN ? EVENT_FINGER_DOWN
+				                      : e.type == SDL_FINGERUP ? EVENT_FINGER_UP
+				                                               : EVENT_FINGER_MOVE);
 				fwE->finger().X = static_cast<int>(e.tfinger.x * displayGetWidth());
 				fwE->finger().Y = static_cast<int>(e.tfinger.y * displayGetHeight());
-				fwE->finger().DeltaX = static_cast<int>(e.tfinger.dx * displayGetWidth());
-				fwE->finger().DeltaY = static_cast<int>(e.tfinger.dy * displayGetHeight());
 				fwE->finger().Id = e.tfinger.fingerId;
-				fwE->finger().IsPrimary =
-				    p->primaryFingerActive && e.tfinger.fingerId == p->primaryFingerId;
 				pushEvent(up<Event>(fwE));
 				break;
 			case SDL_WINDOWEVENT:
@@ -1084,7 +1098,6 @@ void Framework::translateSdlEvents()
 						break;
 					case SDL_WINDOWEVENT_FOCUS_LOST:
 						p->windowFocused = false;
-						p->primaryFingerActive = false;
 #if defined(__APPLE__) && TARGET_OS_IPHONE
 						// A backgrounded app isn't guaranteed a matching SDL_MOUSEBUTTONUP for a
 						// press that was still buffered - don't leave the gate stuck open.
@@ -1369,7 +1382,7 @@ void Framework::displayInitialise()
 #if defined(__APPLE__) && TARGET_OS_IPHONE
 		attachIosGameWindow();
 #endif
-		SDL_AddEventWatch(liveResizeWatch, this);
+		SDL_AddEventWatch(immediateEventWatch, this);
 
 		if (useMetal)
 		{
@@ -1538,7 +1551,7 @@ void Framework::displayShutdown()
 	{
 		return;
 	}
-	SDL_DelEventWatch(liveResizeWatch, this);
+	SDL_DelEventWatch(immediateEventWatch, this);
 	LogInfo("Shutdown Display");
 	p->defaultSurface.reset();
 	p->scaleSurface.reset();
@@ -1750,7 +1763,7 @@ void Framework::displaySetIcon(sp<RGBImage> image)
 	SDL_VERSION(&info.version);
 	SDL_GetWindowWMInfo(p->window, &info);
 	HINSTANCE handle = GetModuleHandle(NULL);
-	HICON icon = LoadIcon(handle, L"ALLEGRO_ICON");
+	HICON icon = LoadIconW(handle, L"ALLEGRO_ICON");
 	HWND hwnd = info.info.win.window;
 	SetClassLongPtr(hwnd, GCLP_HICON, (LONG_PTR)icon);
 #else
@@ -1924,40 +1937,47 @@ bool Framework::writeScreenshot(const UString &path)
 
 void Framework::setupModDataPaths()
 {
-	auto mods = split(Options::modList.get(), ":");
-	for (const auto &modString : mods)
+	if (!modDataPaths.empty())
 	{
-		LogInfo("Loading mod data \"{0}\"", modString);
-		auto modPath = Options::modPath.get() + "/" + modString;
-		auto _modInfo = ModInfo::getInfo(modPath);
-		if (!_modInfo)
+		for (const auto &path : modDataPaths)
 		{
-			LogError("Failed to load ModInfo for mod \"{0}\"", modString);
+			this->data->fs.removePath(path);
+		}
+		modDataPaths.clear();
+		this->data->reload();
+	}
+	clearTextOverrides();
+	const auto add = [this](const UString &path)
+	{
+		LogInfo("Appending mod data path \"{0}\"", path);
+		if (this->data->fs.addPath(path))
+		{
+			modDataPaths.push_back(path);
+			this->data->readAliases(path);
+		}
+		loadModText(path + "/text/strings.po");
+	};
+	const auto mods = enabledMods();
+	for (size_t i = 0; i < mods.size(); i++)
+	{
+		const auto &mod = mods[i];
+		for (const auto &problem : modProblems(mods, i))
+		{
+			reportProblem(format(tr("Mod \"{0}\": {1}"), mod.title(), problem));
+		}
+		if (!mod.error.empty())
+		{
 			continue;
 		}
-		const auto modInfo = *_modInfo;
-		auto modDataPath = modPath + "/" + modInfo.getDataPath();
-		LogInfo("Loaded modinfo for mod ID \"{0}\"", modInfo.getID());
-		if (modInfo.getDataPath() != "")
+		LogInfo("Loading data of mod ID \"{0}\"", mod.info.getID());
+		if (!mod.info.getDataPath().empty())
 		{
-			LogInfo("Appending data path \"{0}\"", modDataPath);
-			this->data->fs.addPath(modDataPath);
+			add(mod.path + "/" + mod.info.getDataPath());
 		}
-		LogInfo("Loading FW mod language");
-		auto _language = getModLanguageInfo(modInfo);
-		if (_language)
+		if (auto language = getModLanguageInfo(mod.info); language && !language->data.empty())
 		{
-			const auto language = *_language;
-			LogInfo("Loading mod language ID {0}", language.ID);
-			if (!language.data.empty())
-			{
-				const auto dataPath = modPath + "/" + language.data;
-				LogInfo("Appending mod language data path \"{0}\" from \"{1}\"", dataPath,
-				        language.data);
-				this->data->fs.addPath(dataPath);
-			}
+			add(mod.path + "/" + language->data);
 		}
-		LogInfo("Loading FW mod language");
 	}
 }
 

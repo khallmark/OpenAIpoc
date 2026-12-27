@@ -1,11 +1,13 @@
 #pragma once
 
 #include "game/ui/tileview/citylight.h"
+#include "game/ui/tileview/live3d/people.h"
 #include "game/ui/tileview/tilerenderer.h"
 #include <GLES3/gl3.h>
 #include <fstream>
 #include <glm/mat4x4.hpp>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -39,7 +41,7 @@ class Fleet
 	            float *tip) const;
 	// The camera is the city's. Without a light, use the viewer's fixed one.
 	bool draw(OASceneFrame &frame, const CityCamera &camera, const CityLight *light,
-	          const Ground &ground, const Fire &fire);
+	          const Ground &ground, const Fire &fire, const std::vector<int> &replacements);
 	bool empty() const { return models.empty(); }
 	void drawCurtain(const OASceneFrame &frame, const CityCamera &camera,
 	                 const std::vector<City3D::Instance> &walls, const std::vector<int> &built);
@@ -98,6 +100,7 @@ class Fleet
 		std::vector<Part> parts;
 		std::vector<float> errors; // of each simpler level, in model units
 		std::map<int, Slot> slots;
+		std::map<int, glm::vec3> ports; // where weapons that the hull does not show fire from
 		std::vector<Move> moves;
 		Weapon weapon;
 		std::vector<Halo> halos;
@@ -142,11 +145,13 @@ class Fleet
 	{
 		size_t end; // one past its last piece
 		glm::vec3 floor;
-		float opacity;
+		glm::vec4 tint;
 		std::vector<Lamp> lamps;
+		People::Figure figure;
 	};
 
 	std::ifstream file;
+	std::unique_ptr<People> people;
 	std::streamoff start = 0;
 	std::unordered_map<std::string, Model> models;
 	std::set<std::string> reported;
@@ -183,15 +188,15 @@ class Fleet
 	// Where a part is now, or nothing if it does not show.
 	std::optional<glm::mat4> placed(const Piece &piece, const Part &part) const;
 	bool assemble(const OASceneObject &object, double scale, const Ground &ground,
-	              std::vector<Piece> &pieces, glm::vec3 &floor, const Fire &fire);
+	              std::vector<Piece> &pieces, glm::vec3 &floor, const Fire &fire, bool &shadowOnly);
 	// Add the light of a craft's engines, weapons and devices.
 	void work(const OASceneObject &object, const std::vector<Piece> &pieces, size_t first,
 	          Craft &craft);
 	void setLight(const OASceneFrame &frame, const CityLight *light);
 	void setLamps(const Craft &craft);
-	void drawModel(const Piece &piece, double scale, float opacity);
+	void drawModel(const Piece &piece, double scale, const glm::vec4 &tint);
 	void drawGlows();
-	void drawSprite(const OASceneObject &object, const OASceneFrame &frame);
+	void drawSprite(const OASceneObject &object, const OASceneFrame &frame, const OASprite &sprite);
 	void drawPlume(const OASceneObject &object, const OASceneFrame &frame);
 };
 } // namespace OpenApoc

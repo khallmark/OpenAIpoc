@@ -15,9 +15,9 @@ def turret(m, M, at, r, aim, guns):
     straight ahead towards a side, in degrees."""
     keep = m.xf.copy()
     m.xf = keep @ Matrix.Translation(at)
-    m.ball((0, 0, 0), r, M.steel, sides=18, rings=10)
+    m.ball((0, 0, 0), r, M.steel, sides=26, rings=16)
     m.xf = m.xf @ Matrix.Rotation(math.radians(aim), 4, "Z")
-    m.lathe([(-r * 0.90, r * 0.46), (-r * 1.04, r * 0.40), (-r * 1.04, r * 0.30), (-r * 0.95, r * 0.26), (-r * 0.95, 0.0)], M.black, sides=12, caps=False)
+    m.lathe([(-r * 0.84, r * 0.46), (-r * 1.04, r * 0.40), (-r * 1.04, r * 0.30), (-r * 0.95, r * 0.26), (-r * 0.95, 0.0)], M.black, sides=20, caps=False)
     for x, z in guns:
         long = 0.62
         m.lathe([(-r * 0.90, 0.055), (-r - long * 0.45, 0.055), (-r - long * 0.47, 0.036), (-r - long, 0.036), (-r - long, 0.0)], M.gunmetal, at=(x, 0, z), sides=8, caps=False)
@@ -34,11 +34,15 @@ def make():
     m.prism([at(*q) for q in ((1062, 1340), (1078, 1300), (1115, 1250), (1185, 1195), (1325, 1130), (1375, 1235), (1215, 1285), (1075, 1346))], -w, w, M.white, bevel=0.03)
     # Two turrets in the front face and one on each cheek.
     fy, fz = at(1356, 1172)
+    # The viewer uses the two gun origins to split the shared muzzle flash.
+    front = Mesh("gun_l")
+    turret(front, M, (0, 0, 0), 0.37, 0, ((-0.10, 0.05), (0.10, -0.05)))
+    gun = front.object()
+    gun.location = (0.47, fy, -fz)
     for s in (-1, 1):
-        turret(m, M, (s * 0.47, fy, fz), 0.37, 0, ((-0.10, 0.05), (0.10, -0.05)))
         cy, cz = at(1290, 1190)
         side = s * (w + 0.02)
-        m.lathe([(side - s * 0.05, 0.42), (side + s * 0.02, 0.42), (side + s * 0.02, 0.36)], M.white, axis="x", at=(0, cy, cz), sides=20, caps=False, flow=s)
+        m.lathe([(side - s * 0.05, 0.42), (side + s * 0.02, 0.42), (side + s * 0.02, 0.36)], M.white, axis="x", at=(0, cy, cz), sides=32, flow=s)
         turret(m, M, (side, cy, cz), 0.38, 0, ((s * 0.12, 0.0),))
         # Base bar with a hinge at the back, and the ram that lifts the wedge.
         a, b = sorted((s * 0.72, s * 0.86))
@@ -67,7 +71,8 @@ def make():
     m.box((-0.13, y - 0.12, 0.03), (0.13, y + 0.10, 0.22), M.black, 0.02)
     m.tube([(0.0, *at(q, r_)) for q, r_ in ((1100, 1348), (1125, 1338), (1150, 1345), (1165, 1330), (1160, 1300))], 0.03, M.vine, sides=6)
     m.xf = Matrix()
-    finish([m.object()], (0, fy - 0.99, -fz))
+    finish([m.object(), gun], (0, fy - 0.99, -fz))
+    place(gun, "gun_r", (-0.47, fy, -fz))
 
 
 MODELS = {

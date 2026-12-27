@@ -87,8 +87,9 @@ macOS has no EGL, so an Apple silicon Mac needs ANGLE, which draws over Metal. R
 folder needs `-DANGLE_DIR`. Only the modules link ANGLE. The game builds and runs
 without it, and a module that cannot find it leaves the view Classic.
 
-Copy `build/mods/live3d` beside `base/` under `Game.ModPath` and launch with
-`--Game.Mods=base:live3d --Game.TileRenderer=live3d`. Q and E turn the view, R
+Copy `build/mods/live3d` beside `base/` under `Game.ModPath`, or into the folder that
+**Mods > Open mods folder** shows, and tick **3D view** in the Mods screen. A launch with
+`--Game.Mods=base:live3d --Game.TileRenderer=live3d` does the same. Q and E turn the view, R
 and F tilt it, the wheel zooms, T restores the classic angle and G switches to
 Classic and back. L switches between the web viewer's dynamic light and its plain
 daylight. The sky starts clear, and K steps through rain, storm and clear again. Craft and
@@ -101,15 +102,17 @@ and one tile 19 m. The old street grid is turned upright, 17.4 degrees, which li
 the city's roads. City Hall is eight tiles below the middle, so the CN Tower, the rail corridor
 and the Gardiner Expressway lie between the wall and the lake. `tools/bake_toronto.py` breaks
 about 53,700 real buildings into cells, decides which still stand and packs them with the shore,
-streets, tracks and highway into `tools/city-explorer/scenes/toronto.bin`. Its first lines say
+streets, tracks, highway and dead trees into `tools/city-explorer/scenes/toronto.bin`. Its first lines say
 where the data comes from. `toronto.cpp` cuts the ruins for each of the five city maps and builds
 their surfaces, and `wasteland.js` paints them, the lake and the city's own bare land. Without
 `toronto.bin` the module logs a message and leaves the surroundings empty.
 
-Ruins near the wall stay below 1/1.45 of their distance to it, so at the classic angle they do
-not cover the city. From other angles the parts of a ruin that hide the city or the shield on its
-wall fade to about a fifth: `hiding()` in `wasteland.js` follows the line of sight over the height
-of each city tile. Scrolling stops when the edge of the city is in the middle of the picture.
+Ruins near the wall stay below 1/1.45 of their distance to it, so at the classic angle they do not
+cover the city. The slum's lift shafts and the ground under its catwalks (parts 175 to 177) count as
+city, so no ruin stands there and those beside them stay low. From other angles the parts of a ruin
+that hide the city or the shield on its wall fade to about a fifth: `hiding()` in `wasteland.js`
+follows the line of sight over the height of each city tile. Scrolling stops when the edge of the
+city is in the middle of the picture.
 
 Shots break the ruins, also past the edge of the map, and in manual control a click aims at them.
 They belong to nobody, so this costs no score, money or relations. While the 3D view shows the
@@ -124,11 +127,12 @@ before any damage.
 a cell that leans more than three cells from its support, a floor with less than 45% of its area
 left below it, and a part too thin for its height. About three tenths of it becomes rubble. A worker
 builds the changed blocks again, and only those are uploaded. A pointed remnant can still stand
-for a few hits.
+for a few hits. The web City has the same rules in `tools/city-explorer/ruins.js`, and
+`ruins.test.mjs` there holds results of `toronto.cpp`. Change the two together.
 
-The buildings, shore and streets contain information licensed under the
+The buildings, shore, streets and trees contain information licensed under the
 [Open Government Licence – Toronto](https://open.toronto.ca/open-data-license/): the Toronto
-Centreline and 3D Massing data sets. The tracks and the highway are ©
+Centreline, 3D Massing and Topographic Mapping - Physical Location of Trees data sets. The tracks and the highway are ©
 [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. The height
 of the highway comes from Natural Resources Canada's
 [CanElevation](https://open.canada.ca/data/en/dataset/7069387e-9986-4297-9f55-0288e9676947) laser
@@ -155,14 +159,17 @@ look follows the game's state, on the game's clock:
 | Blinking lamps of modules and the control system | They are fitted |
 
 Other owners' craft show only what Classic shows: the hull, its damage and a finished
-cloak. The game keeps no moment of a teleport or dimension shift and does not use the
+cloak. Their shots still leave from the weapon that fired. Alien ships have no visible
+guns, so `bake_live3d.py` puts three ports under each hull, placed after the equipment
+layout. The game keeps no moment of a teleport or dimension shift and does not use the
 missile evasion matrix, so those looks are left out.
 
 The flame, flash and shield shapes come from `tools/city-explorer/models/effects.glb`,
 which the pack also holds. The module refuses a pack without them.
 
-The city wall and the Space Port's towers, dishes, edge walls and shafts come from
-`city-wall.glb` and `city-port.glb` in `tools/city-explorer/models/`, which the build
+The city wall, the Space Port's towers, dishes, edge walls and shafts, the street lamps, the
+lift shaft, the park gardens and the groves come from `city-wall.glb`, `city-port.glb`,
+`city-street.glb` and `city-plants.glb` in `tools/city-explorer/models/`, which the build
 writes into the game and its modules. The web City uses the same files.
 
 The city keeps its full height from every angle. Nothing is lowered, cut open or left out
@@ -185,7 +192,7 @@ solid again.
 The city is not rebuilt while a part falls or is about to, however long the game is paused.
 Ground vehicles stand on the drawn road, which is smoother than the game's blocks.
 
-The module exports `openapoc_tile_renderer_v2`. The host rejects a module whose
+The module exports `openapoc_tile_renderer_v5`. The host rejects a module whose
 structure sizes differ, so build both from the same checkout.
 
 Through the [harness](../../tools/oa_harness.py), `gs view3d` reports whether the
@@ -206,20 +213,32 @@ uv run tools/bake_battle_models.py build/mods/live3d/battle/models.dat
 ```
 
 The tileset packs include the model library's props, placed by the web viewer's own code,
-and `props.dat` holds the pictures of those models, about 600 MB. A prop over several tiles
+and `props.dat` holds the pictures of those models, about 950 MB. A prop over several tiles
 needs all of them: once one is destroyed, the others get their original shapes back. A wall
 lamp goes with its wall.
 
+`bake_battle_models.py` also writes `debris.dat`: the broken pieces of the web viewer's
+`debris.glb`. What breaks in a battle then flies apart as wood, metal, glass, stone or alien
+tissue, in its own colours, and the pieces stay where they land. The game never reads them back,
+so they cannot block a shot or a step. They are not in saves. Without this file a battle shows no
+pieces, and the log says so. At most 2,000 pieces lie around; the oldest go first.
+
 People, aliens, items and props also switch between the levels in their GLBs. The tactical
 camera has no perspective, so every copy of a model has the same level. Bodies that others
-step on are always measured at full detail. Bake both packs again after an update: the module
-stays Classic with a pack of another format.
+step on are always measured at full detail. A railing's model is the shape of its wall, so
+a standing railing changes level the same way and one that falls keeps its full shape. Bake
+both packs again after an update: the module stays Classic with a pack of another format.
 
 Each pack also stores a stamp of the models and prop shapes it was baked from. The module is
 built with the stamps of its own checkout, from `ground/stamps.mjs`. When they differ, the
 old pack is still drawn, and the battle's message line and the log say that it is outdated.
 `gs view3d` then has `outdated=1`. Build the module after an update too: an old one doesn't
 know about newer models. The city's `models.dat` has no stamp.
+
+The street, slum and UFO maps lie under the open sky. Their light follows the game's clock like
+the City's: dark after 19:00, light from 7:00, with two hours of dusk and dawn before. It mixes
+`groundDayRigs` and `groundRigs`, the web viewer's Day switch on and off. Other maps look the
+same at any hour.
 
 Z and X turn the view, R and F tilt it, the wheel zooms, T restores the classic angle,
 B hides the walls and G switches to Classic and back within a battle. E still ends the
@@ -232,17 +251,61 @@ that battle, because whatever is missing from the picture could still shoot or b
 | Thing | Passed when |
 | --- | --- |
 | Map parts, items, smoke, fire, blasts, shots | Their tile is discovered |
+| What broke, for its pieces | Its tile is discovered, and it broke in the last five seconds |
 | Units | They are the player's, are in `visibleUnits`, or are down |
 | Lights and shadows | What casts them is passed |
+
+Shots also show one storey above the view, as in Classic. A Megaspawn or Queenspawn fires from
+there, so its shots would otherwise start in mid-air.
 
 A tile nobody discovered is left out, where Classic paints it black. A click takes the
 first map part on the way through the game's own voxels, never through a mesh, and skips
 undiscovered tiles. Units a little in front of it win. If a flying unit is selected, a
 click past the current floor means the air on that floor.
 
+A suit of armour is one model with five parts. The game says which piece a thing on the
+ground or in a hand is (`OABattleItem::piece`), and only that part is drawn, placed by its
+own shape and not by the feet of the suit. Whatever is on the ground lies on its side with
+the middle of its shape over its place and its lowest point on the floor, and keeps that
+much above its place while it is thrown.
+
+A cloaked unit is drawn after every solid unit and thing, the farthest first, so the
+order in which the game names units does not change the picture. All of them wait for the
+pass after the beams of the lifts, on a lift or not: a beam, a lamp's halo or a clear pane
+has no depth of its own and would be cut out behind a cloaked unit drawn before it. Where
+one of those is in front of a cloaked unit, the unit is laid over it. Each is drawn twice:
+first only where its outside is, then its colour there, so its own far side does not show
+through it.
+
+A unit that aims up or down leans from its `spine` bone. A model with clips named
+`aim_up1`, `aim_up2`, `aim_down1`, `aim_down2` and the same for `fire` takes those
+instead, by Classic's steps of 10 degrees; the Megaspawn is the only one. A large unit
+aims from its upper tile, as in Classic.
+
+The game has one movement state for a step to either side. The bridge tells the sides
+apart by where the unit is going (`OA_STRAFE`, `OA_STRAFE_RIGHT`), and a flying unit
+takes `fly_back`, `fly_left` or `fly_right` when it goes that way.
+
+A unit is posed with the clips of its body, whatever it wears. Armour on the left arm
+adds two things, as `load()` and `steady()` in `models/stage.js` do for a whole suit: its
+own turns of the upper arm, forearm and hand replace the body's (the Disruptor has them
+for lying down), and when the left hand goes to a weapon for two hands, the arm turns
+about the line from shoulder to hand until the hard edges of the armour are out of the
+floor (the Disruptor's fin, the rim of Marsec's upper arm).
+
+What a model holds in a node called `spin` turns in the battle as in the web viewer: the
+blade of a desk fan, for one. `ground/live.mjs` writes it into the tileset's pack as a
+motion `spin` with the point it turns about, its axle and its turns a second, after the
+four numbers that every motion has. A pack from before has no such motion: it still loads
+and its fans stand still, and it counts as outdated because `live.mjs` changed. A module
+from before refuses a pack that has one and the battle stays Classic.
+
 Poses, strides, doors and blasts follow the game's counters, not a clock of their own.
 An open door slides behind the wall beside it. Units on a lift are drawn over its beam,
-as in Classic.
+as in Classic: once more after the beam and before the glass, so glass in front of a
+rider still tints it. What is seen through of a rider or of the thing in its hand is
+drawn that second time alone. So are cloaked units, or a rider would be twice as dense
+as a cloaked unit elsewhere.
 
 `gs view3d`, `gs pick X Y` and `gs centre X Y Z` report the last frame, the tile a click
 means, and move the camera. `gs trace` and `gs fence` work in battles too. Without a
@@ -254,8 +317,10 @@ A battle needs far more memory than its save's size suggests. In a base defense 
 peaked at 1.6 GB in Classic and at up to 2.5 GB in 3D while saving. A machine that runs out
 kills the game and leaves a short, broken file.
 
-The module exports `openapoc_battle_renderer_v1` from
-[`battlerenderer.h`](../../game/ui/tileview/battlerenderer.h).
+The module exports `openapoc_battle_renderer_v3` from
+[`battlerenderer.h`](../../game/ui/tileview/battlerenderer.h). The number goes up whenever
+the meaning of a frame changes, also when no size does. A game and a module of different
+numbers do not find each other, and the battle is drawn the classic way.
 
 `test_tile_renderer` draws a small made-up battle with this module, on CI too. Drivers finish
 compiling a shader at its first draw, so a shader can build and link and still crash there.

@@ -13,11 +13,6 @@
 using namespace OpenApoc;
 using namespace OpenApoc::TestHelpers;
 
-static bool expectedDissipation(DamageType::BlockType block)
-{
-	return block != DamageType::BlockType::Gas && block != DamageType::BlockType::Psionic;
-}
-
 static bool expectedImpact(DamageType::BlockType block)
 {
 	return block != DamageType::BlockType::Gas && block != DamageType::BlockType::Psionic;
@@ -26,7 +21,7 @@ static bool expectedImpact(DamageType::BlockType block)
 static bool expectedArmorDamage(DamageType::EffectType effect)
 {
 	return effect != DamageType::EffectType::Stun && effect != DamageType::EffectType::Smoke &&
-	       effect != DamageType::EffectType::Fire && effect != DamageType::EffectType::Psionic;
+	       effect != DamageType::EffectType::Psionic;
 }
 
 static bool expectedFatalWounds(DamageType::EffectType effect)
@@ -53,13 +48,7 @@ static bool test_predicates()
 			DamageType dt;
 			dt.blockType = block;
 			dt.effectType = effect;
-			TEST_CHECK(dt.hasDamageDissipation() == expectedDissipation(block),
-			           "hasDamageDissipation mismatch");
 			TEST_CHECK(dt.doesImpactDamage() == expectedImpact(block), "doesImpactDamage mismatch");
-			TEST_CHECK(dt.alwaysImpactsHead() == (block == DamageType::BlockType::Gas),
-			           "alwaysImpactsHead mismatch");
-			TEST_CHECK(dt.ignoresArmorValue() == (effect == DamageType::EffectType::Smoke),
-			           "ignoresArmorValue mismatch");
 			TEST_CHECK(dt.dealsArmorDamage() == expectedArmorDamage(effect),
 			           "dealsArmorDamage mismatch");
 			TEST_CHECK(dt.dealsFatalWounds() == expectedFatalWounds(effect),

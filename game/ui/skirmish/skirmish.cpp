@@ -60,16 +60,6 @@ std::shared_future<void> loadBattleBuilding(bool hotseat, sp<Building> building,
 		    StateRef<Vehicle> veh = {};
 
 		    const std::map<StateRef<AgentType>, int> *aliensRef = customAliens ? &aliens : nullptr;
-		    if (playerBase->building == building && aliensRef)
-		    {
-			    // Base defence is the one mission type BattleMap::createBattle staffs from
-			    // building->current_crew rather than from the alien list. Passing a list
-			    // sends it down the "enemy raid" branch instead, which spawns guards for
-			    // the alien org - and aliens have none, so nobody deploys. Hand the chosen
-			    // aliens over as the crew and let the crew branch run.
-			    building->current_crew = *aliensRef;
-			    aliensRef = nullptr;
-		    }
 		    const int *guardsRef = customGuards ? &guards : nullptr;
 		    const int *civiliansRef = customCivilians ? &civilians : nullptr;
 
@@ -353,10 +343,8 @@ void Skirmish::goToBattle(bool customAliens, std::map<StateRef<AgentType>, int> 
 	int countHybrids = menuform->findControlTyped<ScrollBar>("NUM_HYBRIDS_SLIDER")->getValue();
 	int countAndroids = menuform->findControlTyped<ScrollBar>("NUM_ANDROIDS_SLIDER")->getValue();
 	int playerTech = menuform->findControlTyped<ScrollBar>("PLAYER_TECH_SLIDER")->getValue();
-	unsigned int physTicks =
-	    menuform->findControlTyped<ScrollBar>("DAYS_PHYSICAL_SLIDER")->getValue() * TICKS_PER_DAY;
-	unsigned int psiTicks =
-	    menuform->findControlTyped<ScrollBar>("DAYS_PSI_SLIDER")->getValue() * TICKS_PER_DAY;
+	const int physDays = menuform->findControlTyped<ScrollBar>("DAYS_PHYSICAL_SLIDER")->getValue();
+	const int psiDays = menuform->findControlTyped<ScrollBar>("DAYS_PSI_SLIDER")->getValue();
 	StateRef<AgentType> human = {&state, "AGENTTYPE_X-COM_AGENT_HUMAN"};
 	StateRef<AgentType> hybrid = {&state, "AGENTTYPE_X-COM_AGENT_HYBRID"};
 	StateRef<AgentType> android = {&state, "AGENTTYPE_X-COM_AGENT_ANDROID"};
@@ -475,8 +463,18 @@ void Skirmish::goToBattle(bool customAliens, std::map<StateRef<AgentType>, int> 
 			agent->addEquipmentByType(state, {&state, t->id}, true);
 		}
 
-		agent->trainPhysical(state, physTicks);
-		agent->trainPsi(state, psiTicks);
+		// Androids cannot train, and a psi defence of 100 would even drop to the trained limit
+		if (agent->type->canTrain)
+		{
+			for (int i = 0; i < physDays; i++)
+			{
+				agent->trainPhysical(state);
+			}
+			for (int i = 0; i < psiDays; i++)
+			{
+				agent->trainPsi(state);
+			}
+		}
 		agent->homeBuilding = playerBase->building;
 		agent->enterBuilding(state, agent->homeBuilding);
 	}

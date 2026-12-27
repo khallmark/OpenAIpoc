@@ -1,6 +1,8 @@
 #pragma once
+#include "game/state/stateobject.h"
 #include "library/sp.h"
 #include "library/vec.h"
+#include <list>
 #include <vector>
 
 namespace OpenApoc
@@ -22,7 +24,9 @@ class UnitAIHelper
 
 	static sp<AIMovement> getFallbackMovement(GameState &state, BattleUnit &u, bool forced = false);
 
-	static sp<AIMovement> getRetreatMovement(GameState &state, BattleUnit &u, bool forced = false);
+	// The exit nearest to the middle of the squad that it can reach
+	static sp<AIMovement> getRetreatMovement(GameState &state,
+	                                         const std::list<StateRef<BattleUnit>> &units);
 
 	// B1 cover metric, recovered from TACP FUN_0007e600 / FUN_0008c1fc. Scores one candidate
 	// position by how exposed it is: 0 when no qualifying hostile can see it, decreasing by one

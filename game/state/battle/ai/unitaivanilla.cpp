@@ -186,10 +186,8 @@ UnitAIVanilla::getPsiDecision(GameState &state, BattleUnit &u, sp<AEquipment> e,
 #ifdef VANILLA_AI_DEBUG_OUTPUT
 	LogWarning("VANILLA AI {0}: getPsiDecision()", u.id);
 #endif
-	std::ignore = state;
-
 	const int chance = u.getPsiChanceForEquipment(target, status, e->type);
-	if (chance == 0)
+	if (chance == 0 || !u.canAfford(state, u.getPsiAttackTUCost()))
 	{
 		return NULLTUPLE3;
 	}

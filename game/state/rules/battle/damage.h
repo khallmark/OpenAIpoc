@@ -18,21 +18,8 @@ class HazardType : public StateObject<HazardType>
 	StateRef<DoodadType> doodadType;
 	sp<Sample> sound;
 
-	// Lifetime of a hazard
-	// In TB, hazard damages and spreads once every turn end
-	// In RT, it does so every 4 seconds
-
-	unsigned minLifetime = 0;
-	unsigned maxLifetime = 0;
-
-	// Whether frames follow the logic of fire
+	// Fire goes through stages and feeds on scenery. Anything else is a cloud that thins out.
 	bool fire = false;
-
-	// Get first frame used for age and offset
-	sp<Image> getFrame(unsigned age, int offset);
-
-	// Get a random lifetime for the hazard of this type
-	int getLifetime(GameState &state);
 };
 
 class DamageModifier : public StateObject<DamageModifier>
@@ -44,6 +31,7 @@ class DamageModifier : public StateObject<DamageModifier>
 enum class DamageSource
 {
 	Impact,
+	Blast,
 	Hazard,
 	Debuff
 };
@@ -85,25 +73,16 @@ class DamageType : public StateObject<DamageType>
 	EffectType effectType = EffectType::None;
 	StateRef<HazardType> hazardType;
 
-	// True if explosive damage should reduce with distance (gas deals full damage everywhere)
-	bool hasDamageDissipation() const
-	{
-		return blockType != BlockType::Gas && blockType != BlockType::Psionic;
-	}
 	// True if this damage type deals damage on initial impact
 	bool doesImpactDamage() const
 	{
 		return blockType != BlockType::Gas && blockType != BlockType::Psionic;
 	}
-	// True if this always impacts unit's head
-	bool alwaysImpactsHead() const { return blockType == BlockType::Gas; }
-	// True if this ignores armor value
-	bool ignoresArmorValue() const { return effectType == EffectType::Smoke; }
 	// True if this deals damage to armor
 	bool dealsArmorDamage() const
 	{
 		return effectType != EffectType::Stun && effectType != EffectType::Smoke &&
-		       effectType != EffectType::Fire && effectType != EffectType::Psionic;
+		       effectType != EffectType::Psionic;
 	}
 	// True if this damage type deals fatal wounds
 	bool dealsFatalWounds() const

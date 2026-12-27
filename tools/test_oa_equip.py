@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Named equip path regression coverage now lives in the role planner tests."""
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import oa_play
 import oa_victory
 from test_oa_loadouts import FakeDriver, run_pass
@@ -49,7 +49,8 @@ def test_opening_the_equip_screen_clears_a_score_screen_first():
             patch.object(oa_play.time, "sleep"):
         assert oa_play._open_equip_screen(d) is True
     cleared.assert_called_once()
-    assert d.clicked == ["BUTTON_TAB_1", "BUTTON_SHOW_BASE", "BUTTON_BASE_EQUIPAGENT"], d.clicked
+    assert d.clicked == ["BUTTON_TAB_1", "BUTTON_BASE_1", "BUTTON_SHOW_BASE",
+                         "BUTTON_BASE_EQUIPAGENT"], d.clicked
 
     # A battle is not something to pop out of for the sake of an equip pass.
     d = Screens()
@@ -76,3 +77,54 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             test()
     print("all equip tests passed")
+
+
+def test_a_refused_hire_is_dropped_and_the_main_base_is_the_one_opened():
+    """Orders the game refused were confirmed again for ever, and the campaign clock stood still."""
+    class Recruiting(FakeDriver):
+        stage, base, boxes = "CityView", 2, 0
+        box = None
+
+        def status(self):
+            return oa_play.Status(stage=self.stage, w=864, h=542, raw="")
+
+        def wait_for(self, stage, timeout=0):
+            assert self.stage == stage
+            return self.status()
+
+        def click_id(self, cid, st=None):
+            if cid == "BUTTON_BASE_1":
+                self.base = 1
+            elif cid == "BUTTON_SHOW_BASE":
+                assert self.base == 1, "hired into the empty second base"
+                self.stage = "BaseScreen"
+            elif cid == "BUTTON_BASE_HIREFIRESTAFF":
+                self.stage = "RecruitScreen"
+            elif cid == "BUTTON_OK":
+                self.press("BUTTON_OK")
+            return True
+
+        def press(self, cid):
+            if self.stage == "RecruitScreen" and cid == "BUTTON_OK":
+                self.stage, self.box = "MessageBox", "confirm"
+                self.boxes += 1
+                assert self.boxes < 4, "the refused order is confirmed over and over"
+            elif self.box == "confirm" and cid == "BUTTON_YES":
+                self.box = "refused"
+            elif self.box == "refused" and cid == "BUTTON_OK":
+                self.stage, self.box = "RecruitScreen", None
+            elif self.box == "confirm" and cid == "BUTTON_NO2":
+                self.stage, self.box = "BaseScreen", None
+            elif self.stage == "BaseScreen" and cid == "BUTTON_OK":
+                self.stage = "CityView"
+            else:
+                return "ERR no such control"
+            return "OK"
+
+    d = Recruiting()
+    d.h = Mock()
+    d.h.gs.side_effect = lambda q: {"soldiers": "8", "balance": "9000"}
+    d.h.send.side_effect = lambda c: d.press(c.split()[1]) if c.startswith("control BUTTON") else "OK"
+    with patch.object(oa_play.time, "sleep"):
+        assert oa_play.hire_soldiers(d, 1) == 0
+    assert d.stage == "CityView" and d.boxes == 2

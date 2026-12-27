@@ -28,6 +28,7 @@ set (FRAMEWORK_SOURCE_FILES
 	logger_file.cpp
 	options.cpp
 	modinfo.cpp
+	mods.cpp
 	os/app_paths.cpp
 	os/display_size.cpp)
 
@@ -63,6 +64,7 @@ set (FRAMEWORK_HEADER_FILES
 	video.h
 	options.h
 	modinfo.h
+	mods.h
 	os/app_paths.h
 	os/display_size.h
 	os/file_picker.h)
@@ -273,10 +275,11 @@ target_include_directories(OpenApoc_Framework PUBLIC ${GLM_INCLIDE_DIR})
 #Require SDL2 for input/graphics/sound/pretty much everything
 find_package(SDL2 CONFIG QUIET)
 if(SDL2_FOUND)
-	target_link_libraries(OpenApoc_Framework PUBLIC SDL2::SDL2)
+	# SDL2main calls into SDL2, and MinGW resolves static libraries in link order.
 	if(TARGET SDL2::SDL2main)
 		target_link_libraries(OpenApoc_Framework PUBLIC SDL2::SDL2main)
 	endif()
+	target_link_libraries(OpenApoc_Framework PUBLIC SDL2::SDL2)
 	if(WIN32)
 		set_target_properties(SDL2::SDL2 PROPERTIES
 			MAP_IMPORTED_CONFIG_MINSIZEREL Release

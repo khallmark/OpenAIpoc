@@ -3,6 +3,7 @@ VANNIHIL equipment screen, heights checked against the city sprites. The three
 weapon bays are empty: the missiles on the plate are fitted equipment."""
 
 from xcom_craft_parts import *
+from craft_seams_parts import CraftMesh, fitted_nacelle
 
 R = "annihilator"
 RED, CHROME, DARK, VISOR = (f"{R}.{s}" for s in ("paint", "trim", "dark", "visor"))
@@ -94,7 +95,7 @@ def pod(m, s):
     # Launch rails on the bay walls and a clamp under its roof.
     for t in (-1, 1):
         for z in (6.9, 5.4, 3.9):
-            m.box((x + t * 1.52 - 0.12, -F(lean(6.8, z)), Z(z - 0.08)), (x + t * 1.52 + 0.12, -F(12.2), Z(z + 0.08)), DARK, 0.02)
+            m.box((x + t * 1.52 - 0.12, -F(lean(6.8, z)), Z(z - 0.08)), (x + t * 1.52 + 0.12, -F(12.2), Z(z + 0.08)), DARK, 0)
     m.box((x - 0.35, -F(7.6), Z(7.62)), (x + 0.35, -F(11.8), Z(8.0)), DARK, 0.05)
 
 
@@ -102,7 +103,7 @@ def build():
     paints(R, seams=(3.4, 1.7))
     lacquer(BAY, (0x240203, 0x4A0608), seams=None, rough=0.9, metal=0.0, wear=0.1)
     glow(f"{R}.glow")
-    m = Mesh("hull")
+    m = CraftMesh("hull")
     n = 36
     rows = []
     for k in range(33):
@@ -131,16 +132,17 @@ def build():
         turned(m, [(F(1.8), 0.4), (F(1.2), 0.66), (F(0.6), 0.70), (F(0.5), 0.60)], CHROME, (s * 2.45, 0, Z(0.78)), 16)
 
     # Scoop and swept tail fin in one piece on the spine.
-    keys = [(F(16.6), 1.02, 1.12, Z(13.5)), (F(19), 0.95, 1.35, Z(13.4)), (F(22), 0.62, 1.55, Z(13.3)), (F(25), 0.34, 1.30, Z(13.7)), (F(27.5), 0.20, 0.72, Z(14.3)), (F(29.2), 0.10, 0.16, Z(14.8))]
-    body(m, keys[::-1], RED, 14, power=2.8, n=20, ends=(True, False))
+    # Start the closed fin behind the slats, inside the scoop's outer wall.
+    keys = [(F(17.9), 1.02, 1.12, Z(13.5)), (F(19), 0.95, 1.35, Z(13.4)), (F(22), 0.62, 1.55, Z(13.3)), (F(25), 0.34, 1.30, Z(13.7)), (F(27.5), 0.20, 0.72, Z(14.3)), (F(29.2), 0.10, 0.16, Z(14.8))]
+    body(m, keys[::-1], RED, 14, power=2.8, n=20)
     rows = [[(x * g, F(16.6 + d + 0.35 * w), Z(13.5) + w * g) for x, w in ring(1.02, 1.12, 2.8, 20)] for g, d in ((0.98, 2.4), (1.06, 0.0), (1.06, -0.25), (0.86, -0.3), (0.8, 0.9))]
-    loft(m, rows, RED, ends=(False, True))
+    loft(m, rows, RED)
     for k in range(6):
         w = -0.72 + 0.29 * k
         m.box((-0.86, -F(16.45 + 0.35 * w), Z(13.5 + w - 0.045)), (0.86, -F(17.2 + 0.35 * w), Z(13.5 + w + 0.045)), DARK, 0.015)
 
     # Tail: one large nozzle, built in, because this craft has no engine slot.
-    turned(m, [(F(25.6), 2.0), (F(26.6), 1.85), (F(27.0), 1.62), (F(27.0), 1.42), (F(26.2), 1.25)], CHROME, (0, 0, Z(8.6)), 28, caps=False, flow=1)
+    turned(m, [(F(25.6), 0), (F(25.6), 2.0), (F(26.6), 1.85), (F(27.0), 1.62), (F(27.0), 1.42), (F(26.2), 1.25)], CHROME, (0, 0, Z(8.6)), 28, caps=False, flow=1)
     turned(m, [(F(26.25), 1.27), (F(26.2), 0)], f"{R}.glow", (0, 0, Z(8.6)), 28, caps=False, flow=1)
 
     for s in (-1, 1):
@@ -159,9 +161,9 @@ def build():
         for x, front, back, z, t in ((2.0, 12.0, 23.6, 10.4, 1.55), (3.6, 12.8, 22.8, 10.6, 1.15), (5.2, 13.4, 22.2, 10.8, 0.95), (7.0, 13.8, 21.8, 11.0, 0.9)):
             rows.append([(s * x, F((front + back) / 2 + a), Z(z + b)) for a, b in ring((back - front) / 2, t, 2.6, 20)])
         loft(m, rows, RED)
-        nacelle(m, R, s * 7.0, Z(11.0), F(12.0), F(23.8), 1.85, 1.9)
+        fitted_nacelle(m, R, s * 7.0, Z(11.0), F(12.0), F(23.8), 1.85, 1.9)
         m.box((s * 7.0 - 0.7, -F(14.6), Z(12.5)), (s * 7.0 + 0.7, -F(17.8), Z(13.2)), RED, 0.16)
-        nacelle(m, R, s * 12.3, Z(6.1), F(7.6), F(21.4), 2.0, 2.4)
+        fitted_nacelle(m, R, s * 12.3, Z(6.1), F(7.6), F(21.4), 2.0, 2.4)
         for k in range(3):  # gills on the outer nacelle
             m.box((s * 12.3 - 0.9 + 0.62 * k, -F(14.6), Z(7.7)), (s * 12.3 - 0.62 + 0.62 * k, -F(17.6), Z(8.62)), CHROME, 0.08)
         x = s * 12.3
@@ -181,4 +183,4 @@ def build():
 MODELS = {R: (build, {"kind": "craft", "space": "city", "status": "pilot", "covers": ["VEHICLETYPE_ANNIHILATOR"],
                       "slots": {"slot_00": "weapon", "slot_01": "weapon", "slot_02": "weapon"},
                       "inferred": ["underside", "tail end", "inside of the empty weapon bays"]})}
-USES = ["xcom_craft_parts.py"]
+USES = ["xcom_craft_parts.py", "craft_seams_parts.py"]

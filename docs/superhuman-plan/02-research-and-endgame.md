@@ -12,9 +12,8 @@ What to research and in which lab, how to staff it, which UFOs to recover, what 
 4. **A raid is won by destroying the building's objective tiles, then leaving.** Killing every alien does not win it. On eight of the ten maps every objective tile has constitution 82: the Auto Cannon, the Plasma Gun and the AP grenade cannot destroy one. Marsec High Explosive, the Heavy Launcher HE missile, the Vortex Mine and one Devastator shot in three can.
 5. **Entry to the alien dimension is gated on that kit**, not on Disruptor armour and not on Toxin B (RS-31).
 6. **Cult raids feed research.** Cult guards carry Heavy Launchers from the start, Disruptor Guns from the Monday of week 5, Devastators from week 7, Vortex Mines and Personal Shields from week 8. Those are the specimens for every weapon topic worth doing.
-7. **Engine today, harder than the original:** raids get four reinforcements per interval instead of one (TD12), and nothing caps a single hit on an X-COM agent (NA-WEAR part 3).
-8. **Engine today, softer than the original:** a Probe or Scout wreck unlocks the three alien-system topics, and so does a lost manned landing (RR-12, RR-13).
-9. **Engine today, different at raid 6:** UFO growth stops at the Organic Factory, raid 8, not the Control Chamber, raid 6, and the retaliation wave does not exist (UFO_GROWTH_STOP, VC-10).
+7. A Probe or Scout wreck unlocks only its own topic, and a lost manned landing unlocks nothing, in the engine as in the original (RR-12, RR-13).
+8. **Raid 6 changes the war:** winning the Control Chamber stops UFO growth and brings one retaliation wave.
 
 ## 1. Conventions
 
@@ -52,7 +51,7 @@ Hours, prerequisites and scores are the generated `research.xml`; tests/test_cit
 - **The chain is where the time goes.** 390,000 man-hours is 487 hours in a 10-seat lab and 975 hours in a 5-seat lab. 08 puts a raid cycle at about 4.4 days with 48 hours of preparation; without the Advanced Biochemistry Lab victory is 19 days later (08 section 9).
 - Research score counts toward funding only. It does not arm the aliens: alien infantry gear follows lifetime tactical-mission score, and guard kit follows the week [EXE SCORE-EQLEVEL, TD6].
 
-> **Engine today (RR-12, RR-13; softer).** Every UFO type carries the three system unlocks [ENGINE tools/extractors/extract_vehicles.cpp]. Recovering a Probe or Scout wreck completes them with no battle [ENGINE game/ui/tileview/cityview.cpp `UfoRecoveryBegin`], and a manned recovery completes them whatever the result [ENGINE game/state/battle/battle.cpp `exitBattle`, case `UfoRecovery`]. In the original only a won manned mission does. Rule: research the topics when they are listed, never plan on the shortcut, never abort a landing to farm it, and log which event listed them so 06 can separate the runs. 08 does not use it.
+> **Engine today (RR-12, RR-13).** Matches: only a won manned recovery completes the three system unlocks.
 
 ## 3. Research order, labs and staff
 
@@ -66,7 +65,7 @@ Hours, prerequisites and scores are the generated `research.xml`; tests/test_cit
 | RS-4 | A 2x2 facility's topic completes | Order the facility that hour if base 2 exists and 01's spending rule passes. Order: Advanced Workshop, Advanced Quantum Lab, Advanced Biochemistry Lab. | Nine midnights is the longest wait on the path. 08 section 4. |
 | RS-5 | A topic needs an item or a specimen | The item must be in the stores of the lab's own base. Home the recovery craft at that base or transfer the item a day ahead. | [ENGINE research.cpp `ItemDependency::satisfied`] reads the lab's base. |
 | RS-6 | A life-form topic can start | Start it only if you accept losing the specimen: starting consumes it, and completing a live topic leaves the dead one for the autopsy. Never sell the last unit of an item an open topic needs. | One live specimen feeds two topics [ENGINE research.cpp `produceRemains`]. |
-| RS-7 | Building or hiring | Hold to the original's caps: six 5-seat and four 10-seat labs or workshops per base, 50 people per technical class, 180 people in all. | [EXE F-M12, RR-09]. **Engine today:** no cap exists; the harness limits itself. |
+| RS-7 | Building or hiring | Hold to the original's caps: six 5-seat and four 10-seat labs or workshops per base, 50 people per technical class, 180 people in all. | [EXE F-M12, RR-09]. The engine refuses the rest. |
 
 ### 3.2 Queues
 
@@ -110,9 +109,9 @@ Hours, prerequisites and scores are the generated `research.xml`; tests/test_cit
 | RS-10 | Always | Technicians do not fly, fight or transfer while their lab has work. A technician away from the home building produces nothing; a moved one loses a day. |
 | RS-11 | A lab has no startable topic for three days | Move its staff to a lab with work. Do not dismiss unless 01's cut ladder says so. |
 
-Applicant supply is 2.57 per technical class a day at start relations, and a third of the unhired leave each day (08 section 2.1). **Engine today (RR-10; mixed):** supply depends on relations and stops from hostile or taken-over organisations; the original's is flat [EXE RR-10].
+Applicant supply is 1.5 per technical class a day, whatever the relations, and up to a third of the unhired leave each day [EXE RR-10; ENGINE game/state/gamestate.cpp `updateApplicants`]. 08 section 2.1 still counts with 2.57.
 
-> **Engine today (BD14a+BD16; harsher).** A lost base defence kills everyone present, lab staff included, even when another base stands. The research campus is as safe as its garrison (03).
+> **Engine today (BD14a+BD16).** Matches: a lost base's lab staff survive if another base stands, but the labs and their projects' places are lost.
 
 ### 3.4 Fillers: kit first, then score
 
@@ -158,7 +157,7 @@ With a mean of 9.55 guards a raid, at least one Disruptor Gun turns up in 88% of
 | Units per specimen, live or dead: Anthropod, Brainsucker, Hyperworm, Micronoid, Popper, Skeletoid, Spitter 1; Chrysalis, Egg 2; Multiworm 5; Psimorph 5 live, 12 dead; Megaspawn 12; Queenspawn 20. | [ENGINE `agent_equipment.xml` `store_space`] |
 | The module is not sold. Research 9,000, then manufacture 4,000 man-hours and 700 each. Cargo and Passenger Modules are on the market from week 1 (300 and 400). A manufactured Bio-Transport hull arrives with four Cargo and four Bio-Transport Modules. | [ENGINE `research.xml`, `economy.xml`, `vehicle_types.xml`] |
 
-> **Engine today (TD19, softer).** For a UFO recovery the engine pools every X-COM craft within 5 tiles of the wreck (`OpenApoc.NewFeature.AllowNearbyVehicleLootPickup`, default on), so a second craft parked nearby saves the specimens; the original does not. Fit both modules to the craft that lands.
+> **Engine today (TD19).** Matches: for a UFO recovery only the craft sent there carries loot and specimens home. Fit both modules to that craft. The option `OpenApoc.NewFeature.AllowNearbyVehicleLootPickup`, now off by default, lets craft within 5 tiles of the wreck help.
 
 ### 4.2 What to capture
 
@@ -308,7 +307,7 @@ Winning raid 10 wins the game; there is no all-buildings test. Raid score is cre
 - The Gate's tiles (constitution 23) fall to almost any gun: an Auto Cannon AP round destroys one on most hits. Raid 10 is a fight to reach about 36 groups of them, not a demolition.
 - Pads are not objectives. As placed, their tiles have constitution 120 on nine maps and 255 at the Gate. Only a Vortex Mine exceeds 120, on its own tile and one step out; nothing breaks the Gate's. Remove pads only when it is on the way.
 
-> **Engine today (TD12; harsher).** Each interval the engine spawns up to four reinforcements on free pad tiles, drawn from Anthropod, Spitter and Skeletoid, until 36 aliens stand [ENGINE battle.cpp `spawnReinforcements`]. The original spawns one. At the Control Chamber that is up to 24 a minute. With the objective rule landed and this one open, a raid on develop is harder than the original's, and it cannot be ended by killing. Every plan here is to break objectives fast and leave.
+> **Reinforcements (TD12).** Each interval brings one alien, of a species that is or was in the battle among Anthropod, Skeletoid, Spitter and Popper, to a pad with all four tiles intact and one free. None comes while the battle already holds 60 units, not counting dead aliens. In turn based mode a round of all sides counts as 11 seconds. [EXE TACP `FUN_000243c0`] [ENGINE battle.cpp `spawnReinforcement`] A raid cannot be ended by killing, so every plan here is to break objectives fast and leave.
 
 > **Engine today.** Aliens have 16% more health and 64% more natural armour at this difficulty. Since [#148](https://github.com/khallmark/OpenAIpoc/pull/148) that armour wears, as in the original. An Auto Cannon AP or Plasma hit does no damage to a Megaspawn's fresh body armour (60 against best rolls of 60 and 52), but it wears it: about 24 and 29 body hits kill. 03 has the hits-to-kill table before and after.
 
@@ -330,11 +329,11 @@ Log at every launch: kit by soldier, charges carried and used, tiles destroyed p
 
 ### 6.5 What two raids change
 
-**Raid 2, the Food Chamber** [EXE T4, F14]. In the original a won Food Chamber raid frees the Mutant Alliance: its takeover is cleared, its infiltration set to zero and its relation with X-COM restored. **Engine today (T4/F14; harsher):** nothing happens; `takenOver` is only ever set [ENGINE game/state/shared/organisation.cpp `takeOver`]. Do not count on the Alliance coming back.
+**Raid 2, the Food Chamber** [EXE T4, F14]. In the original a won Food Chamber raid frees the Mutant Alliance: its takeover is cleared, its infiltration set to zero and its relation with X-COM restored. The engine does the same [ENGINE organisation.cpp `breakWithAliens`].
 
-**Raid 6, the Control Chamber** [EXE UFO_GROWTH_STOP, VC-10, F5]. In the original, winning it stops weekly UFO growth for good and arms one wave: at the next incursion timer up to 20 ships are gathered from the nine types other than the Probe, and if fewer than 10 can be gathered nothing launches. Wave ships do not withdraw and go to buildings not allied to the aliens, X-COM bases included.
+**Raid 6, the Control Chamber** [EXE UFO_GROWTH_STOP, VC-10, F5]. In the original, winning it stops weekly UFO growth for good and arms one wave: at the next incursion timer up to 20 ships are gathered from the nine types other than the Probe, and if fewer than 10 can be gathered nothing launches. Wave ships withdraw only below 10% of their health and go to standing buildings not allied to the aliens, X-COM bases included.
 
-> **Engine today (UFO_GROWTH_STOP, VC-10; harsher on growth, softer on the wave).** Growth stops when the Organic Factory, raid 8, is destroyed [ENGINE game/state/rules/city/ufogrowth.cpp `craftFactoryIntact`; gamestate.cpp `updateUfoGrowth`, the `spawnsUfos` test], so the fleet refills for two raids longer. There is no wave. No victory is claimed for the plan until both are fixed together (04).
+> The engine does the same [ENGINE gamestate.cpp `updateUfoGrowth`, `launchMassAssault`].
 
 | ID | When | Do |
 | --- | --- | --- |
@@ -373,6 +372,6 @@ In order of how much rides on it:
 3. **One sortie, timed.** Hours from the gate to the view switch, to landing, to the battle's end, to the craft home; hull damage on the way. It sets the raid cycle.
 4. **A Multiworm death.** Count the Hyperworms and whether one can be kept alive to the end.
 5. **The Physics list after each recovery**, by UFO type and result (RS-22).
-6. **Reinforcements per interval** in one raid, to confirm four and to see what the 36 cap does to a squad that stays.
+6. **Reinforcements in one raid**: one per interval is expected (TD12). Count how many stand around a squad that stays.
 
 Unknown in the original and not needed to act: whether research pauses while the view is in the alien dimension; the return delay from the dimension; wreck lifetimes; what wave ships do at a building. Capture methods by species rest on community guides [GUIDE UFOpaedia ufopaedia.org/index.php/Capturing_Live_Aliens_(Apocalypse)] and on 03's engine arithmetic.

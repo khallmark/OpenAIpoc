@@ -906,8 +906,23 @@ UString introspectGameState(GameState &state, const UString &query)
 		}
 		UString built;
 		size_t pending = 0;
+		// The base screen draws this plan: rows from the top, '.' for floor that can be built on.
+		UString floor;
+		UString rooms;
+		int beds = 0, sleepers = 0;
 		if (state.current_base)
 		{
+			auto &base = *state.current_base;
+			beds = base.getCapacityTotal(FacilityType::Capacity::Quarters);
+			sleepers = base.getCapacityUsed(state, FacilityType::Capacity::Quarters);
+			for (int y = 0; y < Base::SIZE; y++)
+			{
+				floor += y > 0 ? "/" : "";
+				for (int x = 0; x < Base::SIZE; x++)
+				{
+					floor += base.corridors[x][y] ? "." : "#";
+				}
+			}
 			for (const auto &fac : state.current_base->facilities)
 			{
 				if (!fac || !fac->type)
@@ -920,11 +935,17 @@ UString introspectGameState(GameState &state, const UString &query)
 				}
 				built +=
 				    (built.empty() ? "" : ",") + format("{0}:{1}", fac->type.id, fac->buildTime);
+				rooms +=
+				    (rooms.empty() ? "" : "|") + format("{0}:{1}:{2}:{3}", fac->type.id, fac->pos.x,
+				                                        fac->pos.y, fac->type->size);
 			}
 		}
-		return format("buildable={0} pending={1} offer={2} base={3} costs={4}", idx, pending,
-		              out.empty() ? UString("-") : out, built.empty() ? UString("-") : built,
-		              costs.empty() ? UString("-") : costs);
+		return format("buildable={0} pending={1} offer={2} base={3} costs={4} floor={5} rooms={6} "
+		              "beds={7} sleepers={8}",
+		              idx, pending, out.empty() ? UString("-") : out,
+		              built.empty() ? UString("-") : built, costs.empty() ? UString("-") : costs,
+		              floor.empty() ? UString("-") : floor, rooms.empty() ? UString("-") : rooms,
+		              beds, sleepers);
 	}
 	// Which craft unlock what when recovered. Recovering a UFO force-completes its type's
 	// researchUnlock list (cityview.cpp:4376-4379), and that is the *only* way hidden UFO unlock
@@ -948,9 +969,7 @@ UString introspectGameState(GameState &state, const UString &query)
 			}
 			// battle_map is what decides whether recovering this craft costs a battle at all:
 			// UfoRecoveryBegin only starts a mission when the type has one, and otherwise fires
-			// UfoRecoveryUnmanned and force-completes the same research for free
-			// (cityview.cpp:4363-4380). Recovering the battle-free types is therefore a way to
-			// advance the alien-craft tech chain without feeding soldiers into a fight.
+			// UfoRecoveryUnmanned, which unlocks only the craft's own type.
 			n++;
 			out += (out.empty() ? "" : "|") +
 			       format("{0}:battle={1}=>{2}", v.first, v.second->battle_map ? 1 : 0, unlocks);
@@ -1169,10 +1188,15 @@ UString introspectGameState(GameState &state, const UString &query)
 			{
 				portal = portal || mission.type == VehicleMission::MissionType::GotoPortal;
 			}
+			Vec3<int> place = veh->position;
+			if (veh->currentBuilding && !veh->currentBuilding->landingPadLocations.empty())
+			{
+				place = *veh->currentBuilding->landingPadLocations.begin();
+			}
 			out += (out.empty() ? "" : "|") +
 			       format("{0}:{1}:flying={2},armed={3},crew={4},shifter={5},pax={6},city={7},"
 			              "transit={8},home={9},id={10},portal={11},row={12},fighters={13},"
-			              "at={14},idle={15}",
+			              "at={14},idle={15},x={16},y={17},bio={18}",
 			              idx, safeName, flying ? 1 : 0, armed ? 1 : 0, crew,
 			              veh->hasDimensionShifter() ? 1 : 0, pax, veh->city.id,
 			              veh->betweenDimensions ? 1 : 0,
@@ -1181,7 +1205,7 @@ UString introspectGameState(GameState &state, const UString &query)
 			              // Where it is parked, and whether it has orders: a crewed craft parked
 			              // at someone else's building with none is a squad nobody is using.
 			              veh->currentBuilding ? veh->currentBuilding.id : UString("-"),
-			              veh->missions.empty() ? 1 : 0);
+			              veh->missions.empty() ? 1 : 0, place.x, place.y, veh->getMaxBio());
 			idx++;
 		}
 		return format("craft={0} interceptors={1} detail={2}", idx, usable,
@@ -1374,9 +1398,8 @@ UString introspectGameState(GameState &state, const UString &query)
 			}
 			n++;
 			// Report the craft type and whether recovering it costs a battle. A wreck whose type
-			// has no battle_map is recovered unmanned and force-completes the same alien-craft
-			// research for free (cityview.cpp:4363-4380), so a driver short of soldiers should
-			// go for those first rather than take a crash-site fight it will lose.
+			// has no battle_map is recovered unmanned and unlocks only its own type's research.
+			// The alien-craft systems need a won crash-site battle.
 			out += (out.empty() ? "" : "|") +
 			       format("{0}:type={1},battle={2},tile={3},here={4},falling={5},sliding={6},"
 			              "pos={7},{8},{9}",
@@ -1392,6 +1415,39 @@ UString introspectGameState(GameState &state, const UString &query)
 	if (q == "vehicles")
 	{
 		return describeVehicles(state);
+	}
+	// Our craft and the UFOs in the air over the city being shown, as the map shows them.
+	if (q == "airspace")
+	{
+		UString mine, ufos;
+		for (const auto &v : state.vehicles)
+		{
+			const auto &craft = v.second;
+			if (!craft || !craft->tileObject || craft->city != state.current_city ||
+			    craft->crashed || craft->type->isGround())
+			{
+				continue;
+			}
+			const bool own = craft->owner == state.getPlayer();
+			if (!own && craft->owner != state.getAliens())
+			{
+				continue;
+			}
+			const Vec3<int> at = craft->getPosition();
+			UString target = "-";
+			if (!craft->missions.empty() && craft->missions.front().targetVehicle)
+			{
+				target = craft->missions.front().targetVehicle.id;
+			}
+			auto &out = own ? mine : ufos;
+			out += format("{0}{1}:{2}:{3},{4},{5}:hp={6}/{7}:shield={8}:speed={9}:target={10}:"
+			              "crash={11}",
+			              out.empty() ? "" : "|", v.first, craft->type.id, at.x, at.y, at.z,
+			              craft->getHealth(), craft->getMaxHealth(), craft->getShield(),
+			              (int)craft->getSpeed(), target, craft->type->crash_health);
+		}
+		return format("mine={0} ufos={1}", mine.empty() ? UString("-") : mine,
+		              ufos.empty() ? UString("-") : ufos);
 	}
 	// Performance diagnosis: how many vehicles the world holds, and whose. Every one is updated
 	// every tick, so unbounded growth is CPU and memory the game never gives back.
@@ -1607,8 +1663,8 @@ UString traceBattleStep(const GameState &state)
 		h.number(static_cast<int>(u->psiStatus));
 		h.number(static_cast<int>(u->moraleState));
 		h.number(u->stunDamage);
-		h.number(u->cloakTicksAccumulated);
-		h.number(u->fireDebuffTicksRemaining);
+		h.number(u->cloaked);
+		h.number(u->fireIntensity);
 		h.number(u->enzymeDebuffIntensity);
 		for (const auto &[part, wounds] : u->fatalWounds)
 		{
@@ -1686,13 +1742,9 @@ UString traceBattleStep(const GameState &state)
 		TraceHash h;
 		h.vector(z->position);
 		h.text(z->damageType.id);
-		h.number(z->power);
-		h.number(z->lifetime);
-		h.number(z->age);
-		h.number(z->fireOverlay);
+		h.number(z->value);
 		h.number(z->frame);
 		h.number(z->ticksUntilVisible);
-		h.number(z->nextUpdateTicksAccumulated);
 		hazardSum += h.value;
 	}
 	hazards.number(hazardSum);
@@ -1736,7 +1788,6 @@ UString traceBattleStep(const GameState &state)
 		parts.number(m->falling);
 		parts.number(m->fallingSpeed);
 		parts.number(m->ticksUntilCollapse);
-		parts.number(m->burnTicksAccumulated);
 	}
 	for (const auto &[org, tiles] : battle.visibleTiles)
 	{

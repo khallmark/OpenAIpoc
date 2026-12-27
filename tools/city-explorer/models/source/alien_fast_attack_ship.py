@@ -1,5 +1,5 @@
 """Alien Fast Attack Ship: a steep, wrinkled hump with a ribbed shell on its
-summit and a pale, stony ridge down one side. Follows the 05UFO-F plate and the
+summit and a pale, stony ridge down one side. Follows the 06UFO-F plate and the
 city sprites; one hull was fitted to both outlines."""
 
 from saucer_parts import *
@@ -47,13 +47,15 @@ def build():
 
     # Ribbed shell on the summit, leaning to the ship's right as on the plate.
     m.xf = Matrix.Translation(hull(-120, 0.09) - Vector((0, 0, 0.3))) @ Matrix.Rotation(math.radians(-16), 4, "Y")
-    rows = []
-    for z, r, wave in ((0.0, 3.3, 0.0), (0.35, 3.45, 0.3), (0.75, 3.1, 0.3), (1.5, 2.2, 0.24), (2.2, 1.3, 0.16), (2.7, 0.55, 0.05), (2.85, 0.02, 0.0)):
+    # Extend the tilted base into the hide even on its high side.
+    rows = [[m.v((0, 0, -1.7))] * 80]
+    for z, r, wave in ((-1.7, 3.0, 0.0), (0.0, 3.3, 0.0), (0.35, 3.45, 0.3), (0.75, 3.1, 0.3), (1.5, 2.2, 0.24), (2.2, 1.3, 0.16), (2.7, 0.55, 0.05)):
         rows.append([m.v(((r + wave * cos(TAU * i / 5)) * cos(i * TAU / 80), (r + wave * cos(TAU * i / 5)) * sin(i * TAU / 80), z), mask=0.5 + 0.5 * cos(TAU * i / 5)) for i in range(80)])
+    rows.append([m.v((0, 0, 2.85))] * 80)
     m.grid(rows, cone, wrap=True)
     for k in range(18):
         a = k * TAU / 18
-        m.ball((3.75 * cos(a), 3.75 * sin(a), 0.25), (0.36, 0.36, 0.28), pale, sides=8, rings=5)
+        m.ball((3.58 * cos(a), 3.58 * sin(a), 0.25), (0.36, 0.36, 0.28), pale, sides=8, rings=5)
     m.xf = Matrix()
 
     # Open wound: a spindle with a raised lip, where the veins meet.
@@ -62,6 +64,7 @@ def build():
     for k, (reach, z) in enumerate(((0.0, 0.2), (0.35, 0.22), (0.62, 0.3), (0.85, 0.5), (1.05, 0.34), (1.2, -0.3))):
         rows.append([m.v((3.1 * reach * cos(i * TAU / 28), 1.25 * reach * sin(i * TAU / 28) * (1 - 0.35 * cos(i * TAU / 28) ** 2), z), mask=k / 5) for i in range(28 if k else 1)] * (1 if k else 28))
     m.grid(rows, wound, wrap=True, flip=True)
+    m.grid([rows[-1], [m.v((0, 0, -1.2))] * 28], wound, wrap=True, flip=True)
     m.xf = Matrix()
 
     for size, path in (

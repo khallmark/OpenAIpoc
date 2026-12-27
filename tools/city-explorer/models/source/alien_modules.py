@@ -87,8 +87,8 @@ def teleporter():
         w = 1 + 0.05 * sin(a * 5 + 0.7)
         ring.append([m.v(((R + 0.33 * w * cos(b)) * cos(a), (R + 0.33 * w * cos(b)) * sin(a), 1.28 + 0.28 * w * sin(b))) for b in (j * TAU / minor for j in range(minor))])
     m.grid(ring + ring[:1], M.green_hide, wrap=True, flip=True)
-    m.lathe([(1.20, 0.50), (1.22, 0.86)], M.green_hide, axis="z", sides=20, caps=False, flow=-1)
-    m.lathe([(1.36, 0.86), (1.38, 0.50)], M.green_hide, axis="z", sides=20, caps=False, flow=1)
+    # Sink both faces of the web past the deepest flutes of the column.
+    m.lathe([(1.20, 0.40), (1.22, 0.86), (1.36, 0.86), (1.38, 0.40)], M.green_hide, axis="z", sides=20, flow=1)
     for i in range(8):
         a = (i + 0.5) * TAU / 8
         at = lambda r, z: (r * cos(a), r * sin(a), z)

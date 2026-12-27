@@ -9,7 +9,7 @@
 
 namespace OpenApoc
 {
-// Items recharge their recharge rate of ammo every 4 seconds (or fully recharge every turn in TB)
+// Items recharge their recharge rate of ammo every 4 seconds in real time
 static const unsigned TICKS_PER_RECHARGE = TICKS_PER_TURN;
 
 // How many shots does an exploded payload fire (max)
@@ -112,8 +112,7 @@ class AEquipment : public std::enable_shared_from_this<AEquipment>, public Equip
 
 	void fire(GameState &state, Vec3<float> targetPosition,
 	          StateRef<BattleUnit> targetUnit = nullptr);
-	void throwItem(GameState &state, Vec3<int> targetPosition, float velocityXY, float velocityZ,
-	               bool launch = false);
+	void throwItem(GameState &state, Vec3<int> targetPosition, float velocityXY, float velocityZ);
 
 	bool getVelocityForThrow(const TileMap &map, int strength, Vec3<float> startPos,
 	                         Vec3<int> target, float &velocityXY, float &velocityZ) const;
@@ -129,12 +128,14 @@ class AEquipment : public std::enable_shared_from_this<AEquipment>, public Equip
 	Vec2<int> getEquipmentSlotSize() const override;
 
   private:
-	static float getMaxThrowDistance(int weight, int strength, int heightDifference);
+	static int getThrowSpeed(int weight, int strength);
+	static float getMaxThrowDistance(int weight, int strength, float height);
+	bool isWithinThrow(int strength, Vec3<float> startPos, Vec3<int> target) const;
 	static bool calculateNextVelocityForThrow(float distanceXY, float diffZ, float &velocityXY,
 	                                          float &velocityZ);
-	static bool getVelocityForThrowLaunch(const BattleUnit *unit, const TileMap &map, int strength,
-	                                      int weight, Vec3<float> startPos, Vec3<int> target,
-	                                      float &velocityXY, float &velocityZ);
+	static bool getVelocityForThrowLaunch(const BattleUnit *unit, const TileMap &map,
+	                                      Vec3<float> startPos, Vec3<int> target, float &velocityXY,
+	                                      float &velocityZ);
 
   public:
 	// Following members are not serialized, but rather are set in initBattle method

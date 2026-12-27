@@ -16,9 +16,6 @@ namespace OpenApoc
 // each real org (slots 2..26) is checked once every 5 hours. We randomize each org's phase.
 static const unsigned TICKS_PER_TAKEOVER_ATTEMPT = TICKS_PER_HOUR * 5;
 
-// Chance that hirable agent is gone by the end of the day
-static const int CHANGE_HIREE_GONE = 33;
-
 class Vehicle;
 class VehicleType;
 class Building;
@@ -156,8 +153,6 @@ class Organisation : public StateObject<Organisation>
 	static constexpr int EXE_ORG_INDEX_MEGAPOL = 3;
 	int exeOrgIndex = -1;
 	int parkBudgetWeight = 0;
-	// Hirable agent types, min and max growth per day
-	std::map<StateRef<AgentType>, std::pair<int, int>> hirableAgentTypes;
 
 	Organisation() = default;
 
@@ -168,7 +163,6 @@ class Organisation : public StateObject<Organisation>
 	// not already carried), in state.vehicles order. Found once per update by the caller.
 	void updateMissions(GameState &state,
 	                    const std::vector<std::pair<UString, sp<Vehicle>>> &rescueCandidates);
-	void updateHirableAgents(GameState &state);
 	void updateInfiltration(GameState &state);
 	void updateTakeOver(GameState &state, unsigned int ticks);
 	void updateVehicleAgentPark(GameState &state);
@@ -195,9 +189,12 @@ class Organisation : public StateObject<Organisation>
 	// att < def → Low; def*2 < att && attacker is not Megapol (exe index 3) → High.
 	static RaidManpowerBucket raidManpowerBucket(int attackerStrength, int defenderStrength,
 	                                             bool attackerIsMegapol);
+	OrganisationRaid::Type pickRaidType(GameState &state, RaidManpowerBucket bucket) const;
 	StateRef<Building> pickRandomBuilding(GameState &state, StateRef<City> city) const;
 
 	void takeOver(GameState &state, bool forced = false);
+	// Ends a takeover and any infiltration, and makes the organisation an ally of X-COM.
+	void breakWithAliens(GameState &state);
 
 	PurchaseResult canPurchaseFrom(GameState &state, const StateRef<Building> &buyer,
 	                               bool vehicle) const;

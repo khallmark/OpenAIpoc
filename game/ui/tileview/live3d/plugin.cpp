@@ -4,6 +4,7 @@
 #include "game/ui/tileview/live3d/air.h"
 #include "game/ui/tileview/live3d/alien.h"
 #include "game/ui/tileview/live3d/fleet.h"
+#include "game/ui/tileview/live3d/retry.h"
 #include "game/ui/tileview/live3d/toronto.h"
 #include <algorithm>
 #include <chrono>
@@ -78,7 +79,10 @@ void cover(CityMesh &mesh)
 		const Vec3<int> cell{p % 100, p / 100 % 100, p / 10000};
 		const int id = mesh.layout[p];
 		const auto add = [&](int direction, int plane, int v, int height)
-		{ mesh.faces.push_back({cell, id, direction, plane, 0, v, 32, height, id}); };
+		{
+			mesh.faces.push_back({cell, id, direction, plane, 0, v, 32, height, id, 0,
+			                      mesh.groundSide(id, direction)});
+		};
 		if (mesh.scene.parts[p + 10000] == City3D::Part::Original)
 			add(4, 16, 0, 32);
 		if (!low(p))
@@ -124,20 +128,14 @@ void pave(CityMesh &mesh, std::vector<int> &owner)
 					    c == 22 || c == 24 ? c + 1 : c;
 				}
 			const City3D::Sheet sheet{left, top, width, height};
-			floor = mksp<City3D::Model>();
-			City3D::Quad quad{
-			    {Point{-16, -16, 16.04}, {16, -16, 16.04}, {16, 16, 16.04}, {-16, 16, 16.04}},
-			    {},
-			    1,
-			    -1,
-			    uint8_t(t >= 941 ? 2 : 0)};
-			for (int i = 0; i < 4; i++)
-				quad.uv[i] = sheet(33 + quad.points[i].x - quad.points[i].y,
-				                   17 + (quad.points[i].x + quad.points[i].y) / 2);
-			floor->quads.push_back(quad);
+			mesh.scene.prints.push_back({sheet, t});
+			floor = City3D::authored("ground-cover", {{"ground", [&](double u, double v)
+			                                           { return sheet(u + 1, v + 1); }}});
+			for (auto &quad : floor->quads)
+				quad.receiver = t >= 941 ? 2 : 0;
 		}
 		mesh.scene.instances.push_back(
-		    {floor, {p % 100 * 32 + 16, p / 100 % 100 * 32 + 16, p / 10000 * 16}, 0, 24});
+		    {floor, {p % 100 * 32 + 16, p / 100 % 100 * 32 + 16, p / 10000 * 16 + 16}, 0, 24});
 		// It lies just inside the cell above, and goes when the paving does.
 		if (p < 90000 && !mesh.layout[p + 10000])
 			owner[p + 10000] = p;
@@ -170,6 +168,7 @@ struct View
 	// The other city, once it was shown. Both stay, so that switching between them is quick.
 	up<View> other;
 	std::vector<uint8_t> gone;
+	std::vector<int> replacements;
 	std::chrono::steady_clock::time_point changed;
 	std::vector<Colour> day, dusk;
 	// The renderer needs the last city once more to see what the new one changes.
@@ -185,6 +184,7 @@ struct View
 	std::future<up<City>> pending;
 	std::future<void> freed;
 	bool failed = false;
+	SceneRetry retry;
 	// The last picture, what it showed and how each object was drawn.
 	const Colour *pixels = nullptr;
 	std::vector<double> shown;
@@ -231,10 +231,9 @@ struct View
 		}
 		// A collapse changes the city many times. Build it once, when that is over. A paused game
 		// may hold a building up long after the hit that brings it down.
-		const bool falls = std::any_of(frame.objects, frame.objects + frame.objectCount,
-		                               [](const OASceneObject &object) { return object.cell; });
-		if (requested != latest && !pending.valid() &&
-		    (!this->city || (!falls && now - changed > 1s)))
+		const bool canReplace = !this->city || !frame.collapsing;
+		if (requested != latest && !pending.valid() && canReplace &&
+		    (!this->city || now - changed > 1s))
 		{
 			if (tiles.empty())
 			{
@@ -263,7 +262,7 @@ struct View
 				               {
 					               if (!alien)
 						               alien = mkup<AlienCity>(this->directory + "/city-alien.bin",
-						                                       tiles.data(), day, untouched);
+						                                       tiles.data(), untouched);
 					               mesh = alien->build(layout);
 					               next->owner = alien->owner;
 					               const auto cleared = alien->cleared(layout);
@@ -286,8 +285,7 @@ struct View
 			               });
 		}
 		// The new city lacks the parts that are still falling. In the first they are sprites.
-		if ((!this->city || !falls) && pending.valid() &&
-		    pending.wait_for(0ms) == std::future_status::ready)
+		if (canReplace && pending.valid() && pending.wait_for(0ms) == std::future_status::ready)
 		{
 			last = std::exchange(this->city, pending.get());
 			if (this->city->land)
@@ -312,8 +310,13 @@ struct View
 			{
 				gone.resize(100000);
 				for (int i = 0; i < 100000; i++)
-					gone[i] = latest[i] ? 1 : built[i] ? 2 : 0;
+					gone[i] = built[i] && latest[i] != built[i] ? 2 : latest[i] ? 1 : 0;
 			}
+			replacements.clear();
+			for (int i = 0; i < 100000; i++)
+				if (built[i] && latest[i] && built[i] != latest[i])
+					replacements.push_back(i);
+			this->city->light->updateLamps(gone);
 			pixels = nullptr;
 		}
 		return this->city && !failed;
@@ -346,7 +349,10 @@ struct View
 			      object.health, object.shield, object.hit, float(object.aiming), object.shadow})
 				all.push_back(value);
 			all.insert(all.end(), object.tint, object.tint + 4);
+			name(object.id); // breaks depth ties between vehicles
 			name(object.type);
+			all.push_back(object.road); // stands on the ground and follows its slope
+			all.push_back(object.mountCount);
 			for (int k = 0; k < object.mountCount; k++)
 			{
 				name(object.mounts[k].type);
@@ -359,7 +365,17 @@ struct View
 					all.push_back(found->second->rounds);
 				}
 			}
-			all.push_back(double(object.sprite.key));
+			const auto picture = [&](const OASprite &sprite)
+			{ all.insert(all.end(), {double(sprite.key), double(sprite.x), double(sprite.y)}); };
+			picture(object.sprite);
+			if (const auto *walker = object.walker)
+			{
+				all.insert(all.end(), {double(walker->action), double(walker->phase)});
+				picture(walker->shadow);
+				picture(walker->lower);
+				if (walker->action == OA_WALKER_IDLE)
+					all.push_back(frame.seconds);
+			}
 			// Fans, flames and gates move by the clock, and so do the devices of the player's
 			// craft.
 			if (object.thrust > 0 || Fleet::isGate(object) ||
@@ -451,8 +467,9 @@ struct View
 		{
 			auto &object = frame.objects[i];
 			// What the alien scene built from tiles is gone in either half.
-			if (!object.cell || (gone[object.cell - 1] != 2 &&
-			                     (!alien || gone[AlienCity::cells + object.cell - 1] != 2)))
+			if (!object.cell || latest[object.cell - 1] ||
+			    (gone[object.cell - 1] != 2 &&
+			     (!alien || gone[AlienCity::cells + object.cell - 1] != 2)))
 				continue;
 			const int cell = object.cell - 1;
 			// A part has a second picture when something hangs over it.
@@ -479,7 +496,8 @@ struct View
 				lamp.sunColor *= Vec3<float>{.66f, .52f, .6f};
 				lamp.ground = lamp.sky * .38f;
 			}
-			drawn = fleet->draw(frame, camera, dynamic ? &lamp : nullptr, *city->ground, fire);
+			drawn = fleet->draw(frame, camera, dynamic ? &lamp : nullptr, *city->ground, fire,
+			                    replacements);
 			if (drawn && !city->walls.empty())
 				fleet->drawCurtain(frame, camera, city->walls, built);
 		};
@@ -504,9 +522,20 @@ struct View
 		    !drawn || !finished)
 		{
 			std::cerr << "Live 3D: GLES3 pass unavailable, using the classic view\n";
-			failed = true;
+			pixels = nullptr;
+			air = Air{};
+			murk = Murk{};
+			fleet.reset();
+			gpu = CityGL{};
+			failed = !retry.again();
+			if (!failed)
+			{
+				fleet = mkup<Fleet>(directory + "/models.dat");
+				failed = fleet->empty();
+			}
 			return false;
 		}
+		retry.success();
 		// Freeing a city takes milliseconds.
 		if (last)
 			freed =
@@ -607,9 +636,9 @@ int strike(void *instance, const float from[3], const float to[3], float power, 
 #else
 #define OA_EXPORT __attribute__((visibility("default")))
 #endif
-extern "C" OA_EXPORT const OATileRendererV2 *openapoc_tile_renderer_v2()
+extern "C" OA_EXPORT const OATileRendererV5 *openapoc_tile_renderer_v5()
 {
-	static const OATileRendererV2 api{
+	static const OATileRendererV5 api{
 	    sizeof(OASceneFrame), sizeof(OASceneObject), create, destroy, scene, strike};
 	return &api;
 }

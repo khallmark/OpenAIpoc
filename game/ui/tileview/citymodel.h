@@ -37,6 +37,20 @@ struct Sheet
 		return {x + clamp(u, 1., w - 2.), y + clamp(v, 1., h - 2.)};
 	}
 };
+// What a sheet was painted from, which tells its material: a CITY picture, one of these, or else
+// a plain ink. See tools/city-explorer/citysurfaces.mjs.
+enum Picture
+{
+	NoPicture = -1,
+	Street = 1024,
+	Plants,
+	Roof
+};
+struct Print
+{
+	Sheet sheet;
+	int picture = NoPicture, plain = 0;
+};
 // Flat materials refer to palette indices. Projected materials are evaluated once at build time.
 struct Paint
 {
@@ -78,10 +92,38 @@ struct Model
 		frustum(x, y, w, z, X, Y, W, Z, {side, side, side, side}, cap);
 	}
 };
+// A picture that a GLB names but cannot hold, because the paint comes from the player's own data.
+using Pictures = std::map<std::string, std::function<UV(double, double)>>;
 // A shape from the City's GLB models, by its name there. See cmake/CityModels.cmake.
-sp<Model> authored(const std::string &name);
+sp<Model> authored(const std::string &name, const Pictures &pictures = {});
+bool hasAuthored(const std::string &name);
+// The sides of a part of the ground from the GLB models, in the order of CityMesh::Face. Their
+// corners follow the columns of patches(), then its rows. Null if the tile is no ground.
+sp<Model> groundPart(int tile);
+// Add a part to a shape, moved along X and up.
+void append(Model &m, const Model &part, double x = 0, double z = 0);
 UV paint(int t, double x, double y, double z);
 Paint elevation(int t, int k);
+Sides walls(int t);
+struct Facade
+{
+	Paint front, back;
+	Sides walls;
+	Facade(Sheet s, double u, double v)
+	    : front([=](double x, double y, double z) { return s(u + x - y, v + (x + y) * .5 - z); }),
+	      back([=](double x, double y, double z) { return s(u - x + y, v - (x + y) * .5 - z); }),
+	      walls{back, front, front, back}
+	{
+	}
+};
+
+struct Course
+{
+	double radius, height;
+	Paint finish = -1;
+};
+
+void pitched(Model &m, const std::vector<UV> &profile, int depth, const Facade &f);
 void extrusion(Model &m, double x, double X, const std::vector<UV> &profile,
                const std::vector<Paint> &skin, Paint end);
 void capsule(Model &m, double l, double r, double radius, const std::vector<double> &profile,
@@ -114,8 +156,16 @@ struct Scene
 	std::vector<uint32_t> swatches;
 	// The lava currents of the Alien Dimension as hexadecimal digits, see alien/flow.mjs.
 	std::string flow;
+	// What that map is made of inside: places on the sheet of swatches, see alien/source/cuts.py.
+	struct Cut
+	{
+		static constexpr int width = 336, height = 208;
+		int left, top, material;
+	};
+	std::vector<Cut> cuts;
 	std::vector<uint16_t> sun;
-	std::vector<int> decks; // The paved cells of the Space Port's lot.
+	std::vector<Print> prints; // the sheets beside the tiles' own pictures
+	std::vector<int> decks;    // The paved cells of the Space Port's lot.
 	double detailHeight(Point base, Point delta) const;
 	void skyline(const CityMesh &mesh);
 };
@@ -133,14 +183,21 @@ class Builder
 	void district(Model &m, const Rows &rows, int type);
 	void modules();
 	void roads();
+	Pictures paving; // Of the roads and hills
 	void buildings();
 	void vegetation();
 	void transit();
+	void scenery();
 	void twinPlant(Model &shape, const Rows &rows);
-	void building(Model &shape, const Rows &rows, int type);
+	void slum(Model &shape, int t);
+	void office(Model &shape, int t);
+	void landmark(Model &shape, const Rows &rows, int type);
+	void crossTower(Model &shape, const Rows &rows);
+	sp<Model> house(bool tall);
 	void architecture(Model &shape, const Rows &rows, int type);
 	Sheet detail(int width, int height, const std::function<int(int, int)> &sample);
 	void starport(Model &shape, const Rows &rows);
+	std::function<UV(double, double)> senateRoof();
 	void senate(Model &shape);
 	void tower(Model &shape, const Rows &rows, int type);
 	struct Material

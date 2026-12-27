@@ -1,5 +1,6 @@
 import * as T from "./three.module.min.js";
 import { alienRigs } from "./aliens.js";
+import { unpack } from "./unpack.js";
 
 // Rigid parts use bone-local coordinates in the same projected pixels as the hulls.
 function joint(parent, name, x, y, z = 0) {
@@ -988,7 +989,7 @@ export async function createStudies(renderer, names = Object.keys(subjects)) {
       const key = name.replace(/^(chrys|mwegg)[12]$/, "$1");
       const [paint, fit, atlas] = await Promise.all([
         new T.TextureLoader().loadAsync(asset(key + "-paint.webp")),
-        fetch(asset(key + "-fit.bin")).then((r) => r.arrayBuffer()),
+        fetch(asset(key + "-fit.bin")).then(unpack),
         new T.TextureLoader().loadAsync(asset(key + "-turn.webp")),
       ]);
       paint.colorSpace = atlas.colorSpace = T.SRGBColorSpace;

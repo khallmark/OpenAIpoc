@@ -60,7 +60,9 @@ def helmet(arm):
     first = len(m.verts)
     m.loft([(0, -1.0, 21.75, 1.55, 1.15, "head"), (0, -2.1, 21.75, 1.78, 1.32, "head"), (0, -2.9, 21.7, 1.76, 1.18, "head"), (0, -3.4, 21.66, 1.58, 0.94, "head"), (0, -3.58, 21.65, 1.42, 0.78, "head")], HIDE, 26, 2, power=2.3,
            bore=((-0.02, 0.88), (0.25, 0.80), (0.9, 0.72), (1.5, 0.45)), inner=GILL, mask=lambda t: 0.45 * smoothstep(1.5, 4, t))
-    m.tube([(1.50 * cos(a), -3.50 + 0.06 * cos(2 * a), 21.65 + 0.86 * sin(a)) for a in [k * TAU / 20 for k in range(21)]], lambda t: 0.15, VEIN, 6, caps=False)
+    # Join the lip at a shared section rather than leaving two tilted ends.
+    lip = m.tube([(1.50 * cos(a), -3.50 + 0.06 * cos(2 * a), 21.65 + 0.86 * sin(a)) for a in [k * TAU / 32 for k in range(32)]], 0.15, VEIN, 8, caps=False)
+    m.grid([lip[-1], lip[0]], VEIN, wrap=True, flip=True)
     for row, z, up, size in ((8, 22.32, -1, 0.92), (7, 21.02, 1, 0.62)):
         for k in range(row):
             x = (k - (row - 1) / 2) * 2.36 / row

@@ -67,6 +67,17 @@ void StageStack::clear()
 		this->pop();
 }
 
+void StageStack::enterBackground()
+{
+	for (auto stage = Stack.rbegin(); stage != Stack.rend(); stage++)
+	{
+		if ((*stage)->enterBackground())
+		{
+			return;
+		}
+	}
+}
+
 StageCommandDrainResult StageStack::drainCommands(std::list<StageCmd> &commands,
                                                   size_t commandLimit)
 {

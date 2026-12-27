@@ -16,13 +16,30 @@ GroundLighting::GroundLighting(const GroundMesh &map,
 	int n = size.x * size.y * size.z, set = std::atoi(map.tileset.c_str());
 	walls.resize(n);
 	stops.resize(n);
+	built.resize(n);
 	std::array<bool, 8192> panes{};
 	for (auto &pane : paneIds)
 		if (pane[0] == set)
 			panes[pane[1]] = true;
-	for (auto [x, y, z, c] : placements)
-		if (x < size.x && y < size.y && z < size.z && (c & 3) < 3)
-			stops[index({x, y, z})][c & 3] = panes[c >> 3] ? 60 : 255;
+	auto wall = [&](std::vector<Texel> &to, const std::vector<std::array<uint16_t, 4>> &parts)
+	{
+		for (auto [x, y, z, c] : parts)
+			if (x < size.x && y < size.y && z < size.z && (c & 3) < 3)
+				to[index({x, y, z})][c & 3] = panes[c >> 3] ? 60 : 255;
+	};
+	wall(stops, placements);
+	wall(built, map.instances);
+	// Close all six sides of a tile that a solid block fills
+	auto seal = [&](std::vector<Texel> &to, int x, int y, int z)
+	{
+		to[index({x, y, z})] = {255, 255, 255, 0};
+		if (x + 1 < size.x)
+			to[index({x + 1, y, z})][1] = 255;
+		if (y + 1 < size.y)
+			to[index({x, y + 1, z})][2] = 255;
+		if (z + 1 < size.z)
+			to[index({x, y, z + 1})][0] = 255;
+	};
 	for (auto &b : map.batches)
 	{
 		double top = 0, area = 0;
@@ -50,6 +67,10 @@ GroundLighting::GroundLighting(const GroundMesh &map,
 		}
 		for (int i = 0; i < b.copies; i++)
 		{
+			if (auto [x, y, z, c] = map.instances[b.offset / 8 + i];
+			    !b.glass && !narrow && (c & 3) == 3 && area > 500 && x < size.x && y < size.y &&
+			    z < size.z)
+				seal(built, x, y, z);
 			auto [x, y, z, c] = placements[b.offset / 8 + i];
 			if (x >= size.x || y >= size.y || z >= size.z)
 				continue;
@@ -65,15 +86,7 @@ GroundLighting::GroundLighting(const GroundMesh &map,
 				continue;
 			edge = kind == 3 ? std::min(255., round(top / 20 * 255)) : panes[c >> 3] ? 60 : 255;
 			if (kind == 3 && area > 500)
-			{
-				stops[k] = {255, 255, 255, 0};
-				if (x + 1 < size.x)
-					stops[index({x + 1, y, z})][1] = 255;
-				if (y + 1 < size.y)
-					stops[index({x, y + 1, z})][2] = 255;
-				if (z + 1 < size.z)
-					stops[index({x, y, z + 1})][0] = 255;
-			}
+				seal(stops, x, y, z);
 		}
 	}
 	std::array<const LampType *, 8192> types{};
@@ -95,15 +108,19 @@ GroundLighting::GroundLighting(const GroundMesh &map,
 		Point p{(x + ((c & 3) == 1 ? .2 : .5)) * 24, (y + ((c & 3) == 2 ? .2 : .5)) * 24,
 		        z * 20 + l->height};
 		Point aim{l->aim[0], l->aim[1], l->aim[2]};
-		if (l->edge > -1)
+		if (l->edge > -1 || l->at[0] != 0 || l->at[1] != 0)
 			p = {x * 24 + l->at[0], y * 24 + l->at[1], p.z};
 		Point color{l->color[0], l->color[1], l->color[2]};
 		bool alive = placements[i][2] < size.z;
-		trace(p, color, l->radius, l->power, aim, l->edge, alive);
-		if (alive)
-			for (double value : {p.x, p.y, p.z, l->radius * .24, color.x * l->halo,
-			                     color.y * l->halo, color.z * l->halo})
-				halos.push_back(value);
+		// Broken lamps stop emitting, but their rooms retain the original ambient reduction.
+		if (l->room)
+			enclose(p, l->radius);
+		if (!alive)
+			continue;
+		trace(p, color, l->radius, l->power, aim, l->edge);
+		for (double value : {p.x, p.y, p.z, l->radius * .24, color.x * l->halo, color.y * l->halo,
+		                     color.z * l->halo})
+			halos.push_back(value);
 	}
 	if (total)
 	{
@@ -142,20 +159,8 @@ double GroundLighting::path(Point from, Point to) const
 }
 
 void GroundLighting::trace(Point p, Point color, double radius, double power, Point aim,
-                           double edge, bool active)
+                           double edge)
 {
-	// Broken lamps stop emitting, but their rooms retain the original ambient reduction.
-	double wide = 3 * radius / 24, cx = p.x / 24 - .5, cy = p.y / 24 - .5, cz = floor(p.z / 20);
-	for (int z = 0; z < size.z; z++)
-		for (int y = std::max(0, int(ceil(cy - wide))); y < size.y && y <= cy + wide; y++)
-			for (int x = std::max(0, int(ceil(cx - wide))); x < size.x && x <= cx + wide; x++)
-			{
-				double far = std::hypot(x - cx, y - cy, 2 * (z - cz)) * 24 / radius;
-				auto &r = rooms[index({x, y, z})];
-				r = std::max(double(r), 255 * std::min(1., (3 - far) / 1.6));
-			}
-	if (!active)
-		return;
 	Point step{12, 12, 10}, extent{radius, radius, radius / 1.633};
 	Cell lo = glm::max(Cell{0}, Cell(glm::floor((p - extent) / step))),
 	     hi = glm::min(size * 2 - 1, Cell(glm::floor((p + extent) / step)));
@@ -184,6 +189,43 @@ void GroundLighting::trace(Point p, Point color, double radius, double power, Po
 				auto &rgb = direct[x + 2 * size.x * (y + 2 * size.y * z)];
 				rgb = Point(rgb) + color * intensity;
 			}
+}
+
+// The same as lampRooms in the viewer's lamps.js
+void GroundLighting::enclose(Point p, double radius)
+{
+	const Cell lamp{int(p.x / 24), int(p.y / 24), int(p.z / 20)};
+	const double cx = p.x / 24 - .5, cy = p.y / 24 - .5;
+	std::vector<bool> seen(built.size());
+	std::vector<Cell> queue;
+	auto enter = [&](Cell c)
+	{
+		const int i = index(c);
+		const double far = std::hypot(c.x - cx, c.y - cy, 2 * (c.z - lamp.z)) * 24 / radius;
+		if (seen[i] || far >= 3)
+			return;
+		seen[i] = true;
+		rooms[i] = std::max(double(rooms[i]), 255 * std::min(1., (3 - far) / 1.6));
+		queue.push_back(c);
+	};
+	enter(lamp);
+	for (size_t k = 0; k < queue.size(); k++)
+		for (int axis = 0; axis < 3; axis++)
+		{
+			// Other storeys belong to it only through an open floor. Going on from there would
+			// cross the roof beside a shaft.
+			const Cell at = queue[k];
+			if (axis < 2 && at.z != lamp.z)
+				continue;
+			// A tile stores its low edges, so going up reads the tile entered
+			Cell low = at, high = at;
+			low[axis]--;
+			high[axis]++;
+			if (at[axis] > 0 && built[index(at)][(axis + 1) % 3] < 255)
+				enter(low);
+			if (high[axis] < size[axis] && built[index(high)][(axis + 1) % 3] < 255)
+				enter(high);
+		}
 }
 
 void GroundLighting::bounce()

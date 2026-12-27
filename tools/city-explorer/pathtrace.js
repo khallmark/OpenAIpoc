@@ -5,7 +5,7 @@
 // Traced: soft shadows from glowing spheres, mirror and glass, and light that
 // bounces between surfaces with the colour of the art. Invented for the demo:
 // the glowing orbs, the balls and how polished a floor is. The 1997 art has no
-// such data. Approximated: a person is a capsule that only casts shadows, and a
+// such data, but Enhanced names materials, and only the smooth ones mirror. Approximated: a person is a capsule that only casts shadows, and a
 // fireball is a soft glow in reflections. A shield of fields.js lights the room
 // from its whole surface, shows in every mirror and mirrors the scene itself; a
 // cloaked person lets most light through. Not traced: map glass, sprites used
@@ -14,6 +14,7 @@
 // Lengths, normals and rays use equal axes ("metric"): Z is RISE times taller
 // than in map units.
 import {LAMPS, WIDTH, FIRST} from './trace.js';
+import {BACK, backGLSL} from './ground/backs.js';
 import {SEEN, shellGLSL, shellValues} from './fields.js';
 const RISE=1.633, LIGHTS=12, BALLS=6, PUFFS=16, PEOPLE=4, SHELLS=4;
 
@@ -79,11 +80,23 @@ vec2 unpacked(vec2 uv) {
 }
 // The vertex shader's rule for the sprite that a face shows.
 uniform vec4 carpet;
-vec2 spriteAt(vec4 cell, float behind, vec3 n, vec2 uv) {
+${backGLSL}
+vec2 spriteAt(vec4 cell, float behind, vec3 n, vec2 uv, vec3 at, bool prop) {
     if (uv.x<0.) return vec2(8.*floor(-uv.x)+4.,4.);
     int kind=int(cell.w)&3;
+    if (kind==3 && behind>=32768. && behind<65000.) {
+        // The far side of a beveled block in a lined room.
+        int code=int(behind)-32768, way=code&3, id=code>>2;
+        if (dot(n.xy,vec2(way==1 ? 1. : -1.,way==2 ? 1. : -1.))>.9)
+            return vec2(id&31,id>>5)*vec2(64.,80.)+vec2(8.,16.)+vec2(way==3 ? 24.+at.x-at.y : at.x+at.y,52.-2.*at.z);
+    }
     bool rear=(kind==1 && n.x<-.9) || (kind==2 && n.y<-.9);
     float id=rear && behind<65000. ? behind : floor(cell.w/8.);
+    // Sides that the original never drew have paint of their own, see backs.js.
+    if (uv.x>=${BACK}.) {
+        uv.x-=${BACK}.;
+        if (!rear) id=backOf(atlas,id);
+    } else if (kind==3 && !prop) id=shadeOf(atlas,id,n,angle.y);
     if (kind==0 && n.z>.9 && any(equal(vec4(id+1.),carpet))) {
         // As paintUV() in the viewer: a woven floor's diamond sits a little low.
         vec2 p=uv-vec2(24.,36.);
@@ -109,7 +122,8 @@ bool follow(vec3 o, vec3 d, float reach, bool any, bool front, out Hit hit) {
             continue;
         }
         vec4 low=rayTexel(rayNodes,2*node), high=rayTexel(rayNodes,2*node+1);
-        if (!boxMet(base,inverse,low.xyz,high.xyz,best)) { node=int(low.w); continue; }
+        // best holds the bonus of its rank. A part on the same plane may have a larger one.
+        if (!boxMet(base,inverse,low.xyz,high.xyz,best+.006/reach)) { node=int(low.w); continue; }
         node++;
         if (high.w<0.) continue;
         if (!inside) {
@@ -130,18 +144,30 @@ bool follow(vec3 o, vec3 d, float reach, bool any, bool front, out Hit hit) {
             if (abs(det)<1e-8) continue;
             vec3 s=(base-a)/det, q=cross(s,u);
             float x=dot(s,p), y=dot(ray,q), t=dot(v,q);
-            // Coplanar parts: the viewer lets objects win over walls and floors.
-            t-=float(int(cell.w)&3)*.002/reach;
+            // Coplanar parts: the viewer lets objects win over walls and floors, but
+            // not on the outer sides, which a wall may line. A wall also keeps its top,
+            // except in a block. The end of a wall is no lining. The ranks are those of
+            // the viewer's vertex shader.
+            float rank=float(int(cell.w)&3);
+            bool west=a.x<.01 && u.x==0. && v.x==0., north=a.y<.01 && u.y==0. && v.y==0.;
+            if (rank==3. && mesh.z<65535.) {
+                bool block=mesh.z==65533.;
+                if ((west && !(block && cell.x==0.)) || (north && !(block && cell.y==0.)) ||
+                    (mesh.z<32768. && a.z>19.99 && u.z==0. && v.z==0.)) rank=.667;
+            }
+            if ((rank==1. && north) || (rank==2. && west)) rank=.333;
+            t-=rank*.002/reach;
             if (x<0. || y<0. || x+y>1. || t<=0. || t>=best) continue;
             int at=int(a4.w);
             vec4 v0=rayTexel(rayVertices,2*at), w0=rayTexel(rayVertices,2*at+1);
             vec3 n=vec3(v0.w,w0.xy);
             if (front && dot(n,d)>=0.) continue;
+            bool prop=w0.w>127.5;
             w0.zw=unpacked(w0.zw);
             vec2 uv=w0.zw+x*(unpacked(rayTexel(rayVertices,2*at+3).zw)-w0.zw)+y*(unpacked(rayTexel(rayVertices,2*at+5).zw)-w0.zw);
             // Turned metal and lift pads keep a palette entry in uv.x.
             if (w0.z<0.) uv=w0.zw;
-            uv=spriteAt(cell,mesh.z,n,uv);
+            uv=spriteAt(cell,mesh.z,n,uv,base+ray*t,prop);
             if ((int(cell.w)&4)!=0 && texelFetch(atlas,ivec2(uv*float(textureSize(atlas,0).x)/2048.),0).a<.5) continue;
             if (any) return true;
             best=t; found=true;
@@ -233,7 +259,8 @@ float housing(vec3 lamp, vec3 d) {
 
 // Full size: what each pixel shows. Colour and reflectance, then position and glow.
 const surface=reconstruct=>`${head(ground)}${balls}${rays}
-uniform sampler2D image, normals, sceneDepth;
+uniform sampler2D image, normals, sceneDepth, surfaceTraits;
+uniform bool named; // whether surfaceTraits holds smoothness, mirror and metal
 uniform float polish, texel;
 layout(location=0) out vec4 paint;
 layout(location=1) out vec4 place;
@@ -284,6 +311,9 @@ void main() {
     // Only walking height is polished, not the tops of crates.
     float level=n.z>.8 && mod(place.z,20.)<3.6 ? 1. : 0.;
     float base=level>0. ? polish*(.65+.7*bright) : .03+.3*steel*min(1.,polish*3.);
+    vec4 traits=named ? texelFetch(surfaceTraits,px,0) : vec4(0.);
+    // The reflection is sharp, so rough surfaces show little of it.
+    if (traits.a>.5) base=level>0. ? base*smoothstep(.1,.7,traits.x) : traits.y*traits.x*traits.x;
     // The mirror pass has no color of its own, so even bare metal keeps half its paint.
     if (own==2) base=mix(.05,.5,form.b)*(1.-tone.a)*(1.-.6*tone.a);
     // The viewer's own puddles and waxed floors.
@@ -293,9 +323,15 @@ void main() {
     place.w=glow;
 }`;
 
+// On odd viewports the last half-size pixel can land just past the full texture.
+const fullPixel=`ivec2 fullPixel(vec2 pixel) {
+    return min(ivec2(pixel/shrink),textureSize(placeMap,0)-1);
+}`;
+
 const light=world=>`${head(world)}${balls}${world.rays}
 uniform sampler2D normals, paintMap, placeMap;
 uniform float seed, shrink;
+${fullPixel}
 uniform int lightCount, puffCount, peopleCount, bounces;
 uniform vec4 lightAt[${LIGHTS}], lightTint[${LIGHTS}], puffAt[${PUFFS}], puffTint[${PUFFS}], people[${PEOPLE}];
 uniform vec4 peopleSolid; // How much light each person stops.
@@ -425,7 +461,7 @@ vec3 shells(vec3 o, vec3 d, float reach) {
 }
 vec3 clampTo(vec3 c, float top) { return c*min(1.,top/max(1e-4,max(c.r,max(c.g,c.b)))); }
 void main() {
-    ivec2 px=ivec2(gl_FragCoord.xy), full=ivec2(gl_FragCoord.xy/shrink);
+    ivec2 px=ivec2(gl_FragCoord.xy), full=fullPixel(gl_FragCoord.xy);
     vec4 paint=texelFetch(paintMap,full,0), place=texelFetch(placeMap,full,0);
     diffuse=mirror=vec4(0.);
     if (place.w<0.) return;
@@ -494,7 +530,7 @@ ${world.ambient}
                 // direction, and would flash as the camera turns.
                 if (${world.strips} && sees && curved && d.z>.12) {
                     vec2 roof=d.xy/d.z*2.2;
-                    sum+=through*fill*5.*smoothstep(.1,.04,abs(fract(roof.x)-.5))*smoothstep(.46,.4,abs(fract(roof.y*.4)-.5))*smoothstep(.12,.4,d.z);
+                    sum+=through*fill*5.*(1.-smoothstep(.04,.1,abs(fract(roof.x)-.5)))*(1.-smoothstep(.4,.46,abs(fract(roof.y*.4)-.5)))*smoothstep(.12,.4,d.z);
                 }
                 break;
             }
@@ -526,11 +562,12 @@ uniform vec4 oldAngle;
 uniform vec3 oldCenter;
 uniform vec2 oldScale, oldPan, keep;
 uniform float shrink, texel;
+${fullPixel}
 uniform bool fresh;
 layout(location=0) out vec4 diffuse;
 layout(location=1) out vec4 mirror;
 void main() {
-    ivec2 px=ivec2(gl_FragCoord.xy), full=ivec2(gl_FragCoord.xy/shrink);
+    ivec2 px=ivec2(gl_FragCoord.xy), full=fullPixel(gl_FragCoord.xy);
     diffuse=vec4(texelFetch(diffuseMap,px,0).rgb,1.);
     mirror=vec4(texelFetch(mirrorMap,px,0).rgb,1.);
     vec4 place=texelFetch(placeMap,full,0);
@@ -553,6 +590,7 @@ void main() {
 const smooth_=world=>`${head(world)}
 uniform sampler2D diffuseMap, mirrorMap, placeMap, paintMap, normals;
 uniform float shrink, texel;
+${fullPixel}
 uniform int stride;
 layout(location=0) out vec4 diffuse;
 layout(location=1) out vec4 mirror;
@@ -560,7 +598,7 @@ float grey(vec3 c) { return dot(c,vec3(.3,.59,.11)); }
 void main() {
     ivec2 px=ivec2(gl_FragCoord.xy), size=textureSize(diffuseMap,0);
     diffuse=texelFetch(diffuseMap,px,0); mirror=texelFetch(mirrorMap,px,0);
-    ivec2 full=ivec2(gl_FragCoord.xy/shrink);
+    ivec2 full=fullPixel(gl_FragCoord.xy);
     vec4 place=texelFetch(placeMap,full,0), paint=texelFetch(paintMap,full,0);
     if (place.w<0. || paint.a>.99) return;
     vec3 n=octDecode(texelFetch(normals,full,0).rg), at=place.xyz*AXES;
@@ -569,13 +607,17 @@ void main() {
         ivec2 p=clamp(px+ivec2(i%3-1,i/3-1),ivec2(0),size-1);
         near+=grey(texelFetch(diffuseMap,p,0).rgb)/9.; nearM+=grey(texelFetch(mirrorMap,p,0).rgb)/9.;
     }
-    float loose=(5.*near+.02)/sqrt(diffuse.a), looseM=(2.*nearM+.02)/sqrt(mirror.a);
+    // How far a neighbour may differ and still count as the same light. One sample
+    // of a lit street lies .4 to .8 of the mean away from it, so this is about two
+    // such steps of the running mean. A wider one also evens out light that has
+    // settled, such as the pool under a street lamp.
+    float loose=(1.5*near+.02)/sqrt(diffuse.a), looseM=(2.*nearM+.02)/sqrt(mirror.a);
     vec3 sum=vec3(0.), sumM=vec3(0.);
     float w=0., wM=0.;
     for (int y=-2;y<=2;y++) for (int x=-2;x<=2;x++) {
         ivec2 p=px+ivec2(x,y)*stride;
         if (any(lessThan(p,ivec2(0))) || any(greaterThanEqual(p,size))) continue;
-        ivec2 q=ivec2((vec2(p)+.5)/shrink);
+        ivec2 q=fullPixel(vec2(p)+.5);
         vec4 there=texelFetch(placeMap,q,0);
         if (there.w<0. || texelFetch(paintMap,q,0).a>.99) continue;
         float k=exp(-.5*float(x*x+y*y))*pow(max(0.,dot(n,octDecode(texelFetch(normals,q,0).rg))),24.);
@@ -603,6 +645,7 @@ vec3 develop(vec3 c) {
 const show=world=>`${head(world)}
 uniform sampler2D diffuseMap, mirrorMap, placeMap, paintMap, sceneDepth;
 uniform float shrink, texel, exposure;
+${fullPixel}
 uniform vec2 haze; // Density, and where it starts. City leaves it at zero.
 uniform vec3 fogColor;
 uniform int view;
@@ -623,7 +666,7 @@ void main() {
         float w=0.;
         for (int i=0;i<4;i++) {
             ivec2 o=ivec2(i&1,i>>1), q=clamp(ivec2(floor(p))+o,ivec2(0),size-1);
-            vec4 there=texelFetch(placeMap,ivec2((vec2(q)+.5)/shrink),0);
+            vec4 there=texelFetch(placeMap,fullPixel(vec2(q)+.5),0);
             float k=(o.x==1 ? f.x : 1.-f.x)*(o.y==1 ? f.y : 1.-f.y)+.02;
             k*=there.w<0. ? 1e-4 : 1e-4+exp(-distance(there.xyz*AXES,place.xyz*AXES)/(1.5*texel/shrink));
             a+=k*texelFetch(diffuseMap,q,0).rgb; b+=k*texelFetch(mirrorMap,q,0).rgb; w+=k;
@@ -859,8 +902,11 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
         }
         const samples=state.samples ?? 1;
         // Rebuild from nothing for a stepped capture; otherwise blend frames.
-        const key=JSON.stringify([view,state.show,state.stage,state.at,state.room,state.polish,state.undither,stamp]);
-        const turned=key!==still;
+        const lighting=JSON.stringify([state.show,state.stage,state.at,state.room,state.polish,state.undither,stamp]);
+        // Reproject camera motion only while the same scene is lit.
+        if (past?.lighting!==lighting) past=null;
+        const key=JSON.stringify(view);
+        const turned=!past || key!==still;
         still=key;
         const settled=!turned && (!moving || state.clock!==undefined);
         count=settled && samples===1 ? count+1 : samples;
@@ -894,7 +940,7 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
         const keep=samples>1 ? [1,1] : settled ? [400,400] : moving ? [turned ? 14 : 18,turned ? 4 : 8] : [40,6];
         run(programs.blend,next,{diffuseMap:raw.textures[0],mirrorMap:raw.textures[1],oldDiffuse:last.textures[0],oldMirror:last.textures[1],placeMap,oldPlace:before.textures[1]},
             {...shared,keep,fresh:{int:+(!past || samples>1)},oldAngle:past?.angle ?? view.angle,oldCenter:past?.center ?? center,oldScale:past?.scale ?? view.scale,oldPan:past?.pan ?? view.pan});
-        past={...view,center};
+        past={...view,center,lighting};
         let from=next;
         if (state.denoise!==false) for (const [i,stride] of (samples>1 ? [1,2,4] : [1,2,4,8]).entries()) {
             const to=i&1 ? pong : ping;
@@ -909,7 +955,7 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
 
 export function createPathTracer(gl, state, tracer, fragmentSource, coats) {
     const reconstruct=fragmentSource.match(/vec3 reconstruct\([^]*?\n}/)[0];
-    const core=createCore(gl,state,ground,surface(reconstruct),{atlas:0,image:2,normals:3,sceneDepth:4,lampLight:13,lampGlow:14,coatColor:coats,coatForm:coats+1});
+    const core=createCore(gl,state,ground,surface(reconstruct),{atlas:0,image:2,normals:3,sceneDepth:4,lampLight:13,lampGlow:14,surfaceTraits:15,coatColor:coats,coatForm:coats+1});
     let anchor, anchored;
     const metric=([x,y,z])=>[x,y,z*RISE];
     return {
@@ -934,7 +980,7 @@ export function createPathTracer(gl, state, tracer, fragmentSource, coats) {
             const eye=[cos*rise,sin*rise,tilt/RISE];
             return {...battle,sprites:battle.sprites.map(s=>s.add && s.shape!=='ring' ? {...s,from:s.at,at:s.at.map((v,i)=>v+eye[i]*s.size*1.2)} : s)};
         },
-        draw({camera,time,view,viewport,center,front,rig,lights,lamps,fixed,carpet,battle,lifts,cells,walls,alien,texel}) {
+        draw({camera,time,view,viewport,center,front,rig,lights,lamps,fixed,carpet,battle,lifts,cells,walls,alien,named,texel}) {
             const [cos,sin,tilt,rise]=view.angle;
             // Where the middle of the view meets the floor.
             const z=(camera.level-1)*20+2, vz=(z-center[2])*2.30940108;
@@ -974,7 +1020,7 @@ export function createPathTracer(gl, state, tracer, fragmentSource, coats) {
             return core.draw({view,viewport,center,texel,lights:list,balls,fields:battle?.fields,moving,stamp:[room,camera.level,camera.solo,walls,fixed.power,tracer.version],
                 trees:{rayNodes:nodes,rayTriangles:triangles,rayParts:parts,rayVertices:tracer.vertices(),rayCoats:tracer.coats(),rayLamps:tracer.lamps(fixed.lamps)},polish:state.polish ?? look.polish,
                 sky,sun:s.map(v=>v/long),sunTint:sun,haze:[rig.haze[0],front],fogColor:this.rig(rig).fog,
-                values:{raySpan:{ints:[tracer.scene.top,tracer.scene.end]},floors:view.floors,lampTiles:{ints3:fixed.size},lampPower:2.5*fixed.power,indoors:fill(rig.room,.56),rayWalls:{int:+walls},alien,carpet,
+                values:{raySpan:{ints:[tracer.scene.top,tracer.scene.end]},floors:view.floors,lampTiles:{ints3:fixed.size},lampPower:2.5*fixed.power,indoors:fill(rig.room,.56),rayWalls:{int:+walls},named:{int:+named},alien,carpet,
                     puffCount:{int:puffs.length},peopleCount:{int:people.length},
                     peopleSolid:Array.from({length:PEOPLE},(_,i)=>1-(1-SEEN)*(people[i]?.cloak?.veil ?? 0)),
                     'puffAt[0]':{list:puffs.map(p=>[...metric(p.at),Math.max(1,p.size*.8)])},

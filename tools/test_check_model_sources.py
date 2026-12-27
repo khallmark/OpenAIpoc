@@ -1,6 +1,6 @@
 import unittest
 
-from check_model_sources import REBUILT, additions
+from check_model_sources import additions, moved_recipes
 
 
 class ModelSources(unittest.TestCase):
@@ -11,6 +11,16 @@ class ModelSources(unittest.TestCase):
         self.assertTrue(list(additions(old, old + '\n' + old)))
         self.assertTrue(list(additions(old, old.replace('91', '92'))))
 
+    def test_city_family_move_consumes_each_removed_call_once(self):
+        call = 'shape.quad(a,b,c,d,paint);'
+        old = ('buildings.js', call, '')
+        new = ('offices.js', '', call)
+        self.assertFalse(list(moved_recipes([new, old])))
+        self.assertEqual(1, len(list(moved_recipes([old, new, new]))))
+        self.assertEqual(1, len(list(moved_recipes([('buildings.js', call, call), new]))))
+        edited = ('slums.js', '', call.replace('paint', 'other'))
+        self.assertEqual(1, len(list(moved_recipes([old, edited]))))
+
     def test_authored_geometry(self):
         for source in ('new T.SphereGeometry(1, 32, 20)', 'new\n BoxGeometry(1,2,3)',
                        'plane({-1,-1,0},{1,-1,0},{1,1,0},{-1,1,0});',
@@ -19,18 +29,6 @@ class ModelSources(unittest.TestCase):
                        'shape->quad(a,b,c,d,ink);', 'build(boxes, arms[u.weapon], at);'):
             with self.subTest(source=source):
                 self.assertTrue(list(additions('', source)))
-
-    def test_rebuilt_surfaces(self):
-        for name, calls in REBUILT.items():
-            source = ';\n'.join(calls)
-            self.assertFalse(list(additions('', source, name)))
-            self.assertEqual(len(list(additions('', source, 'copy/' + name))), len(calls))
-            self.assertTrue(list(additions('', source + ';\nshape.quad(a,b,c,d,ink)', name)))
-            for call in calls:
-                with self.subTest(call=call):
-                    for before in ('', source):
-                        self.assertEqual(len(list(additions(before, source + ';\n' + call, name))), 1)
-                        self.assertEqual(len(list(additions(before, source.replace(call, call[:-1] + ',1)'), name))), 1)
 
     def test_runtime(self):
         self.assertFalse(list(additions('', '''

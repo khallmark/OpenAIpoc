@@ -36,6 +36,10 @@ ${sunlight}
 ${projection}
 layout(location=0) in vec4 cell;
 layout(location=1) in vec4 rect;
+// What the City's GLB models say about the ground: a corner in its tile and the light of
+// the face, or no light for any other rectangle, then the corner's place in the sprite.
+layout(location=2) in vec4 side;
+layout(location=3) in vec2 skin;
 uniform int style;
 uniform bool detail;
 uniform bool sharedShapes,traffic;
@@ -45,6 +49,7 @@ out vec3 world;
 out vec2 uv;
 out vec2 glazing;
 flat out vec4 tile;
+flat out float shade;
 // Battle damage per placement: soot, collapse progress and a seed. A falling
 // building leans away from its seed direction and settles into a rubble heap.
 flat out vec3 harm;
@@ -59,7 +64,7 @@ vec3 collapse(vec3 v,vec3 h){
 }
 void main(){
  glazing=vec2(-1.);
- harm=vec3(0.);
+ harm=vec3(0.);shade=1.;
  if(detail){
   vec4 vertex=cell,material=rect;
   if(sharedShapes&&!traffic){
@@ -87,6 +92,9 @@ void main(){
  vec2 xy=vec2(mod(rect.x,32.),floor(rect.x/32.))+vec2(mod(rect.y,64.),floor(rect.y/64.))*q;
  float d=floor(cell.w/8.);
  vec3 local=dir<2?vec3(d,xy):dir<4?vec3(xy.x,d,xy.y):vec3(xy,d);
+ shade=dir==4?1.:dir==0?.68:dir==1?.92:dir==2?.87:.74;
+ bool authored=style==0&&side.w>0.;
+ if(authored){local=side.xyz;shade=side.w;}
  if((cell.z>=32.&&style!=0)||(cell.z>=16.&&cell.z<32.&&style==0)){
   gl_Position=vec4(2.,2.,2.,1.);return;
  }
@@ -96,7 +104,7 @@ void main(){
  if(style==0 && rect.w>=32768.)local.xy=32.-local.xy;
  if(dir==1)local.x=plane;
  if(dir==3)local.y=plane;
- uv=vec2(32.+local.x-local.y,16.+(local.x+local.y)*.5-local.z);
+ uv=authored?skin:vec2(32.+local.x-local.y,16.+(local.x+local.y)*.5-local.z);
  float id=mod(rect.w,1024.);
  tile=vec4(rect.z,id,float(dir),dir==4&&id>=941.&&id<=946.?2.:1.);
 }`;
@@ -119,6 +127,7 @@ in vec3 world;
 in vec2 uv;
 in vec2 glazing;
 flat in vec4 tile;
+flat in float shade;
 uniform int style;
 uniform bool upscale,unpainted;
 const bool inMotion=${moving};
@@ -247,8 +256,9 @@ float localGlass=0.;${named?`
 uniform highp usampler2D surfaceNumbers;
 uniform float lampOn;
 int known=0;
-${sites?`// Its models name their surfaces, so the Alien Dimension needs no file of numbers.
-int alienMaterial(){return tile.w==3.?19:tile.w==4.?20:tile.w==5.?21:tile.w==6.?22:18;}
+${sites?`// Its models name their surfaces, so the Alien Dimension needs no file of numbers. Seven is
+// the tissue in the cuts of the live game.
+int alienMaterial(){return tile.w==3.?19:tile.w==4.?20:tile.w==5.?21:tile.w==6.?22:tile.w==7.?24:18;}
 `:''}#define grain2 noise2
 ${named.finishGLSL}${named.detailGLSL}${named.sheenGLSL}${named.nearbySheenGLSL}${named.chartGLSL}
 // Two numbers have no average. Far away, whole blocks of texels share one, so it
@@ -523,8 +533,7 @@ vec3 lightSurface(vec3 paint,vec3 n){
 void main(){
  if(casting)return;
  surfaceInfo=vec4(0.);
- int dir=int(tile.z);
- float light=dir==4?1.:dir==0?.68:dir==1?.92:dir==2?.87:.74;
+ float light=shade;
  // The camera basis is left-handed. This order faces the viewer even on
  // two-sided panels, independently of the model's triangle winding.
  vec3 normal=normalize(cross(dFdy(world),dFdx(world)));
@@ -681,21 +690,27 @@ gl.useProgram(movingProgram);
 gl.uniform1i(gl.getUniformLocation(movingProgram,'sunDepth'),2);
 gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
 gl.enable(gl.CULL_FACE);
-// Public scenes keep geometry but no tile IDs. Recognize transit.js's first
-// quad: the transfer wall, square junction base or central tube hoop.
+// Public scenes keep geometry but no tile IDs. Recognize transit.js's shapes by corners
+// that only they have, in any order: the transfer wall, the square junction base with its
+// hood, or the central tube hoop.
 function tubeMaterial(v){
  if(sites)return 0;
- if(v[0]===-8&&v[1]===-13.5&&v[2]===0&&v[16]===8&&v[17]===-13.5&&v[18]===43)return -3;
- if(v[0]===-5.5&&v[1]===-5.5&&v[2]===0&&v[16]===5.5&&v[17]===5.5&&v[18]===0)return -2;
- if(v.length===280*48&&v[0]===0&&v[1]===0&&v[2]===13.25)return -1;
+ const has=(...corner)=>{
+  for(let i=0;i<v.length;i+=8)if(corner.every((c,k)=>Math.abs(v[i+k]-c)<.02))return true;
+  return false;
+ };
+ if(has(-8,-13.5,0)&&has(8,-13.5,43))return -3;
+ if(has(-5.5,-5.5,0)&&has(5.5,5.5,0)&&has(-7,-12.1,11.5))return -2;
+ if(v.length===280*48&&has(0,0,13.25))return -1;
  return 0;
 }
 // The baked gallery has six profile quads per strip and two end sections.
 // Fit whole panes between its gold ribs, including across the 45-degree seam.
 function galleryWindows(v){
  if(sites)return;
- const stride=6*48,steps=v.length/stride-2;
- if(steps!==24&&steps!==3)return;
+ // The panes come first, then their gold frame.
+ const stride=6*48,steps=v.length<26*stride?3:24;
+ if(v.length<(steps+2)*stride)return;
  const plinth=v[3*48+2]===13,wall=plinth?3:4,top=plinth?13:12;
  for(let i=wall*48;i<steps*stride;i+=stride){
   if(v[i+2]!==top||v[i+10]!==top||v[i+18]!==top-10||v[i+42]!==top-10||v[i+6]||v[i+7])return;
@@ -716,20 +731,27 @@ function galleryWindows(v){
 let modelTexture;
 function uploadMesh(){
  const vertices=new Uint16Array(rectangles.length*4),indices=new Uint32Array(rectangles.length/8*6);
+ const sides=new Float32Array(rectangles.length*3);
  for(let i=0;i<rectangles.length/8;i++){
   const dir=rectangles[8*i+3]&7,base=i*4;
   const forward=dir===0||dir===3||dir===4;
   for(let j=0;j<32;j++)vertices[i*32+j]=rectangles[i*8+(j&7)];
+  const cut=ground(8*i);
+  if(cut)[0,1,3,2].forEach((k,j)=>sides.set([...cut.corners[k],cut.light,...cut.uv[k]],i*24+j*6));
   const a=forward?base+1:base+2,b=forward?base+2:base+1;
   indices.set([base,a,b,b,a,base+3],i*6);
  }
  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
+ for(let i=0;i<2;i++){
+  gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.UNSIGNED_SHORT,false,16,i*8);
+ }
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,sides,gl.STATIC_DRAW);
+ for(let i=0;i<2;i++){
+  gl.enableVertexAttribArray(2+i);gl.vertexAttribPointer(2+i,4-2*i,gl.FLOAT,false,24,i*16);
+ }
 }
 uploadMesh();
-for(let i=0;i<2;i++){
- gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.UNSIGNED_SHORT,false,16,i*8);
-}
 const detailVAO=gl.createVertexArray();gl.bindVertexArray(detailVAO);
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
 if(sharedShapes){

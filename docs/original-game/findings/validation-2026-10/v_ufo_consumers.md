@@ -1,5 +1,8 @@
 # v_ufo_consumers: UFO schedule consumers, alien escalation, damaged-UFO withdrawal
 
+> **Settled since.** The engine differences listed here are fixed; `tests/test_alien_campaign.cpp` covers them. See
+[resolved facts 8.4 to 8.10](../../../superhuman-plan/evidence/resolved-facts.md).
+
 Binary: `UFO2P.EXE`, ISO non-4 generation (CRC32 `0x4749ffc1`), read through a private copy of Ghidra project `OpenApocOG` (`-readOnly -noanalysis`, copy name `v_ufo_consumers`). Eleven headless invocations in eight batches (outputs `validate/call*.txt|full|clean`), about 40 functions decompiled, most with full listings. Engine side: `LIVE:` = frozen snapshot `scratchpad/live_src` (develop-reboot worktree), `HEAD:` = REPO worktree at committed fda36d6c. Line numbers are LIVE unless a HEAD number is given. LIVE and HEAD differ in `gamestate.cpp`, `vehicle.cpp`, `building.cpp`, `vehiclemission.cpp`, `gametime.h`; every cited line was checked in both (HEAD is 1 line earlier in `gamestate.cpp`, 25-45 lines earlier in `vehicle.cpp`/`building.cpp`/`vehiclemission.cpp`).
 
 Notation: OBSERVED = decompile or listing text, data bytes, or save/XML content. INFERRED = my reading. Every code citation is `binary / generation / physical file offset (Ghidra VA, conversion)`; for UFO2P code `file = VA + 0x626A4`, for file-backed data `file = VA + 0x616A4`. The conversion was prologue-checked for all 33 functions cited (Section 1.3).

@@ -96,6 +96,10 @@ def force_web():
     projector = m.object()
     done(projector)
     socket("muzzle", m.xf @ Vector((0, 580, axis)), projector, aim=(0, -1, 0))
+    # It takes both hands in the game. The left one goes under the tube ahead of
+    # the saddle: palm up, knuckles to the right, thumb forward. The tube is as wide
+    # as the fist, which cannot close around it, so the point lies below its skin.
+    socket("support", (0, (690 - 960) * 0.0222, (axis - 62) * 0.0222), projector, aim=(-0.62, 0.0, 0.78), up=(0, -1, 0))
 
 
 def destabiliser():

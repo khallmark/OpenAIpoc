@@ -9,9 +9,12 @@ import { nearbyGLSL } from './city-explorer/scene-light.js';
 import { lavaGLSL, lavaTerrainGLSL } from './city-explorer/lava.js';
 import { hidingGLSL, outsidePaint, outsideVertex, wastelandGLSL } from './city-explorer/wasteland.js';
 import { flameGLSL } from './city-explorer/ground/burning.js';
+import { lensGLSL } from './city-explorer/ground/effects.js';
 import * as surfaceLight from './city-explorer/surface-light.js';
+import { BACK, backGLSL } from './city-explorer/ground/backs.js';
 import { GAME_CODES } from './city-explorer/ground/casino.js';
-import { partOf } from './city-explorer/alien/terrain.mjs';
+import { cityMaterial, cityPictures } from './city-explorer/citysurfaces.mjs';
+import { cutOf, cuts, partOf } from './city-explorer/alien/terrain.mjs';
 
 // GroundGL supplies no library picture layers. Compiling the unused casino
 // screens crashes llvmpipe on the first native battle draw.
@@ -45,17 +48,21 @@ if (ground) {
             'sceneFx',
             'nearbyGLSL',
             'lampGLSL',
+            'lensGLSL',
             'casinoGLSL',
             'GAME_CODES',
+            'BACK',
+            'backGLSL',
             ...Object.keys(surfaceLight),
             declarations +
                 `
         return {groundVertex:vertex, groundShadow:shadowFragment, groundFragment:fragment,
             fullScreen:typeof fullScreen==='undefined'?'':fullScreen,
             compositeFragment:typeof compositeFragment==='undefined'?'':compositeFragment,
+            surfaceHeader:typeof surfaceHeader==='undefined'?'':surfaceHeader,
             fluxVertex:typeof fluxVertex==='undefined'?'':fluxVertex,
             fluxFragment:typeof fluxFragment==='undefined'?'':fluxFragment}`,
-        )(window, window, sceneFx, nearbyGLSL, lampGLSL, casinoGLSL, GAME_CODES, ...Object.values(surfaceLight)),
+        )(window, window, sceneFx, nearbyGLSL, lampGLSL, lensGLSL, casinoGLSL, GAME_CODES, BACK, backGLSL, ...Object.values(surfaceLight)),
         {haloVertex, haloFragment},
         passes,
     );
@@ -65,22 +72,25 @@ if (ground) {
         extra += `constexpr float fxCube[]={${cube}};\n`;
     }
     if (shaders.compositeFragment) {
-        const {lights, windowSprites, carpetSprites, shells, curvedShell} = Function(
+        const {lights, windowSprites, liningSprites, carpetSprites, shells, curvedShell} = Function(
             'window',
             'globalThis',
             'sceneFx',
             'nearbyGLSL',
             'lampGLSL',
+            'lensGLSL',
             'casinoGLSL',
             'GAME_CODES',
+            'BACK',
+            'backGLSL',
             ...Object.keys(surfaceLight),
-            declarations + '\nreturn {lights:profiles.map(name => rigs[name]),windowSprites,carpetSprites,shells,curvedShell}',
-        )(window, window, sceneFx, nearbyGLSL, lampGLSL, casinoGLSL, GAME_CODES, ...Object.values(surfaceLight));
+            declarations + '\nreturn {lights:[rigs,{...rigs,...dayRigs}].map(set => profiles.map(name => set[name])),windowSprites,liningSprites,carpetSprites,shells,curvedShell}',
+        )(window, window, sceneFx, nearbyGLSL, lampGLSL, lensGLSL, casinoGLSL, GAME_CODES, BACK, backGLSL, ...Object.values(surfaceLight));
         const sources = [];
         for (let id = 1; id <= 58; id++) {
             const set = String(id).padStart(2,'0'), table = glowTable(set);
             for (const [sprite, l] of lampSprites(set)) {
-                sources.push(`{${id},${sprite},${l.height},${l.reach*24},${l.power},${l.halo ?? .34},{${l.color}},{${l.at ?? [0,0]}},{${l.aim ?? [0,0,0]}},${l.aim ? Math.cos(l.cone*Math.PI/180) : -2},{${table.slice(sprite*4,sprite*4+4)}}}`);
+                sources.push(`{${id},${sprite},${l.height},${l.reach*24},${l.power},${l.halo ?? .34},{${l.color}},{${l.at ?? [0,0]}},{${l.aim ?? [0,0,0]}},${l.aim ? Math.cos(l.cone*Math.PI/180) : -2},{${table.slice(sprite*4,sprite*4+4)}},${!l.aside}}`);
             }
         }
         const curves = Object.keys(shells).flatMap(key => Array.from({length:shells[key].last+1}, (_,i) => {
@@ -89,16 +99,17 @@ if (ground) {
         }).filter(Boolean));
         extra += `constexpr struct Shell { int set,sprite; float shape[3]; } curves[]={${curves}};
             constexpr int haloSlices=${haloSlices};
-            constexpr struct LampType { int set,sprite; double height,radius,power,halo,color[3],at[2],aim[3],edge; unsigned char glow[4]; } lampTypes[]={${sources}};
+            constexpr struct LampType { int set,sprite; double height,radius,power,halo,color[3],at[2],aim[3],edge; unsigned char glow[4]; bool room; } lampTypes[]={${sources}};
             constexpr int paneIds[][2]={${Object.entries(windowSprites).flatMap(([key,ids])=>ids.map(i=>`{${parseInt(key)},${i}}`))}};
+            constexpr int liningIds[][2]={${Object.entries(liningSprites).flatMap(([key,ids])=>ids.map(i=>`{${parseInt(key)},${i}}`))}};
             constexpr int carpets[][5]={${Object.entries(carpetSprites).map(([key,ids])=>`{${parseInt(key)},${[0,1,2,3].map(i=>(ids[i]??-1)+1)}}`)}};\n`;
-        const rows = lights.map(
+        const [dark, day] = lights.map((set) => set.map(
             ({ sky, room, key, night, fog, haze, skyColor, bio = [0, 0, 0] }) =>
                 `{{${sky}},{${room}},{${key}},${night},{${fog}},{${haze}},{${skyColor}},{${bio}}}`,
-        );
+        ));
         extra += `#define GROUND_COMPOSITE\nconstexpr struct GroundRig {
             float sky[3], room[3], key[3], night, fog[3], haze[2], skyColor[3], bio[3];
-        } groundRigs[]={${rows}};\n`;
+        } groundRigs[]={${dark}}, groundDayRigs[]={${day}};\n`;
     }
     extra += `constexpr bool liftSeams=${/walls\s*\?\s*8\s*:\s*0/.test(source)};\n`;
     extra += `constexpr bool opaqueBeforeGlass=${source.includes('fx.opaque(')};\n`;
@@ -123,7 +134,7 @@ if (ground) {
         const models = readFileSync(join(root, 'models/live.js'), 'utf8')
             .split(/export function createPen/)[0]
             .replace(/^import .*$/gm, '');
-        const { vertex, fragment } = Function('nearbyGLSL', 'cloakGLSL', models + '\nreturn {vertex,fragment}')(nearbyGLSL, uncloakedGLSL);
+        const { vertex, fragment, skinGLSL } = Function('nearbyGLSL', 'cloakGLSL', models + '\nreturn {vertex,fragment,skinGLSL}')(nearbyGLSL, uncloakedGLSL);
         shaders.modelVertex = vertex(project);
         shaders.modelFragment = fragment(
             `uniform bool dusk;
@@ -185,8 +196,9 @@ void main(){
         // Flat helpers share the projection: sprites and planar shadows.
         shaders.flatVertex = `#version 300 es
 ${project}
+${skinGLSL}
 layout(location=0) in vec3 position;
-uniform mat4 place;
+uniform mat4 place,local;
 uniform vec4 quad; // sprite rectangle around the projected origin, in clip space
 uniform vec3 ground; // slopes along X and Y, and the height at the origin
 uniform bool sprite;
@@ -199,7 +211,9 @@ void main(){
   gl_Position=project(place[3].xyz)+vec4(quad.xy+q*quad.zw,-.004,0.);
   return;
  }
- vec3 p=(place*vec4(position,1.)).xyz;
+ vec4 point=local*vec4(position,1.);
+ if(skinned)point=skin()*point;
+ vec3 p=(place*point).xyz;
  float drop=max(0.,(p.z-dot(ground.xy,p.xy)-ground.z)/max(.2,1.-dot(ground.xy,toSun.xy)));
  st=vec2(0.);
  vec2 foot=p.xy-drop*toSun.xy;
@@ -235,7 +249,7 @@ void main(){
 }`;
     } else {
         shaders.cityVertex = vs;
-        shaders.cityFragment = typeof fs === 'function' ? fs(false) : fs;
+        shaders.cityFragment = typeof fs === 'function' ? fs(false, mode === 'live' ? surfaceLight : undefined) : fs;
     }
     // A falling part is drawn with a moved center, see State::fall() in citygl.cpp. Its haze and
     // street lamps still belong around the point the player looks at.
@@ -319,6 +333,8 @@ float stands(vec3 q){
 vec3 relight(`);
         edit('cityFragment', 'texture(voxels,q).r', 'texture(voxels,q).r*stands(q)');
         edit('cityFragment', 'textureLod(voxels,q+vec3(0,0,.075),1.).r', '$&*stands(q+vec3(0,0,.075))');
+        // The bare land and the ruins are no pictures of the City.
+        edit('cityFragment', 'int mark=numberAt(coord);', '$&if(plain)mark=0;');
         // What fades is drawn with the light that the viewer uses while the camera moves.
         edit('cityFragment', 'const bool inMotion=false;', 'uniform bool inMotion;');
         edit('cityFragment', 'if(inMotion || evening>=0.)', 'if(evening>=0.)');
@@ -380,8 +396,17 @@ float hash2(vec2 p)`);
    }else{
 `);
         edit('alienVertex', 'column=vec3(middle,1.);', 'column=vec3(middle,1.);}');
+        // The game's own faces close the cuts that damage opens. Their paint lies on the scene's sheet and
+        // runs on from cell to cell, see alien/source/cuts.py.
+        const sprite = /\n float plane=style==0[^]*?\n tile=vec4\(rect\.z,id[^\n]*/;
+        if (!sprite.test(shaders.alienVertex)) throw Error('Missing the paint of tiles in alienVertex');
+        shaders.alienVertex = shaders.alienVertex.replace(sprite, `
+ vec2 place=mod(vec2(32.*(cell.x-cell.y),16.*(cell.x+cell.y-cell.z)),vec2(128.,64.));
+ place+=vec2(36.+local.x-local.y,20.+(local.x+local.y)*.5-local.z);
+ uv=vec2(mod(rect.z,4096.),rect.w)+2.*place;
+ tile=vec4(1.,-2.,0.,floor(rect.z/4096.));`);
         const { fs: alien } = evaluate([]);
-        shaders.alienFragment = fix(alien(false).replace(/\bcenter\b/g, 'focus'), {
+        shaders.alienFragment = fix(alien(false, surfaceLight).replace(/\bcenter\b/g, 'focus'), {
             ...constants,
             lighting: true,
             upscale: true,
@@ -406,9 +431,25 @@ float hash2(vec2 p)`);
         }
         shaders.alienHoled = shaders.alienFallen;
         edit('alienHoled', 'part(cells)!=wanted', 'part(cells)==wanted');
+        // The material of each ink of a CITY picture, or of one of the sheets in citymodel.h.
+        const sheets = ['street', 'plants', 'roof'], runs = [];
+        for (const name of cityPictures.keys()) {
+            const picture = typeof name === 'number' ? name : 1024 + sheets.indexOf(name);
+            if (picture < 1024 && typeof name !== 'number') continue; // the bare land
+            for (let ink = 0; ink < 256; ink++) {
+                const { number } = cityMaterial({ picture: name }, ink), last = runs.at(-1);
+                if (last?.[0] === picture && last[3] === number) last[2] = ink;
+                else runs.push([picture, ink, ink, number]);
+            }
+        }
+        extra += `constexpr struct CitySurface { short picture; unsigned char first, last, number; } citySurfaces[]={${runs.map((run) => `{${run}}`)}};\n`;
+        // And of a plain ink, with 128 for those that lose the pattern standing for a highlight.
+        const inks = Array.from({ length: 256 }, (_, ink) => cityMaterial({ plain: ink }, ink));
+        extra += `constexpr unsigned char cityInks[]={${inks.map(({ number, even }) => number + (even ? 128 : 0))}};\n`;
         [shaders.murkVertex, shaders.murkFragment] = pass('murk.js', 'murk');
         const kinds = [null, 'rock', 'pillar', 'tube', 'organism'];
         extra += `constexpr unsigned char alienParts[]={${Array.from({ length: 960 }, (_, id) => kinds.indexOf(partOf(id)))}};\n`;
+        extra += `constexpr unsigned char alienCuts[]={${Array.from({ length: 960 }, (_, id) => cuts.indexOf(cutOf(id)))}};\n`;
     }
     if (mode === 'layers') {
         // Encode the nearest surface's draw floor for the live painter pass.

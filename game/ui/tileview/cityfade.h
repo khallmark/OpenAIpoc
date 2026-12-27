@@ -27,7 +27,7 @@ class CityFade
 	Model slots[255]{};      // its place is one less than its number in `parts`; free without an id
 	std::vector<uint8_t> parts;
 	std::vector<OAFade> fades;
-	bool watching = false;
+	std::vector<int32_t> layout;
 	float layers = 1; // how many fading models stand in a row, following changes smoothly
 	std::chrono::steady_clock::time_point last{};
 	void findModels(const CityInput &input);

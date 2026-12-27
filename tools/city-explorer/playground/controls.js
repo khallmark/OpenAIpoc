@@ -60,6 +60,26 @@ export function controls(adapter) {
     const bar=document.querySelector('#topbar');
     if (bar) new ResizeObserver(()=>host.style.setProperty('--bar',`${bar.getBoundingClientRect().bottom}px`)).observe(bar);
     let active=false, shot, frame, previous, t=0, picking, lights=[], at, aim, down, waiting=false;
+    // The page's notice of its sources lies in the bottom bar, where a short window
+    // puts the panel. Half-covered text is of no use: move it out to the panel's right.
+    function uncover() {
+        const notice=document.querySelector('#credit');
+        if (!notice) return;
+        notice.style.marginLeft=notice.style.maxWidth='';
+        if (!active) return;
+        const p=panel.getBoundingClientRect(), n=notice.getBoundingClientRect();
+        // Not on a phone, where the panel spans the window and leaves no room beside it.
+        if (p.right+8>=innerWidth/2 || n.left>=p.right+8 || n.right<=p.left || n.top>=p.bottom || n.bottom<=p.top) return;
+        // Up to whatever stands to its right, so that nothing in the bar has to give way.
+        const end=(notice.nextElementSibling ?? notice.parentElement).getBoundingClientRect();
+        notice.style.marginLeft=`${p.right+8-n.left}px`;
+        notice.style.maxWidth=`${Math.max(0,Math.min(n.width,(notice.nextElementSibling ? end.left-8 : end.right)-p.right-8))}px`;
+    }
+    new ResizeObserver(uncover).observe(panel);
+    window.addEventListener('resize',uncover);
+    // The notice arrives with the scenery, which can be after the panel opens.
+    const bottom=document.querySelector('footer');
+    if (bottom) new MutationObserver(uncover).observe(bottom,{childList:true});
     let context, audio, events, muted=false;
     const sound=$('#sound'), disc=$('[type=file]');
     sound.onclick=()=>{
@@ -179,6 +199,7 @@ export function controls(adapter) {
         panel.hidden=true;
         svg.setAttribute('hidden','');
         $('#open').hidden=false;
+        uncover();
         adapter.exit();
     }
     $('#open').onclick=()=>{
@@ -209,7 +230,9 @@ export function controls(adapter) {
         setPoint(adapter.pick(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2,picking==='Place'),picking==='Place'?0:3);
         prepare();
     });
-    $('#reset').onclick=()=>{pause();seek(0)};
+    // Some of the scene can keep its damage from shot to shot. Reset puts that back too.
+    const reset=()=>{pause();if(adapter.reset){adapter.reset();prepare()}else seek(0)};
+    $('#reset').onclick=reset;
     $('#flash').onclick=()=>{pause();seek(shot.fire+Math.min(.025,(shot.impact-shot.fire)/2))};
     $('#impact').onclick=()=>{pause();seek(shot.impact+.045)};
     // The slider's last step can stop short of the end of the shot.
@@ -217,7 +240,9 @@ export function controls(adapter) {
     $('#fire').onclick=()=>{
         if (frame) return pause();
         context?.resume();
-        if (t===shot.duration) seek(0);
+        // What the last shot broke may no longer stop the next one.
+        if (t===shot.duration) adapter.reset ? prepare() : seek(0);
+        if (!shot) return;
         previous=performance.now();
         frame=requestAnimationFrame(tick);
         $('#fire').textContent='Pause';
@@ -226,5 +251,5 @@ export function controls(adapter) {
     window.addEventListener('keydown',e=>{
         if (active && e.key==='Escape') {e.stopImmediatePropagation();close()}
     },true);
-    return {close,refresh,retry,get active(){return active},get lights(){return lights}};
+    return {adapter,close,refresh,retry,reset,get active(){return active},get lights(){return lights}};
 }

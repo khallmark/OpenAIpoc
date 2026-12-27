@@ -34,7 +34,7 @@ const gates=sites?[[2320,816,136],[2384,752,136],[2416,832,136]]:
  }
  return [x,(downtown[1]+dy)*32+16,120];
 });
-let gateDemo=false,gatePaused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let gateTour=false,gateDemo=false,gatePaused=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const gateExit=4,gateEntry=11.2;
 let gateTime=0,gateLast,gateLoop,gateFile,drawGates;
 // The gate is a library model, so nothing shows until its file has arrived.
@@ -59,7 +59,7 @@ gatePlay.onclick=()=>{gatePaused=!gatePaused;update()};
 function stageGates(){
  if(!gateDemo&&gatePlay.hidden)return [];
  if(gateDemo&&remastered)gateFile??=loadGate().catch(e=>console.warn('The dimension gate could not be loaded.',e));
- const active=drawGates&&gateDemo&&!flying&&!battleOn&&!document.body.classList.contains('touring')&&
+ const active=drawGates&&gateDemo&&!flying&&!battleOn&&(gateTour||!document.body.classList.contains('touring'))&&
   picture.hidden&&!style&&!lightingPass&&sunHour!==null&&!tracing()&&$('mesh')?.getAttribute('aria-pressed')!=='true';
  gatePlay.hidden=!active;
  const label=gatePaused?'Play gate':'Pause gate';
@@ -82,6 +82,7 @@ function draw(moving=false,scale=1){
  // Each local light costs a loop on every city fragment. The gate lights itself
  // at any distance, so its spill only fades in from 40 to 80 pixels per tile.
  const spill=clamp((32*s-40)/40,0,1);
+ if(!battleOn)stageGuns();
  const lights=battleOn?stageCity():spill?portals.map(({light})=>({...light,intensity:light.intensity*spill})):[];
  sceneLight=cityLight(sunHour,raining,range?.active?[...range.lights,...lights.filter(l=>l.aura)]:lights);
  bakeSun(sceneLight,lastBake);
@@ -96,6 +97,7 @@ function draw(moving=false,scale=1){
  if(tracing()&&!playing&&!queued){queued=true;requestAnimationFrame(cameraFrame)}
  if(!moving)driftMurk();
  if(flying)return;
+ if(scenery?.damage.advance()&&!playing)update();
  ctx.putImageData(mini,0,0);markSites(ctx);ctx.beginPath();
  for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
   const [x,y]=plane(w*i/2,h*j/2,16);ctx.lineTo(x/8,y/8);
@@ -107,12 +109,12 @@ function draw(moving=false,scale=1){
  $('reset').firstElementChild.style.transform=`rotate(${45-angle/rad}deg)`;
 }
 // The Lighting button opens these. See lab.js.
-let lab,trial,art,measured=0,cityPath;
+let lab,trial,painted,measured=0,cityPath;
 async function openLab(){
  const next=await import('./lab.js'),paint=next.artSwitch(gl);
  // The last row holds loose palette entries, not a picture.
  paint.adopt(atlas,reliefMap,atlasWidth,atlasHeight,{keep:1,solid:true});
- lab=next;art=paint;
+ lab=next;painted=paint;
  trial=lab.panel(['undither','mask','path'],()=>update(),()=>{
   const start=performance.now();
   angle+=4e-4*(measured++%2?-1:1);draw(true);
@@ -130,7 +132,7 @@ const fade=500;
 let blink;
 function padLight(){
  if(still.matches)return 1;
- const now=performance.now(),t=Math.min(1,now%1000/fade),on=t*t*(3-2*t);
+ const now=window.sceneTime(),t=Math.min(1,now%1000/fade),on=t*t*(3-2*t);
  return Math.floor(now/1000)%2?1-on:on;
 }
 function blinkSoon(){
@@ -143,7 +145,7 @@ const tracing=()=>trial?.state.path&&!flying&&!style&&sunHour!==null&&!lightingP
 function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
  const fast=flying && moving;
  if(fleet)fleet.placed.length=0;
- art?.bind(trial.state);
+ painted?.bind(trial.state);
  if(city.width!==pixelWidth||city.height!==pixelHeight){city.width=pixelWidth;city.height=pixelHeight}
  const reflective=sunHour!==null && (!lightingPass || lightingPass===8),traced=tracing();
  if(reflective)beginReflections(pixelWidth,pixelHeight);
@@ -267,6 +269,11 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
    if(reflective)gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
    drawBattle(a,b,t,c,w,h,pixelWidth,pixelHeight);
   }
+  if(!battleOn&&!traced&&alphaCount+addCount){
+   if(reflective)gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+   gl.disable(gl.CULL_FACE);drawParticles(a,b,t,c,w,h,pixelWidth,pixelHeight,zoom);
+   gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);activeProgram=program;gl.useProgram(program);
+  }
   if(!traced)sealWall();
   if(land)scenery.drawFaint(reflective?sceneFrame:null,pixelWidth,pixelHeight);
  }
@@ -327,7 +334,9 @@ function cameraFrame(now){
 }
 function update(){
  if(flying)return;
- X=clamp(X,0,3200);Y=clamp(Y,0,3200);tilt=clamp(tilt,9*rad,Math.PI/2);
+ // Weapons can be aimed at the ruins, so there the camera follows them past the walls.
+ const [low,high]=range?.active&&scenery?[-6592,9792]:[0,3200];
+ X=clamp(X,low,high);Y=clamp(Y,low,high);tilt=clamp(tilt,9*rad,Math.PI/2);
  // A late motion frame must not replace a full-resolution comparison or settled view.
  clearTimeout(settle);
  if(!queued){queued=true;requestAnimationFrame(cameraFrame)}
@@ -351,12 +360,15 @@ function jump(place){
  if(!picture.hidden){freeAngle=[angle,tilt];angle=45*rad;tilt=30*rad}
  $('go').value='';select(sites?.find(site=>'s'+site.id===place)??null);update();
 }
-// Intersect one screen ray with the same occupied cells that generate the mesh.
-function pick(u,v){
+// Intersect one screen ray with the same occupied cells that generate the mesh. A shot can also be
+// aimed at the ruins and the land around them, where the camera does not go.
+function pick(u,v,far=false){
  const [px,py]=plane(u,v,160),[bx,by]=plane(u,v,0);
  const dx=(px-bx)/160,dy=(py-by)/160,hit=style?0:detailHeight(bx,by,dx,dy);
  const z=pickSurface(bx,by,dx,dy,hit);
- return z?[bx+dx*z,by+dy*z,z]:[...plane(u,v),Z];
+ const end=z&&[bx+dx*z,by+dy*z,z];
+ if(far&&scenery)return scenery.damage.trace([...plane(u,v,700),700],end||[...plane(u,v,0),0])?.at??(end||[...plane(u,v,16),16]);
+ return end||[...plane(u,v),Z];
 }
 function zoom(mult,u=0,v=0){
  const [x,y,z]=pick(u,v);
@@ -411,7 +423,7 @@ $('dusk').onclick=()=>{
  $('dusk').setAttribute('aria-pressed',dusk);
  gl.uniform1i(uniform('dusk'),dusk&&!sites);
  repaint(dusk?evening:colors);
- art?.adopt(atlas,reliefMap,atlasWidth,atlasHeight,{keep:1,solid:true});update();
+ painted?.adopt(atlas,reliefMap,atlasWidth,atlasHeight,{keep:1,solid:true});update();
 };
 // Vanilla lights the original paint by its color. Enhanced knows what each
 // surface is made of. The private page has no material files.
@@ -428,7 +440,7 @@ async function chooseLook(name){
   do await useSurfaces((name=nextLook)==='enhanced');while(name!==nextLook);
   for(const button of buttons)button.setAttribute('aria-pressed',button.dataset.look===name);
   repaint($('dusk').getAttribute('aria-pressed')==='true'?evening:colors);
-  art?.adopt(atlas,reliefMap,atlasWidth,atlasHeight,{keep:1,solid:true});
+  painted?.adopt(atlas,reliefMap,atlasWidth,atlasHeight,{keep:1,solid:true});
   gl.uniform1i(uniform('passView'),lightingPass);
   update();
  }catch(e){console.warn('Enhanced surfaces are unavailable.',e);$('looks').title='Enhanced is unavailable. Reload to try again.'}
@@ -462,7 +474,7 @@ function setMode(i){
  gl.uniform1i(uniform('unpainted'),mesh);
  gl.uniform1i(uniform('upscale'),upscale);
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlas);
- art?.bind({});
+ painted?.bind({});
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,upscale?gl.LINEAR:gl.NEAREST);
  modes.forEach((el,j)=>el.setAttribute('aria-pressed',i===j));
  $('display').querySelector('summary b').textContent=mode.textContent.trim();
@@ -541,7 +553,7 @@ function keepView(){
  target.hash='';
  for(const key of ['battle','t','cam'])target.searchParams.delete(key);
  saveView(target);
- history.replaceState(null,'',target);
+ history.replaceState(history.state,'',target);
 }
 const params=url.searchParams,saved=params.get('view')?.split(',').map(Number);
 const resume=!initial && saved?.length===6 && saved.every(Number.isFinite) && saved[5]>0 && saved[5]<=18;

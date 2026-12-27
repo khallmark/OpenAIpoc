@@ -5,12 +5,16 @@ import {isDeepStrictEqual} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
 import {chairPose, chairRuns, placeChair} from './chairs.js';
-import {allModels, bindings, bodyOf, copyOf, families, fittedModel, fixtures, inks, objects, piecesOf, propModels, shapeOf, styles, wholes} from './props.js';
+import {allModels, bindings, bodyOf, copyOf, families, fences, fittedModel, fixtures, inks, lent, objects, piecesOf, poseOf, propModels, repaints, shapeOf, styles, wholes} from './props.js';
+import {brittleOf} from './remains.js';
+import {vehicleTiles} from './props/enhanced/parked-vehicles.js';
 import {groups, kinds} from './props/enhanced/index.js';
 import {place} from './shapes.js';
 import {loadModels} from './library.js';
 import {lampSprites} from './lamps.js';
-import {damagedInstances, liftSpans, rearFinishes, windowSprites} from './renderer.js';
+import {liftTag} from './scenery.js';
+import {BACK} from './backs.js';
+import {damagedInstances, liftSpans, liningSprites, rearFinishes, windowSprites} from './renderer.js';
 import {stage, sample as battleFrame} from './battle.js';
 import {armourMesh} from './effects.js';
 
@@ -64,7 +68,7 @@ const backs = [];
 for (let i = 0; i < faces.length; i += 48) {
     if (faces[i+3] === -1) backs.push([faces[i+1], faces[i+6], faces[i+7]]);
 }
-assert.deepEqual(backs, [[0, 27, 41.5], [7, 25, 47.5]]);
+assert.deepEqual(backs, [[0, BACK+27, 41.5], [7, BACK+25, 47.5]]);
 
 // A sloped plate checks winding, unit normals and the packed paint channel
 // shared with the held item's shader. Positions already use Ground z units.
@@ -143,13 +147,16 @@ for (const family of families) for (const tag of Object.keys(family.tags)) {
 }
 // `more` is set when the object goes on in the storey above, or is cut off there.
 // `rises` counts the storeys it stands into above its tile.
-function checkEnhanced(parts,tag,more=false,over=0,rises=0) {
+function checkEnhanced(parts,tag,more=false,over=0,rises=0,reach) {
     const top=20*(1+rises);
-    for (const {data} of parts) for (let i=0;i<data.length;i+=8) {
-        const [x,y,z,,,,look,packed]=data.slice(i,i+8);
-        assert(x>=-over && x<=24+over && y>=-over && y<=24+over && z>=0 && (z<top || more && z===top),`${tag}: enhanced copy outside its cell at ${[x,y,z]}`);
-        assert(packed>=128 && packed<2**22+128 && Math.abs(look)<2**22,`${tag}: bad enhanced surface`);
-        assert(look>0 || (-look&255) in inks,`${tag}: unknown enhanced ink ${-look&255}`);
+    for (const {data,motion} of parts) {
+        const [x0,x1,y0,y1]=motion?.kind==='spin' && reach ? reach : [-over,24+over,-over,24+over];
+        for (let i=0;i<data.length;i+=8) {
+            const [x,y,z,,,,look,packed]=data.slice(i,i+8);
+            assert(x>=x0 && x<=x1 && y>=y0 && y<=y1 && z>=0 && (z<top || more && z===top),`${tag}: enhanced copy outside its cell at ${[x,y,z]}`);
+            assert(packed>=128 && packed<2**22+128 && Math.abs(look)<2**22,`${tag}: bad enhanced surface`);
+            assert(look>0 || (-look&255) in inks,`${tag}: unknown enhanced ink ${-look&255}`);
+        }
     }
 }
 // The enhanced set keeps every tag inside the same cell, and every moving part. A
@@ -171,7 +178,7 @@ const surface=triangles=>triangles.reduce((sum,[a,b,c])=>{
 },0);
 // The cell would cut off whatever a library model sticks out of it.
 for (const tag of propTags) if (fittedModel(tag)) {
-    const kind=kinds.get(copyOf(tag)?.family.name ?? 'Cantilever chair'), pose=copyOf(tag) ?? chairPose(tag);
+    const pose=poseOf(tag), kind=kinds.get(pose.family.name);
     const {faces}=bodyOf({...pose,model:fittedModel(tag),family:kind,span:[1,1,1]}), {over=0}=kind;
     for (const {corners} of faces) for (const {at:[x,y,z]} of corners)
         assert(x>=-over && x<=24+over && y>=-over && y<=24+over && z>=0 && z<20,`${tag}: ${fittedModel(tag)} outside its cell at ${[x,y,z]}`);
@@ -187,12 +194,14 @@ for (const object of objects) {
         const {tag,tags,origin:[x,y,z]}=tiles[i];
         for (const t of tags) assert(!propTags.has(t),`${t}: also a shared prop`);
         const {tile,size=object.family.size}=object, above=tile && size && tile[2]+z+1<size[2];
-        checkEnhanced(parts,tag,trim>0 || above || tiles.some(({origin:c})=>c[0]===x && c[1]===y && c[2]===z+1),over,z+1===object.span[2] ? object.rises : 0);
+        const reach=tile && size && [-24*tile[0],24*(size[0]-tile[0]),-24*tile[1],24*(size[1]-tile[1])];
+        checkEnhanced(parts,tag,trim>0 || above || tiles.some(({origin:c})=>c[0]===x && c[1]===y && c[2]===z+1),over,z+1===object.span[2] ? object.rises : 0,reach);
         for (const {data} of parts) pieces+=surface(Array.from({length:data.length/24},(_,f)=>[0,8,16].map(j=>data.slice(f*24+j,f*24+j+3))));
     }
     const {family}=object, scale=object.scale ?? 1;
     const drawn=family.build ? surface(shapeOf(object,'enhanced').flatMap(p=>p.faces.map(f=>f.points)))*scale*scale : 0;
-    const model=object.model ? surface(bodyOf(object).faces.map(f=>f.corners.map(c=>c.at))) : 0, body=drawn+model;
+    // The files that stand in the same place as the model are cut with it.
+    const model=object.model ? [object,...object.also.map(more=>({...object,...more}))].reduce((sum,copy)=>sum+surface(bodyOf(copy).faces.map(f=>f.corners.map(c=>c.at))),0) : 0, body=drawn+model;
     assert(pieces/body<1+1e-6 && pieces/body>1-trim-1e-6,`${name}: the pieces cover ${pieces/body} of the body`);
 }
 const placedObjects={}, loose={};
@@ -211,16 +220,33 @@ const paintedBy={'08F77':'08F76','08F78':'08F74','08F87':'08F86','08F88':'08F84'
     '08F130':'08F125','08F131':'08F128','08F132':'08F127','35F27':'35F26','35F28':'35F24','35F41':'35F44'};
 const brass=new Set([18,94,95,114,116,119,137,143,148,171,175]);
 let sectors = 0, layouts = 0, total = 0, decals = 0, detailed = 0, parts = 0, pads = 0;
+const bevels=new Set();
+// Hull blocks of the recovery sites with a beveled corner and a lined room. 51F21-24 and
+// their kin have the same corner, but are windows and membranes without a lining.
+const lined=/^(51F(6[4-7]|8[2-9]|9[0-3])|54F86|56F(6[67]|8[4-9])|57F50|58F208)$/;
 for (const {id, count} of sets) {
     const pack = JSON.parse(gunzipSync(readFileSync(new URL(`${id}.gz`, root))));
     const windows = Object.values(pack.parts).filter(part=>panes.has(part[3])).map(part=>part[0]);
     assert.deepEqual(windowSprites[id] ?? [], windows, `window art: ${id}`);
+    const linings = Object.values(pack.parts).filter(part=>lined.test(part[3])).map(part=>part[0]);
+    assert.deepEqual(liningSprites[id] ?? [], linings, `lining art: ${id}`);
     const {vertices, atlas, rotor, finishes, tops} = prepare(pack, palette);
     const swapped=propModels({set:{id},vertices,atlas});
     const sprites=new Map(Object.values(pack.parts).filter(p=>propTags.has(p[3])).map(p=>[p[0],p[3]]));
     assert.deepEqual(bindings(id.slice(0,2)),[...sprites].sort((a,b)=>a[0]-b[0]),`prop bindings: ${id}`);
     const own=new Map(Object.values(pack.parts).filter(p=>objectTags.has(p[3])).map(p=>[p[0],p[3]]));
     assert.deepEqual(bindings(id.slice(0,2),'enhanced'),[...sprites,...own].sort((a,b)=>a[0]-b[0]),`object bindings: ${id}`);
+    for (const [wall,plain] of repaints(id.slice(0,2),[...own])) {
+        const side=own.get(wall)[2]==='L' ? 1 : 2, breaks=brittleOf(id.slice(0,2));
+        assert(plain>=0,`${id}: ${own.get(wall)} has no plain wall to paint`);
+        assert.equal(breaks.has(plain<<3|side),breaks.has(wall<<3|side),`${id}: the plain wall for ${own.get(wall)} breaks otherwise`);
+    }
+    // A slope that borrows paint is drawn under that sprite's number too.
+    for (const [sprite,tag] of lent(id.slice(0,2),'enhanced')) {
+        assert(own.has(Object.values(pack.parts).find(p=>p[3]===tag)?.[0]),`${tag}: lent without a model`);
+        assert.equal(pack.meshes[Object.values(pack.parts).find(p=>p[3]===tag)[1]].texture?.sprite,sprite,`${tag}: another sprite is lent`);
+        own.set(sprite,tag);
+    }
     if (own.size) {
         const rich=propModels({set:{id},vertices,atlas},'enhanced'), fixed=lampSprites(id);
         // Every slot of a large object, with whether it is drawn as a new model.
@@ -228,9 +254,10 @@ for (const {id, count} of sets) {
             .filter(s=>(map.instances[4*s+3]&3)===3 && own.has(map.instances[4*s+3]>>3)).map(s=>[s,b.start*8>=vertices.length])));
         const broken=new Set();
         for (const key of Object.keys(pack.sectors).filter(k=>!k.startsWith('cap'))) {
-            const map=scene(pack,key), shown=rich.scene(map), slots=drawnNew(map,shown), whole=wholes(map,own), tagAt=s=>own.get(map.instances[4*s+3]>>3);
+            const original=scene(pack,key), shown=rich.scene(original), map=vehicleTiles(original,id.slice(0,2));
+            const slots=drawnNew(map,shown), whole=wholes(map,own), tagAt=s=>own.get(map.instances[4*s+3]>>3);
             // A traced lamp counted here would take light from the props beside it.
-            for (const {cell} of shown.glows) assert(!fixed.has(map.instances[cell+3]>>3),`${id} ${key}: a traced lamp also lights the room as a prop`);
+            for (const {cell} of shown.glows) assert(!fixed.has(original.instances[cell+3]>>3),`${id} ${key}: a traced lamp also lights the room as a prop`);
             for (const [s,fresh] of slots) {
                 assert.equal(fresh,whole.has(s),`${id} ${key}: ${tagAt(s)} drawn with the wrong model`);
                 if (!fresh) loose[tagAt(s)]=(loose[tagAt(s)] ?? 0)+1;
@@ -240,10 +267,19 @@ for (const {id, count} of sets) {
             // A lamp hangs on its wall once, and the wall is still drawn behind it.
             const slotsOf=list=>list.flatMap(b=>Array.from({length:b.copies},(_,n)=>b.offset/8+n)).sort((a,b)=>a-b);
             const hung=slotsOf(shown.batches.filter(b=>b.fixture));
-            assert.deepEqual(hung,[...Array(map.instances.length/4).keys()].filter(s=>(map.instances[4*s+3]&3)!==3 && fixtures.has(tagAt(s))),`${id} ${key}: fixtures`);
+            assert.deepEqual(hung,[...Array(map.instances.length/4).keys()].filter(s=>(map.instances[4*s+3]&3)!==3 && fixtures.has(tagAt(s)) && !fixtures.get(tagAt(s)).family.replaces),`${id} ${key}: fixtures`);
             const kept=new Set(slotsOf(shown.batches.filter(b=>!b.fixture && b.start*8<vertices.length)));
             assert(hung.every(s=>kept.has(s)),`${id} ${key}: a fixture took the place of its wall`);
-            for (const s of hung) { const {name}=fixtures.get(tagAt(s)).family; placedObjects[name]=(placedObjects[name] ?? 0)+1; }
+            // A kind that replaces its wall is drawn instead of it.
+            const stood=[...Array(map.instances.length/4).keys()].filter(s=>(map.instances[4*s+3]&3)!==3 && fixtures.get(tagAt(s))?.family.replaces);
+            const fresh=new Set(slotsOf(shown.batches.filter(b=>!b.fixture && b.start*8>=vertices.length)));
+            assert(stood.every(s=>fresh.has(s) && !kept.has(s)),`${id} ${key}: a wall is still drawn under its model`);
+            for (const s of [...hung,...stood]) { const {name}=fixtures.get(tagAt(s)).family; placedObjects[name]=(placedObjects[name] ?? 0)+1; }
+            // A railing, or ground with a model, is drawn once, by its model alone.
+            const railed=slotsOf(shown.batches).filter(s=>(map.instances[4*s+3]&3)!==3 && fences.has(tagAt(s)));
+            assert.deepEqual(railed,[...Array(map.instances.length/4).keys()].filter(s=>(map.instances[4*s+3]&3)!==3 && fences.has(tagAt(s))),`${id} ${key}: railings`);
+            assert(!railed.some(s=>kept.has(s)),`${id} ${key}: a railing kept its old shape`);
+            for (const s of railed) { const {name}=fences.get(tagAt(s)).family; placedObjects[name]=(placedObjects[name] ?? 0)+1; }
             // Repeat one tile in place of another: that object goes back to its old shape.
             for (const [s,{object,tile}] of whole) {
                 const {optional,tags:allowed}=object.tiles[tile], trial=objects.indexOf(object)+'/'+tile;
@@ -287,12 +323,15 @@ for (const {id, count} of sets) {
     // another plain wall on the same axis. Doors and windows keep their own.
     const drawn=new Map(Object.values(pack.parts).map(([sprite,,,tag,door])=>[sprite,{tag,door}]));
     for (const key of [...Object.keys(pack.sectors).filter(k=>!k.startsWith('cap')).slice(0,3),'plan0']) {
-        const map=scene(pack,key), rear=rearFinishes(map,finishes,windowSprites[id],tops);
+        const map=scene(pack,key), rear=rearFinishes(map,finishes,windowSprites[id],tops,vertices,liningSprites[id]);
         assert.equal(rear.length,map.instances.length/4);
         const plain=new Set(finishes), used=new Set();
         rear.forEach((back,i)=>{
             const own=map.instances[4*i+3]>>3, kind=map.instances[4*i+3]&3;
-            if (kind===3) assert.equal(back,plain.has(own) ? 65535 : tops.includes(own) ? 65534 : own,`${id} ${key}: object`);
+            if (kind===3 && back>=32768 && back<65000) {
+                assert(!plain.has(own) && (back&3) && [own,back-32768>>2].every(s=>lined.test(drawn.get(s)?.tag)),`${id} ${key}: ${drawn.get(own).tag} took the wrong lining`);
+                bevels.add(id);
+            } else if (kind===3) assert.equal(back,plain.has(own) ? 65533 : tops.includes(own) ? 65534 : own,`${id} ${key}: object`);
             if (kind===0 || kind===3 || back===own) return;
             assert(plain.has(own) && plain.has(back) && !drawn.get(own).door && !drawn.get(back).door,`${id} ${key}: ${own} took ${back}`);
             assert.equal(drawn.get(back).tag[2],'LR'[kind-1]);
@@ -401,6 +440,16 @@ for (const {id, count} of sets) {
             }
             assert.equal(slopes.size,2,`${tag}: missing cross brace on ${axis}/${side}`);
         }
+    }
+    // Shapes that other sets have for these sprites don't fit: see lend() in assemble.py.
+    for (const [part,[,,,tag,,lent]] of Object.entries(pack.parts)) {
+        if (['01F130','33F150','39F158','46F172','51F25','51F72'].includes(tag)) assert.equal(lent,undefined,`${id}/${part}: ${tag} borrows a shape`);
+    }
+    if (id==='48GATE') for (const n of [208,209,210,211]) {
+        const {start,count}=pack.meshes[pack.parts[n][1]];
+        let top=0;
+        for (let i=start*8;i<(start+count)*8;i+=8) top=Math.max(top,vertices[i+2]);
+        assert.equal(top,5,`${id}: the height of pad ${n}`);
     }
     if (id==='01SENATE') {
         // Rejoin the four independent meshes. Spokes on tile boundaries
@@ -620,7 +669,10 @@ for (const {id, count} of sets) {
             const [x,y,z,nx,ny,nz,u,v] = vertices.subarray(i,i+8);
             // Wall slots on the positive edges of a landing slope into
             // the preceding cell, ending on the circular rim at z=3.6.
-            if (effect==='shaft') {
+            if (effect==='rim') {
+                // Round the foot of a beam, up to two tiles wide.
+                assert(x>=0 && x<=48 && y>=0 && y<=48 && z>=0 && z<=4 && u!==-251);
+            } else if (effect==='shaft') {
                 assert(z===0 || z===20);
                 assert(Math.abs(Math.hypot(x-24,y-24)-24)<1e-5);
                 assert((x-24)*nx+(y-24)*ny>0 && nz===0 && u===-251);
@@ -637,7 +689,7 @@ for (const {id, count} of sets) {
                 assert(!texture && Number.isInteger(u) && u>=-255 && Number.isInteger(v) && v>=-4 && v<=1, `${id} invalid swatch`);
                 const pixel=(-8*u+4)*4;
                 assert.deepEqual([...atlas.pixels.slice(pixel,pixel+4)],[...palette.slice(-3*u,-3*u+3),255]);
-            } else assert(u<=width-1 && v>=0 && v<=height-1, `${id} outside sprite`);
+            } else assert(u%BACK<=width-1 && v>=0 && v<=height-1, `${id} outside sprite`);
             assert(Math.abs(Math.hypot(nx,ny,nz)-1)<1e-5, `${id} bad normal`);
         }
     }
@@ -761,7 +813,7 @@ for (const {id, count} of sets) {
                 if (tri.some(j=>Math.abs(vertices[j+1-axis]-3.3)>1e-3)) continue;
                 const [[a,b],[c,d],[e,f]]=tri.map(j=>[vertices[j+axis],vertices[j+2]]);
                 area+=Math.abs((c-a)*(f-b)-(e-a)*(d-b))/2;
-                for (const j of tri) paint.add(`${vertices[j+6]},${vertices[j+7]}`);
+                for (const j of tri) paint.add(`${vertices[j+6]%BACK},${vertices[j+7]}`);
             }
             assert(area>90,`${tag}: missing ramp panel`);
             assert.equal(paint.size,1,`${tag}: ramp panel is not one color`);
@@ -826,6 +878,10 @@ for (const {id, count} of sets) {
         assert.equal(drawn.classic,map.classic);
         let offset=0;
         for (const batch of drawn.batches) {
+            if (batch.effect==='rim') {
+                assert(!batch.glass && batch.offset===offset-8*batch.copies,'a rim away from its light');
+                continue;
+            }
             assert.equal(batch.offset,offset);
             for (let n=0;n<batch.copies;n++,offset+=8) {
                 const cell=map.instances[offset/2+3];
@@ -871,7 +927,7 @@ for (const {id, count} of sets) {
         if (id==='02POLICE' && key==='13') {
             assert.deepEqual(spans.map(s=>s.top),[2],'beam through roof');
             const shaft=map.batches.find(b=>b.effect==='shaft');
-            const battle=stage(map,{level:2,seed:8,atlas,vertices});
+            const battle=stage({...map,set:id},{level:2,seed:8,atlas,vertices});
             const at=t=>liftSpans({...map,instances:damagedInstances(map.instances,battleFrame(battle,t).removed)});
             assert.equal(shaft.z,1);
             assert(battleFrame(battle,18.28).removed.has(shaft.offset/8));
@@ -900,7 +956,7 @@ for (const {id, count} of sets) {
         }
         for (const {copies,offset} of lifts) {
             const floor=new Set(Array.from(pack.sectors[key].records).filter(r=>(r&1023)<256)
-                .map(r=>`${r>>>10}:${pack.parts[r&1023][3]}`));
+                .map(r=>`${r>>>10}:${liftTag(pack.parts[r&1023][3])}`));
             const [w,h]=map.size;
             for (let j=0;j<copies;j++) {
                 const i=offset/2+j*4, [x,y,z]=map.instances.subarray(i,i+3);
@@ -983,7 +1039,7 @@ for (const {id, count} of sets) {
         }
         total += map.instances.length / 4;
         for (const b of map.batches) {
-            if (b.effect==='joined') continue;
+            if (b.effect==='joined' || b.effect==='rim') continue;
             if (!b.count) decals += b.copies;
             else if (b.start>=models[0].start) detailed += b.copies;
         }
@@ -994,10 +1050,11 @@ for (const {id, count} of sets) {
         checkShafts(map,vertices,`${id} plan${i}`);
         if (id==='02POLICE' && i===0) {
             const original=map.instances.slice();
-            const battle=stage(map,{level:2,seed:7,atlas,vertices});
+            const battle=stage({...map,set:id},{level:2,seed:7,atlas,vertices});
             const before=battleFrame(battle,3.73), after=battleFrame(battle,3.75);
             const tiles=frame=>[...frame.removed].map(slot=>[...original.slice(4*slot,4*slot+4)]);
-            assert.deepEqual(tiles(before),[[8,8,1,1747],[9,9,1,1963]]);
+            // The second shot also brings down the props stacked on what it broke, and they break the floor.
+            assert.deepEqual(tiles(before),[[8,8,1,1747],[9,9,1,1963],...[2,3,4,5].map(z=>[9,9,z,1971]),[9,9,1,112]]);
             assert.deepEqual(tiles(after),[...tiles(before),[18,2,1,1274]],'wrong wall');
             const expected=original.slice();
             for (const slot of after.removed) expected[4*slot+2]=65535;
@@ -1009,26 +1066,26 @@ for (const {id, count} of sets) {
             assert.equal(battleFrame(battle,3.75,[0,20]).beams.length,0,'laser leaked through cut');
         }
         if (id==='19SEWAGE' && i===0) {
-            const battle=stage(map,{level:3,seed:7,atlas,vertices});
-            const loss=battle.removals.find(r=>r.part===9192).t;
+            const battle=stage({...map,set:id},{level:3,seed:5,atlas,vertices});
+            const loss=battle.units[1].falls[0].t;
             const eyes=t=>battleFrame(battle,t).units.map(u=>u.at[2]);
             assert.deepEqual(eyes(loss),[51,51,51,51]);
-            assert(Math.abs(eyes(loss+.2)[0]-42.6)<1e-6);
-            assert.deepEqual(eyes(loss+.5),[11,51,51,11]);
-            assert.deepEqual(battleFrame(battle,loss+.5,[0,20]).units.map(u=>u.visible),[true,false,false,true]);
-            assert.deepEqual(eyes(loss+1.1),[11,51,11,11]);
-            assert.deepEqual(battleFrame(battle,loss+1.1,[0,20]).units.map(u=>u.visible),[true,false,true,true]);
+            // Two storeys take the original 36 ticks.
+            assert(Math.abs(eyes(loss+.5)[1]-41.2)<.05);
+            assert.deepEqual(eyes(loss+1.1),[51,11,51,51]);
+            assert.deepEqual(battleFrame(battle,loss+1.1,[0,20]).units.map(u=>u.visible),[false,true,false,false]);
+            assert.deepEqual(eyes(battle.duration),[11,11,51,11]);
             assert.deepEqual(eyes(loss-.01),[51,51,51,51]);
         }
         if (id==='53UFO3' && i===0) {
-            const battle=stage(map,{level:2,seed:42,atlas,vertices});
+            const battle=stage({...map,set:id},{level:2,seed:42,atlas,vertices});
             const held=battleFrame(battle,20.89);
             assert(held.removed.has(9281) && !held.removed.has(5095));
             assert.equal(held.units[3].at[2],31,'surviving feature still supports the actor');
-            assert.equal(battleFrame(battle,21.3).units[3].at[2],11);
+            assert.equal(battleFrame(battle,22).units[3].at[2],11);
         }
         if (id==='51UFO1' && i===0) {
-            const battle=stage(map,{level:4,seed:18,atlas,vertices});
+            const battle=stage({...map,set:id},{level:4,seed:18,atlas,vertices});
             assert.equal(battleFrame(battle,17.62).units[1].at[2],71);
             // This ramp rises 10 over 24. The uphill boot touches before the centre.
             const eye=40+17+3.2*10/24+9;
@@ -1048,7 +1105,7 @@ for (const {id, count} of sets) {
         }
         assert(covered.every(n => n === 1), `${id} plan ${i} contains gaps or overlaps`);
         assert.equal(map.classic.length, expected * 4);
-        assert.equal(map.batches.reduce((n,b) => n+b.copies, 0), expected);
+        assert.equal(map.batches.reduce((n,b) => n+(b.effect==='rim' ? 0 : b.copies), 0), expected);
         if (id==='15ACPOSH' && i===0) {
             // Reverse the draw slots and their meshes. Only the renderer-facing
             // removal indices may change, even for delayed collapses.
@@ -1057,14 +1114,14 @@ for (const {id, count} of sets) {
                 instances.set(map.instances.subarray(j,j+4),instances.length-j-4);
             const batches=map.batches.slice().reverse().map(b=>({...b,offset:instances.byteLength-b.offset-8*b.copies}));
             const options={level:3,seed:1,atlas,vertices};
-            const battle=stage(map,options);
-            const reversed=stage({...map,instances,batches},options);
+            const battle=stage({...map,set:id},options);
+            const reversed=stage({...map,set:id,instances,batches},options);
             assert(battle.removals.some(r=>r.cause==='collapse'));
             for (const r of reversed.removals) r.part=instances.length/4-1-r.part;
             // Functions never compare equal, so compare what each act draws.
             const drawn=tl=>({...tl,acts:tl.acts.map(({draw,...act})=>[.1,.5,.9].map(k=>{
                 const out={sprites:[],beams:[],lights:[],items:[]};
-                draw(act.life*k,out);
+                draw(act.life*k,out,act.at);
                 return {...act,out};
             }))});
             assert(battle.acts.length>0);
@@ -1074,8 +1131,10 @@ for (const {id, count} of sets) {
     }
 }
 assert.equal(sectors, 446);
+// Every recovery site has beveled corners in lined rooms, and no other set does.
+assert.deepEqual([...bevels],['51UFO1','52UFO2','53UFO3','54UFO4','55UFO5','56UFO6','57UFO7','58UFO8']);
 assert.equal(layouts, 63);
-assert.equal(pads,273);
+assert.equal(pads,279);
 assert.equal(props,27077);
 assert.deepEqual(placedObjects,Object.fromEntries(large.map(k=>[k.name,k.placed])));
 // Sprites of an object that the maps also place on their own keep their old shape.

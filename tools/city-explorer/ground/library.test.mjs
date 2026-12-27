@@ -45,6 +45,8 @@ try {
         await pause(page);
         assert.deepEqual(page.errors, [], 'a round without its model must not stop the fight');
         await page.run(`document.getElementById('replay').click()`);
+        // The slider moves with the next frame, which may take a while.
+        await until(page, `(${state}).time===0`);
         await pause(page);
         const early = await page.run(state);
         assert.equal(early.time, 0, 'the fight waits for its soldiers');
@@ -53,6 +55,28 @@ try {
         await page.run(`answer('done')`);
         await until(page, `(${state}).time>0`);
         assert.equal((await page.run(state)).note, '');
+    });
+    await open(async page => {
+        const views = await page.run(`(() => {
+            groundFx.load(7,2);
+            const clock=document.getElementById('clock'), camera=groundFx.camera;
+            clock.focus();
+            clock.value=1;
+            clock.dispatchEvent(new Event('input',{bubbles:true}));
+            const view=()=>({
+                look:document.querySelector('#looks [aria-pressed="true"]').dataset.look,
+                time:Number(clock.value), camera:[camera.x,camera.y,camera.zoom,camera.level,camera.yaw,camera.pitch]
+            });
+            const toggle=()=>{
+                document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'v',bubbles:true}));
+                return view();
+            };
+            return [view(),toggle(),toggle()];
+        })()`);
+        assert.equal(views[0].time, 1);
+        assert.equal(views[0].look, 'vanilla');
+        assert.deepEqual(views[1], {...views[0], look:'enhanced'});
+        assert.deepEqual(views[2], views[0]);
     });
     await open(async page => {
         await page.run(`answer('fail')`);

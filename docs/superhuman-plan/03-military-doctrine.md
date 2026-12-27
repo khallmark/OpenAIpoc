@@ -111,7 +111,7 @@ Why these numbers `[DERIVED from 2.2]`: a Transporter-class Senate drop projects
 | --- | --- | --- |
 | Megapol, Marsec (speed 2) | Armour, guns, missiles, craft; a hostile maker sells nothing `[EXE F-M5]`. Megapol's five Police Stations are P = 6. In December's runs (older takeover rule) Megapol was lost in 13 of 14, most by Day 12, and arming stopped that day | DISPATCH thresholds; served after located Government targets |
 | Superdynamics, Nanotech (2) | Cargo Modules, fuel, medi-kits | reading 35% |
-| Osiron, Diablo, Psyke (3); Mutant Alliance (1) | Raiders once hostile (7.2); hybrids. In the original a won Food Chamber raid frees the Alliance `[EXE F14]`; develop never does (T4/F14) | reading 35%, squad idle |
+| Osiron, Diablo, Psyke (3); Mutant Alliance (1) | Raiders once hostile (7.2); hybrids. In the original a won Food Chamber raid frees the Alliance `[EXE F14]` | reading 35%, squad idle |
 | S.E.L.F. (0) | Cannot be infiltrated. Androids come while it is not hostile: never sweep it | never |
 | Cult of Sirius (4) | The loot source: raid it, do not sweep it (EC-18) | never |
 
@@ -227,7 +227,7 @@ Kept from the start: both Phoenix Hovercars (Bolter and Janitor) and the Valkyri
 
 - **City damage (score).** Every projectile hit on a human-city building, by X-COM or alien fire, costs the tile's value, destroyed or not `[EXE C6]` [ENGINE game/state/city/scenery.cpp `handleCollision`].
 - **Relations.** Original: a stray hit costs nothing unless the tile is destroyed (-5); an ordered or manual hit -5, -25 if destroyed `[EXE F01-F05]`. A human craft shot down costs -10. The engine does the same [ENGINE scenery.cpp `updateRelationWithAttacker`; vehicle.cpp `adjustRelationshipOnDowned`].
-- **Escalation.** At each midnight alien craft gear unlocks on the UFO Shot Down score, this week plus last: 1,000 small shield, 2,000 large shield, 4,000 cloak, 8,000 teleporter `[EXE F9]`. **Engine today** (F9, softer): escort and attack ships launch without the new gear.
+- **Escalation.** At each midnight alien craft gear unlocks on the UFO Shot Down score, this week plus last: 1,000 small shield, 2,000 large shield, 4,000 cloak, 8,000 teleporter `[EXE F9]`. Escorts and attackers carry it too.
 - **Speed.** Speed 5 is refused while a hostile organisation's craft flies a mission [ENGINE gamestate.cpp `checkCityTurbo`].
 
 ## 5. Squads and kit under scaled armour
@@ -236,13 +236,13 @@ Kept from the start: both Phoenix Hovercars (Bolter and Janitor) and the Valkyri
 
 Every unit that is not X-COM's is scaled when created: health, time units, stamina and reactions x1.16; natural armour x1.64; inaccuracy x0.84 `[EXE TD1-TD3]` [ENGINE game/state/shared/agent.cpp `applyBattleDifficulty`; tests/test_battle_original_rules.cpp]. That covers aliens, human guards, civilians, reinforcements and X-COM's base turrets. Guards wear no armour items; their armour is natural.
 
-A hit rolls 50% to 150% of weapon power, the target's damage modifier applies, then the armour of the body part is subtracted [ENGINE game/state/battle/battleunit.cpp]. An eighth of an explosive's damage lands as stun.
+A hit rolls 50% to 150% of weapon power, the target's damage modifier applies, then the armour of the body part is subtracted [ENGINE game/state/battle/battleunit.cpp]. A blast does exactly the power that reaches the tile, with no roll, to a random body part, and stuns that part with an eighth of it on top.
 
-> **Engine today (NA-WEAR, wear landed, cap open).** Natural armour loses `damage x 3 / armour` on every hit, like worn armour, and is gone when the loss reaches its value `[EXE TACP FUN_0005f860]`. Develop matches since [#148](https://github.com/khallmark/OpenAIpoc/pull/148). The same routine caps one hit on an X-COM agent's head, arms or legs at a third of maximum health; develop has no cap.
+> **Engine today (NA-WEAR).** Natural armour loses `damage x 3 / armour` on every hit, like worn armour, and is gone when the loss reaches its value `[EXE TACP FUN_0005f860]`. Develop matches since [#148](https://github.com/khallmark/OpenAIpoc/pull/148). The same routine caps one hit on the arms or legs of agents, civilians, human guards and the human-shaped aliens at a third of maximum health. A hit on the head or body has no cap, and neither has any hit on a turret, egg, worm, Brainsucker, Chrysalis, Popper or Queenspawn.
 
 ### 5.2 Hits to kill
 
-Mean body hits to kill, **before #148 / original rule, which develop now follows** `[DERIVED: 4,000 trials per cell, mean health, every hit on the body; the original column lets armour wear and omits the hit cap, unknown for aliens and guards; "never" = the best roll does not exceed the armour]`.
+Mean body hits to kill, **before #148 / original rule, which develop now follows** `[DERIVED: 4,000 trials per cell, mean health, every hit on the body; the original column lets armour wear; the hit cap never applies to the body; "never" = the best roll does not exceed the armour]`.
 
 | Weapon (power) | Anthropod 69 hp, armour 9 | Skeletoid 39, 26 | Multiworm 394, 13 | Egg 92, 8 | Psimorph 487, 16 | Megaspawn 301, 60 | Queenspawn 696, 49 | Cultist 46-58, 26 | Building security 46-58, 32 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -258,7 +258,7 @@ Mean body hits to kill, **before #148 / original rule, which develop now follows
 | Marsec High Explosive (120) | 1.2 / 1.2 | 1.1 / 1.1 | 4.7 / 4.4 | 1.4 / 1.4 | 6 / 5 | 6 / 5 | 12 / 8.5 | 1.2 / 1.2 | 1.3 / 1.3 |
 | Vortex Mine (150) | 1.1 / 1.1 | 1.0 / 1.0 | 3.8 / 3.6 | 1.3 / 1.3 | 4.7 / 4.3 | 4.4 / 4.0 | 8 / 7 | 1.1 / 1.1 | 1.1 / 1.1 |
 
-`[ENGINE agent_types.xml, agent_equipment.xml, damage_types.xml]`. Spitters (75 hp, armour 11) and Poppers (40, 11) fall like Anthropods. A Megaspawn's head and arms are 45 and 49, so Auto Cannon and Plasma get a little through there. Police are tougher than security (body 41). Micronoids (92 hp, no armour) take a fifth of Lawpistol, M4000 and Auto Cannon damage and half of Plasma: 13 Auto Cannon hits, 6 Plasma, 2.4 AP grenades.
+`[ENGINE agent_types.xml, agent_equipment.xml, damage_types.xml]`. Spitters (75 hp, armour 11) and Poppers (40, 11) fall like Anthropods. A Megaspawn's legs, arms and head are 45, 49 and 55, so Auto Cannon and Plasma get a little through on its limbs. Police are tougher than security (body 41). Micronoids (92 hp, no armour) take a fifth of Lawpistol, M4000 and Auto Cannon damage and half of Plasma: 13 Auto Cannon hits, 6 Plasma, 2.4 AP grenades.
 
 - **ML-17. Lethal kit** is an Auto Cannon with AP clips or a Megapol Plasma Gun, with AP grenades. A Lawpistol, M4000 or Laser Sniper counts only against Anthropods, Spitters, Poppers, Brainsuckers and worms; a Stun Grapple alone does not count. Launchers count for garrisons (they destroy loot), as 08 books them, and are required as objective breakers in alien buildings (6.4).
 - **Megaspawn and Queenspawn** need Marsec High Explosive, a Heavy Launcher, Vortex Mines or Devastators; until then avoid them (RS-31).
@@ -298,7 +298,7 @@ Launch per the ladder; full clear or ML-8 per 5.4. Civilians are present unless 
 ### 6.2 UFO recoveries (ML-23)
 
 - Probe and Scout wrecks are unmanned: one agent recovers them. Every other wreck is a ground battle against the crew aboard `[ENGINE vehicle_types.xml crew_downed]`: Fast Attack 11, Escort 13, Destroyer 14, Transporter 15, Bomber 15, Assault 18, Mothership 25, Battleship 30. Bomber, Battleship and Mothership crews hold Micronoids; Escort, Battleship and Mothership hold Megaspawn.
-- **The three alien-system topics need a won ground mission at a manned UFO** `[EXE RR-12, RR-13]`. **Engine today** (softer): a Probe or Scout wreck, or a lost manned recovery, also unlocks them [ENGINE battle.cpp `exitBattle`]. The plan does not use that.
+- **The three alien-system topics need a won ground mission at a manned UFO** `[EXE RR-12, RR-13]`. The engine matches.
 - Squad A flies E1 and E3 (the first won manned recovery and the won Transporter recovery, 02) with all the lethal kit. Minimum for a Transporter or Fast Attack wreck: 8 soldiers, 6 lethal kits, a Cargo Module, and a Bio-Transport Module when 02 wants specimens (RS-14). Decline Bomber, Escort, Battleship and Mothership wrecks until the kit can hurt what is inside (5.2). Starting values `[MEASURE BM-13]`.
 - Only a flying craft can start a recovery [ENGINE vehiclemission.cpp]. Never leave one (ML-9).
 
@@ -310,7 +310,7 @@ Economics, the score cap (EC-17) and the window (EC-18) are 01's; the start is 0
 | --- | --- | --- |
 | Button | RAID at a Temple of Sirius (six in the city). Exterminate is a sweep and yields no loot | [ENGINE buildingscreen.cpp] |
 | Relations | The launch makes X-COM's own view of the Cult hostile for the battle only. The Cult starts at -50 to -70, Hostile in 20 starts of 21: each guard killed costs it -5 and no one else objects. Never raid a sponsor | [EXE F-M11]; [ENGINE battleunit.cpp; gamestate.cpp `startGame`] |
-| Guards | 7 to 12, no civilians. Health 46 to 58; armour body 26, legs 29, arms 19; it wears with each hit since #148. Kit rises every Monday (EC-19) | [ENGINE organisation.cpp `getGuardCount`; agent_types.xml] |
+| Guards | 7 to 12, no civilians. Health 46 to 58; armour body 26, legs 26, arms 19, head 29; it wears with each hit since #148. Kit rises every Monday (EC-19) | [ENGINE organisation.cpp `getGuardCount`; agent_types.xml] |
 | Raiders | 8 with lethal kit, armour at half value or better. Guns first, AP grenades only away from the loot, no launchers (01). About 4 Auto Cannon or 6 Plasma body hits per guard | 5.2 |
 | Shielded guards | From the tier-9 Monday (EC-19) every guard wears a Personal Disruptor Shield: a buffer of 100 that swallows any hit smaller than what is left of it and regains 1 a second. The same guns serve, at about 6 Auto Cannon or 8 Plasma body hits per guard, if two raiders fire at one guard until he falls. Four weapon rows in ten are then Disruptor Guns (42), which pierce and wear Megapol armour. Raid on only with armour at full value and half as many clips again; otherwise stop | [ENGINE battleunit.cpp `applyDamage`, `updateDisruptorShield`]; `[DERIVED]`; starting value `[MEASURE]` |
 | Cargo | A craft with a Cargo Module must be at the temple or the haul is discarded | [ENGINE battle.cpp `exitBattle`] |
@@ -328,8 +328,8 @@ Yield and risk are **not measured**: 08 books 30,000 gross, 3,000 in clips and r
 - **Destroy the objectives, then leave.** The raid succeeds when the objectives are gone, whoever is left on the map; killing every alien with objectives standing does not end it `[EXE VC-1]` [ENGINE battle.cpp `checkMissionEnd`, `tryDisableBuilding`, `exitBattle`]. Once "building disabled" shows, use the abort box as in 3.3 and leave no one behind.
 - **Objective breakers aboard**, per RS-31: Marsec High Explosive, Heavy Launcher HE missiles or Devastators. Here explosives are required and loot is not the aim. Raid 7 has no tiles: the Queenspawn and six Eggs must be dead or unconscious when the battle ends (5.2).
 - **Squads A and B, 16, on the Bio-Transport**, androids and the best armour in front.
-- **Engine today (TD12, harsher):** up to four reinforcements per interval instead of one. Time on the map is the cost: go for the tiles.
-- **Engine today (UFO_GROWTH_STOP + VC-10):** UFO growth stops at the Organic Factory (raid 8) on develop, at the Control Chamber (raid 6) in the original; no mass assault follows raid 6 on develop. Keep garrisons at strength through raid 8.
+- **Reinforcements (TD12):** one alien per interval, for as long as a pad is intact. Time on the map is the cost: go for the tiles.
+- Winning the Control Chamber (raid 6) stops UFO growth and brings the mass assault [ENGINE gamestate.cpp]. Keep garrisons at strength for it.
 
 ### 6.5 Capture (ML-26)
 
@@ -342,26 +342,26 @@ Yield and risk are **not measured**: 08 books 30,000 gross, 3,000 in clips and r
 1. **An Infiltration UFO landing on a base** attacks at once `[EXE BD01a]` [ENGINE game/state/city/vehiclemission.cpp].
 2. **A Subversion UFO** attacks only a base the aliens already know; otherwise it marks it. A base also becomes known when 3 or more aliens walk in within an hour (chance 5% x movers) or by a post-battle relocation (3.1) `[EXE BD05, BD06]` [ENGINE building.cpp; tests/test_base_exposure.cpp].
 3. **A hostile organisation's Raid or Storm** on a base building (7.2).
-4. **Engine today (BD02, harsher):** from week 7 an Overspawn ship deposits its crew on develop and can start a defence, or destroy a base with nobody in it.
+4. An Overspawn ship starts none: it drops the Overspawn on open ground and leaves [ENGINE rampage.cpp].
 5. Nothing else: aliens moving into, or detected in, a base building start no defence [tests/test_city_rules.cpp].
 
 ### 7.2 Attackers
 
-- **From a UFO** `[EXE BD03]`: its own crew less Eggs, Chrysalises and Queenspawn: Probe 4, Bomber 8, Escort 9, Scout 10, Fast Attack 10, Transporter 15, Battleship 15, Destroyer 17, Mothership 19, Assault 22. **Engine today** (BD03, harsher): the crew is deposited first and the whole building crew fights, residents and Eggs included, up to 36.
+- **From a UFO** `[EXE BD03]`: its own crew less Eggs, Chrysalises and Queenspawn: Probe 4, Bomber 8, Escort 9, Scout 10, Fast Attack 10, Transporter 15, Battleship 15, Destroyer 17, Mothership 19, Assault 22. The engine does the same [ENGINE building.cpp].
 - **From an organisation**: `average guards x 75..125%`: Cult and Psyke 7 to 12, Diablo 9 to 16, Government 10 to 17, Megapol and Osiron 12 to 20 `[EXE BD12]` [ENGINE organisation.cpp]; scaled like any unit, armed by the weekly tier.
-- **How often** `[EXE BD08-BD11]`: once a day each pair at -50 or worse may launch a mission at a random building of the victim; only Raid and Storm attack a base, and what share of a Raid falls on a base is `[UNBOUND]`, half or all (Raid or Storm per trigger: Cult 25%, Megapol 62%, Psyke, Diablo, Osiron and any taken-over organisation 45%). **Engine today** (BD08, softer): the target list is built at load, so organisation raids reach a base only after a save and reload. Do not size garrisons from their absence.
+- **How often** `[EXE BD08-BD11]`: once a day each pair at -50 or worse may launch a mission at a random building of the victim; only Raid and Storm attack a base, and what share of a Raid falls on a base is `[UNBOUND]`, half or all (Raid or Storm per trigger: Cult 25%, Megapol 62%, Psyke, Diablo, Osiron and any taken-over organisation 45%). **Engine today:** matches (BD08). December runs without a reload never saw these raids, so do not size garrisons from them.
 
 ### 7.3 Who defends
 
 - **Original** `[EXE BD04, TD10]`: everyone employed and present, armed or not, plus soldiers aboard docked craft. The roster has `36 - min(12, 4 x finished Security Stations)` places; if more are present, soldiers and each staff class are cut pro rata. Each station adds four turrets (580 health, armour 57 after scaling). So technicians dilute soldiers: with two stations and 30 technicians, 17 soldiers field 10 (table in 08).
-- **Engine today** (BD04 bundle, softer): soldiers aboard docked craft, then every soldier present, then staff by home base, to 36; no dilution. Turrets are an invented laser type: 580 health, armour 0, Laser Sniper damage [ENGINE battlemap.cpp; common_patch agent_types.xml]. Plan to the original rule.
+- **Engine today** the roster and the turrets match (BD04, TD8, TD9, TD10) [ENGINE battlemap.cpp; common_patch agent_types.xml].
 - **ML-27. Garrison** = soldiers fielded after dilution, at every base, with every squad away: **8 until milestone Lethal garrison, 10 after** (08 rule 5), with lethal kit from that milestone; **12 under a named threat** (Megapol, Osiron, Diablo or Psyke hostile or taken over, or a base already attacked by a UFO). 08 does not fund 12 as a standing force: squad B stands down into the threatened base.
-- **ML-28. Never empty, never diluted.** No dispatch may leave a base below its garrison or with no armed soldier disembarked. A base whose building holds no agent when an attack arrives is destroyed without a fight [ENGINE vehiclemission.cpp; organisation.cpp]; technicians count for that test and die in the battle that follows.
+- **ML-28. Never empty, never diluted.** No dispatch may leave a base below its garrison or with no armed soldier in it. A base with nobody in the building and no soldier aboard a docked craft when an attack arrives is destroyed without a fight [ENGINE base.cpp `Base::getDefenders`]; technicians count for that test and die in the battle that follows.
 
 ### 7.4 Losing one
 
 - **Original** `[EXE BD14, BD16]`: a defence lost or left loses the base; its people and craft are re-homed to the next base; game over only when the last base goes. A won defence bills X-COM 50 per map part destroyed (BD14b).
-- **Engine today** (BD14a+BD16, harsher): `Base::die` kills every agent and craft in the building [ENGINE game/state/city/base.cpp]. A second base saves nobody who was in the first.
+- The engine matches (BD14a, BD16): people and craft homed at a lost base move to the others in turn.
 - **ML-29. Never leave a base defence and never fight one to save kit.** Hold inside turret cover, let the attackers come, real time with pause. A budget expiry re-enters the battle (H-25).
 
 ### 7.5 Building for it
@@ -374,8 +374,8 @@ Yield and risk are **not measured**: 08 books 30,000 gross, 3,000 in clips and r
 ## 8. Agents
 
 - **ML-33. Hire to the roster of 08** (peak 45 soldiers: garrisons of 10 and 17, squad A 10, squad B 8) in 01's order (EC-6). A hire needs an applicant, a finished bed, cash and a full armour set on sale; the recruit gets armour, 2 AP grenades, a medi-kit and a Lawpistol that day, a lethal primary when the market has one. Pick by accuracy, then reactions. **Engine today** (RR-09+RR-10; softer early, harsher after takeovers): applicants scale with each organisation's relation, a hostile or taken-over one supplies none, and the original's caps (100 agents, 50 per class) are absent [ENGINE organisation.cpp `updateHirableAgents`].
-- **ML-34. Training.** One Training Area per ten soldiers living at the base. Original: one roll set per soldier per midnight `[EXE V-AG-01]`. **Engine today** (softer): six a day [ENGINE game/state/shared/agent.cpp], so skills grow up to six times too fast.
-- **ML-35. Healing.** 0.8 health an hour at the home base while its Medical Bay has room, none on the day of a battle [ENGINE agent.cpp]. Fly the healthy first; count only healthy soldiers toward a garrison.
+- **ML-34. Training.** One Training Area per ten soldiers living at the base. Original: one roll set per soldier per midnight `[EXE V-AG-01]`. The engine matches.
+- **ML-35. Healing.** 20 health at midnight after a full day at the home base, for up to ten wounded per Medical Bay [ENGINE agent.cpp]. Fly the healthy first; count only healthy soldiers toward a garrison.
 - **ML-36. Androids** cannot be brainsucked, resist psi and never train. Take every one offered while S.E.L.F. is not hostile; put them in front. Hybrids only for a declared psi cadre (01 demolishes the Psi-Gym otherwise).
 - **Readiness** is checked on the equip screen after delivery: a loaded lethal primary, two spare clips, armour by value, a medi-kit. In December 86% of loadout orders bought nothing, nearly all because one line came from a taken-over maker (H-1): no kit rule is in force until step B of 05 is done.
 
@@ -396,5 +396,5 @@ Nothing in this file is measured. By what a result would change:
 5. **Air**: hits per array, bikes lost, building hits per engagement and the relation they cost.
 6. **Stacked Senate drops** within 48 hours, and landings on a base per week.
 
-Binary leads that would change a rule here: which units the original's abort box lists; whose relation the post-sweep tier moves (F10); whether the hit cap covers aliens and guards (NA-WEAR); whether armour reduces stun; the original's incursion rate (F6, static only).
+Binary leads that would change a rule here: which units the original's abort box lists; whose relation the post-sweep tier moves (F10); the original's incursion rate (F6, static only).
 

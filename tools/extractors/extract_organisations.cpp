@@ -132,21 +132,6 @@ void InitialGameStateExtractor::extractOrganisations(GameState &state) const
 		o->raidingStrength = static_cast<int>(odata.raiding_strength);
 		o->militarized = Organisation::militarizedFromType(odata.organization_type);
 
-		// Done in common xml patch
-		/*if (i == ORG_CIVILIAN)
-		{
-		    o->hirableAgentTypes[{&state, "AGENTTYPE_X-COM_QUANTUM_PHYSICIST"}] = {0,2};
-		    o->hirableAgentTypes[{&state, "AGENTTYPE_X-COM_BIOCHEMIST"}] = { 0,2 };
-		    o->hirableAgentTypes[{&state, "AGENTTYPE_X-COM_MECHANIC"}] = { 0,1 };
-		}*/
-
-		// Since we have 33% of agents going every day
-		// And about 15 max agent pool spotted in vanilla
-		// We should have average of 5 agents coming in every day
-		// That would be average of 3 soldiers 1 android 1 hybrid and 5 each non-combat
-		// That would be 4x 0-1 soldiers from some orgs and 0-2 from gravball, 0-2 from mutant/self,
-		// and 10x 0-1 from orgs for bio,phys and engi (or more if there's less suitable orgs)
-
 		// Park
 
 		if (i != ORG_CIVILIAN && i != ORG_XCOM && i != ORG_ALIENS)
@@ -305,39 +290,6 @@ void InitialGameStateExtractor::extractOrganisations(GameState &state) const
 	state.aliens = {&state, "ORG_ALIEN"};
 	state.civilian = {&state, "ORG_CIVILIAN"};
 	state.government = {&state, "ORG_GOVERNMENT"};
-
-	// Chance to trigger one of the Raid missions is based on organisation's manpower
-	state.organisation_raid_rules.neutral_low_manpower = {{OrganisationRaid::Type::None, 70.0f},
-	                                                      {OrganisationRaid::Type::Treaty, 20.0f},
-	                                                      {OrganisationRaid::Type::Attack, 10.0f}};
-	state.organisation_raid_rules.neutral_normal = {{OrganisationRaid::Type::None, 70.0f},
-	                                                {OrganisationRaid::Type::Treaty, 20.0f},
-	                                                {OrganisationRaid::Type::Raid, 10.0f}};
-	state.organisation_raid_rules.neutral_high_manpower = {{OrganisationRaid::Type::None, 70.0f},
-	                                                       {OrganisationRaid::Type::Treaty, 10.0f},
-	                                                       {OrganisationRaid::Type::Attack, 10.0f},
-	                                                       {OrganisationRaid::Type::Raid, 10.0f}};
-
-	state.organisation_raid_rules.military_low_manpower = {
-	    {OrganisationRaid::Type::None, 40.0f},
-	    {OrganisationRaid::Type::Treaty, 20.0f},
-	    {OrganisationRaid::Type::Attack, 10.0f},
-	    {OrganisationRaid::Type::Raid, 20.0f},
-	    {OrganisationRaid::Type::UnauthorizedVehicle, 10.0f}};
-	state.organisation_raid_rules.military_normal = {
-	    {OrganisationRaid::Type::None, 20.0f},
-	    {OrganisationRaid::Type::Treaty, 10.0f},
-	    {OrganisationRaid::Type::Attack, 30.0f},
-	    {OrganisationRaid::Type::Raid, 20.0f},
-	    {OrganisationRaid::Type::Storm, 10.0f},
-	    {OrganisationRaid::Type::UnauthorizedVehicle, 10.0f}};
-	state.organisation_raid_rules.military_high_manpower = {
-	    {OrganisationRaid::Type::None, 10.0f},
-	    {OrganisationRaid::Type::Treaty, 10.0f},
-	    {OrganisationRaid::Type::Attack, 10.0f},
-	    {OrganisationRaid::Type::Raid, 30.0f},
-	    {OrganisationRaid::Type::Storm, 10.0f},
-	    {OrganisationRaid::Type::UnauthorizedVehicle, 30.0f}};
 
 	state.organisation_raid_rules.attack_vehicle_types = {
 	    {&state, "VEHICLETYPE_PHOENIX_HOVERCAR"},

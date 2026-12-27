@@ -45,5 +45,20 @@ struct CityLightMap
 	// `cleared` marks the cells of 100 x 100 x 10 that lost their surfaces.
 	CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 	             const std::vector<Colour> &dusk, const std::vector<uint8_t> *cleared = nullptr);
+	void updateLamps(const std::vector<uint8_t> &gone);
+	unsigned lampRevision = 0;
+
+  private:
+	struct Lamp
+	{
+		int cell;
+		City3D::Point head;
+		std::vector<std::pair<City3D::Point, Vec3<int>>> glow; // its bright faces
+		bool on = true;
+	};
+	std::vector<Lamp> lampSources;
+	std::vector<uint8_t> unlit; // bounced light before adding street lamps
+	void inject(City3D::Point p, Vec3<int> color);
+	void illuminate();
 };
 } // namespace OpenApoc

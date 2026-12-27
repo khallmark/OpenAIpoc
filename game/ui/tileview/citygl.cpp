@@ -250,7 +250,7 @@ bool ExplorerGL::read(Colour *pixels)
 struct CityGL::State : ExplorerGL
 {
 	GLuint program = 0, detail = 0, modelTexture = 0;
-	std::array<GLuint, 3> buffers{};
+	std::array<GLuint, 4> buffers{};
 	const CityMesh *city = nullptr;
 	bool alien = false;
 	GLuint fast = 0, fleet = 0, craft = 0, effects = 0, trails = 0;
@@ -270,6 +270,7 @@ struct CityGL::State : ExplorerGL
 	GLuint backdrop = 0, screen = 0, upright = 0, uprightColor = 0;
 	Vec2<int> uprightSize{};
 	const CityLightMap *lightMap = nullptr;
+	unsigned lampRevision = 0;
 	struct Area
 	{
 		double left, top, right, bottom;
@@ -295,14 +296,21 @@ struct CityGL::State : ExplorerGL
 	// have panes. See tubeMaterial() and galleryWindows() in renderer.js.
 	static void markLights(Vertex *v, int count)
 	{
-		const auto at = [&](int i, float x, float y, float z)
-		{ return v[i][0] == x && v[i][1] == y && v[i][2] == z; };
+		const auto has = [&](float x, float y, float z)
+		{
+			return std::any_of(v, v + count,
+			                   [&](const Vertex &p)
+			                   {
+				                   return std::abs(p[0] - x) < .02f && std::abs(p[1] - y) < .02f &&
+				                          std::abs(p[2] - z) < .02f;
+			                   });
+		};
 		int tube = 0;
-		if (at(0, -8, -13.5, 0) && at(2, 8, -13.5, 43))
+		if (has(-8, -13.5, 0) && has(8, -13.5, 43))
 			tube = -3;
-		else if (at(0, -5.5, -5.5, 0) && at(2, 5.5, 5.5, 0))
+		else if (has(-5.5, -5.5, 0) && has(5.5, 5.5, 0) && has(-7, -12.1, 11.5))
 			tube = -2;
-		else if (count == 280 * 6 && at(0, 0, 0, 13.25))
+		else if (count == 280 * 6 && has(0, 0, 13.25))
 			tube = -1;
 		if (tube)
 		{
@@ -310,9 +318,9 @@ struct CityGL::State : ExplorerGL
 				v[i][7] = tube;
 			return;
 		}
-		// Six profile quads for each strip, then two ends.
-		const int stride = 36, steps = count / stride - 2;
-		if (count % stride || (steps != 24 && steps != 3))
+		// Six profile quads for each strip and two ends come first, then the gold frame.
+		const int stride = 36, steps = count < 26 * stride ? 3 : 24;
+		if (count < (steps + 2) * stride)
 			return;
 		const bool plinth = v[18][2] == 13;
 		const int wall = (plinth ? 3 : 4) * 6;
@@ -343,10 +351,14 @@ struct CityGL::State : ExplorerGL
 			groups[f.cell.y / 5 * 20 + f.cell.x / 5].push_back(&f);
 		using RectVertex = std::array<uint16_t, 8>;
 		std::vector<RectVertex> vertices;
+		// The same corners as the GLB models have them, for the ground only: place in the tile,
+		// light and place in the sprite.
+		std::vector<std::array<float, 6>> sides;
 		auto &indices = faces;
 		indices.clear();
 		faceCells.clear();
 		vertices.reserve(mesh.faces.size() * 4);
+		sides.reserve(mesh.faces.size() * 4);
 		indices.reserve(mesh.faces.size() * 6);
 		for (int i = 0; i < 400; i++)
 		{
@@ -368,11 +380,27 @@ struct CityGL::State : ExplorerGL
 				               uint16_t(f.direction + 8 * f.plane), uint16_t(f.u + 32 * f.v),
 				               uint16_t(f.width + 64 * f.height), uint16_t(f.tile),
 				               uint16_t(f.rear)});
+				const auto surface = f.side ? f.surface() : CityMesh::Face::Surface{};
+				for (int i : {0, 1, 3, 2})
+				{
+					Vec3<float> p{0};
+					if (f.side)
+						p = surface.points[i] - Point(f.cell * Vec3<int>{32, 32, 16});
+					sides.push_back({p.x, p.y, p.z, f.side ? surface.light : 0, surface.uv[i].x,
+					                 surface.uv[i].y});
+				}
 			}
 		}
 		buffer(GL_ARRAY_BUFFER, buffers[0], vertices);
 		buffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1], indices);
 		attributes(GL_UNSIGNED_SHORT, sizeof(RectVertex));
+		buffer(GL_ARRAY_BUFFER, buffers[3], sides);
+		for (int i : {2, 3})
+		{
+			glEnableVertexAttribArray(i);
+			glVertexAttribPointer(i, i == 2 ? 4 : 2, GL_FLOAT, GL_FALSE, sizeof(sides[0]),
+			                      reinterpret_cast<void *>((i - 2) * 16));
+		}
 	}
 
 	void geometry(const CityMesh &mesh, bool compact)
@@ -727,7 +755,14 @@ struct CityGL::State : ExplorerGL
 	bool prepareLight(const CityLightMap &map)
 	{
 		if (lightMap)
+		{
+			if (lampRevision != map.lampRevision)
+			{
+				fillLamps(map);
+				glActiveTexture(GL_TEXTURE0);
+			}
 			return true;
+		}
 		const char *vertex = cityVertex, *holes = cellFragment;
 #ifdef CITY_DEPTH
 		if (alien)
@@ -770,7 +805,7 @@ struct CityGL::State : ExplorerGL
 	}
 
 	// Upload what fills the space between the buildings.
-	static void fill(const CityLightMap &map)
+	void fill(const CityLightMap &map)
 	{
 		glActiveTexture(GL_TEXTURE6);
 		std::vector<uint8_t> cells(map.occupancy.size() * 2);
@@ -782,6 +817,12 @@ struct CityGL::State : ExplorerGL
 		glTexImage3D(GL_TEXTURE_3D, 0, GL_RG8, 400, 400, 24, 0, GL_RG, GL_UNSIGNED_BYTE,
 		             cells.data());
 		glGenerateMipmap(GL_TEXTURE_3D);
+		fillLamps(map);
+	}
+
+	void fillLamps(const CityLightMap &map)
+	{
+		lampRevision = map.lampRevision;
 		glActiveTexture(GL_TEXTURE7);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 400 * CityLightMap::lampSlots, 400, 0, GL_RGBA,
 		             GL_UNSIGNED_BYTE, map.lamps.data());
@@ -828,6 +869,10 @@ struct CityGL::State : ExplorerGL
 			changed = true;
 			glActiveTexture(GL_TEXTURE0);
 			ink(next, y, rows);
+#ifdef CITY_DEPTH
+			glActiveTexture(GL_TEXTURE0 + numbersUnit);
+			name(next, y, rows);
+#endif
 			// The relief looks up to four texels around each.
 			const int top = std::max(0, y - 4), bottom = std::min(atlasHeight, y + rows + 4);
 			glActiveTexture(GL_TEXTURE5);
@@ -999,6 +1044,10 @@ void main(){
 		glBindFramebuffer(GL_FRAMEBUFFER, lit);
 		if (litSize != size)
 		{
+#ifdef CITY_DEPTH
+			// The fade pass can skip a resize and return to the same size with a new targets[0].
+			hazeSize = {};
+#endif
 			glDeleteTextures(3, targets.data());
 			for (int i = 0; i < 3; i++)
 			{
@@ -1145,8 +1194,9 @@ void main(){
 			for (size_t i = 0; i < faded.size(); i++)
 				if (faded[i] && values[i] == 1)
 					values[i] = 3;
-			if (any || hazy)
-				upload(goneCells, values, owner);
+			// Bind the integer cell textures even for an intact city. Switching from an
+			// incomplete sampler on the first hit makes Mesa recompile the city shaders.
+			upload(goneCells, values, owner);
 			separate(owner);
 		}
 		// The shadow goes when the last part is down.
@@ -1300,7 +1350,6 @@ void main(){
 		glUniform3f(glGetUniformLocation(fallen, "toward"), toward.x, toward.y, toward.z);
 		// Mark where a part shows. A wall next to it, moved along with it, can still lie in the
 		// plane where it stands, and would be painted over itself.
-		glClear(GL_STENCIL_BUFFER_BIT);
 		glEnable(GL_STENCIL_TEST);
 		id = 1;
 		for (const auto &[drop, group] : groups)
@@ -1318,7 +1367,10 @@ void main(){
 			glUseProgram(fallen);
 			look(fallen, from, viewport, false);
 			glUniform1ui(glGetUniformLocation(fallen, "wanted"), id);
-			glStencilFunc(GL_ALWAYS, id, 255);
+			// Use the same colour pass as the standing city. GL_INCR saturates at 255,
+			// so the mark survives every fragment of this group, just as with GL_KEEP.
+			glClear(GL_STENCIL_BUFFER_BIT);
+			glStencilFunc(GL_ALWAYS, 255, 255);
 			glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
 			std::swap(program, fallen);
 			cells = &fallCells;
@@ -1330,8 +1382,8 @@ void main(){
 			glUseProgram(program);
 			look(program, from, viewport, false);
 			glDepthFunc(GL_EQUAL);
-			glStencilFunc(GL_EQUAL, id, 255);
-			glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+			glStencilFunc(GL_EQUAL, 255, 255);
+			glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
 			draw(&from, false, nullptr, 0, &area);
 			glDepthFunc(GL_LESS);
 		}
@@ -1941,6 +1993,10 @@ void main(){
 	}
 
 	bool compact = false;
+	bool evenInk = false; // whether ink() last painted for dynamic light
+#ifdef CITY_DEPTH
+	static constexpr int numbersUnit = 16; // the first sixteen are taken
+#endif
 	bool init(const CityMesh &mesh, bool compact)
 	{
 		this->compact = compact;
@@ -1979,6 +2035,16 @@ void main(){
 		glUniform1i(uniform("toronto"), 14);
 		glUniform1i(uniform("ruinDepth"), 15);
 		glUniform1i(uniform("dryness"), 3);
+		// The red lamps of a landing pad stay on. The city is only drawn again when it changes.
+		glUniform1f(uniform("lampOn"), 1);
+		if (!alien)
+		{
+			glUniform1i(uniform("surfaceNumbers"), numbersUnit);
+			texture(numbersUnit, GL_TEXTURE_2D, GL_NEAREST);
+			glTexStorage2D(GL_TEXTURE_2D, 1, GL_R8UI, atlasWidth, atlasHeight);
+			name(mesh, 0, atlasHeight);
+			glActiveTexture(GL_TEXTURE0);
+		}
 		for (auto p : {nearest, fallen, solid})
 		{
 			glUseProgram(p);
@@ -2045,6 +2111,58 @@ void main(){
 		return glGetError() == GL_NO_ERROR;
 	}
 
+#ifdef CITY_DEPTH
+	// Rows of the atlas's material numbers, for surfaceNumbers in renderer.js.
+	static void name(const CityMesh &mesh, int top, int rows)
+	{
+		using Inks = std::array<uint8_t, 256>;
+		static const auto pictures = []
+		{
+			std::vector<Inks> all(Roof + 1);
+			for (const auto &run : citySurfaces)
+				std::fill(&all[run.picture][run.first], &all[run.picture][run.last] + 1,
+				          run.number);
+			return all;
+		}();
+		static const auto inks = []
+		{
+			Inks all;
+			for (size_t i = 0; i < all.size(); i++)
+				all[i] = cityInks[i] & 63;
+			return all;
+		}();
+		const auto &atlas = mesh.scene.atlas;
+		std::vector<uint8_t> data(size_t(rows) * atlasWidth);
+		for (int y = top; y < top + rows; y++)
+			for (int x = 0; x < atlasWidth; x++)
+			{
+				const auto &from = y < 1920 && x < 32 * 80 ? pictures[y / 64 * 32 + x / 80]
+				                   : y >= 1920 && y < 2176 ? pictures[Roof]
+				                                           : inks;
+				const size_t i = size_t(y) * atlasWidth + x;
+				data[i - size_t(top) * atlasWidth] = from[atlas[i]];
+			}
+		// Far away the shader reads whole blocks of texels. Let those reach past the edge.
+		constexpr int margin = 4;
+		for (const auto &[sheet, picture, plain] : mesh.scene.prints)
+			for (int y = std::max(top, sheet.y - margin);
+			     y < std::min(top + rows, sheet.y + sheet.h + margin); y++)
+				for (int x = sheet.x - margin; x < std::min(atlasWidth, sheet.x + sheet.w + margin);
+				     x++)
+				{
+					const int c =
+					    atlas[size_t(clamp(y, sheet.y, sheet.y + sheet.h - 1)) * atlasWidth +
+					          clamp(x, sheet.x, sheet.x + sheet.w - 1)];
+					data[size_t(y - top) * atlasWidth + x] = picture != NoPicture
+					                                             ? pictures[picture][c]
+					                                         : plain ? cityInks[plain]
+					                                                 : inks[c];
+				}
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, top, atlasWidth, rows, GL_RED_INTEGER,
+		                GL_UNSIGNED_BYTE, data.data());
+	}
+#endif
+
 	// Colour rows of the atlas.
 	void ink(const CityMesh &mesh, int top, int rows)
 	{
@@ -2055,6 +2173,16 @@ void main(){
 		const auto from = mesh.scene.atlas.begin() + size_t(top) * atlasWidth;
 		for (size_t i = 0; i < data.size(); i++)
 			data[i] = indexed[from[i]];
+#ifdef CITY_DEPTH
+		// In dynamic light glass, gold and chrome make their own highlights, so lay their ink
+		// without the pattern that stands for one.
+		for (const auto &[sheet, picture, plain] : mesh.scene.prints)
+			if (evenInk && plain && cityInks[plain] > 127)
+				for (int y = std::max(top, sheet.y); y < std::min(top + rows, sheet.y + sheet.h);
+				     y++)
+					std::fill_n(data.begin() + size_t(y - top) * atlasWidth + sheet.x, sheet.w,
+					            indexed[plain]);
+#endif
 		// Raw projection distinguishes original sprite pixels from filled gaps.
 		for (size_t t = 0; t < mesh.tiles.size(); t++)
 			for (int y = 0; y < 49; y++)
@@ -2071,7 +2199,7 @@ void main(){
 	}
 
 	// Whether the picture changed.
-	bool paint(const CityMesh &mesh, const std::vector<Colour> &palette, bool dusk)
+	bool paint(const CityMesh &mesh, const std::vector<Colour> &palette, bool dusk, bool lit)
 	{
 		if (!mesh.scene.swatches.empty())
 		{
@@ -2091,12 +2219,13 @@ void main(){
 			glGenerateMipmap(GL_TEXTURE_2D);
 			return true;
 		}
-		if (colours == palette)
+		if (colours == palette && evenInk == lit)
 			return false;
 		if (colours.empty())
 			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, atlasWidth, atlasHeight, 0, GL_RGBA,
 			             GL_UNSIGNED_BYTE, nullptr);
 		colours = palette;
+		evenInk = lit;
 		ink(mesh, 0, atlasHeight);
 		glGenerateMipmap(GL_TEXTURE_2D);
 		return true;
@@ -2160,11 +2289,11 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 	if (light && !s.beginLit(size))
 		return false;
 #ifdef CITY_DEPTH
-	const bool painted = s.paint(mesh, palette, dusk);
+	const bool painted = s.paint(mesh, palette, dusk, light);
 	const bool same = s.seen(camera, size, focus, light, dusk) && !painted && !pierced && !raised &&
 	                  !(s.alien && light);
 #else
-	s.paint(mesh, palette, dusk);
+	s.paint(mesh, palette, dusk, light);
 #endif
 	auto window = flight ? flight->window : size;
 	bool moving = flight && flight->moving;

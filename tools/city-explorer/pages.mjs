@@ -2,12 +2,13 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {existsSync,mkdirSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
-import {gunzipSync} from 'node:zlib';
+import {gunzipSync,gzipSync} from 'node:zlib';
 import {decode as ground} from './ground/decode.js';
 import {repairStairs} from './ground/stairs.mjs';
 import {repairSlopes} from './ground/slopes.mjs';
 import {change,history} from './models/versions.mjs';
 import {cityParts} from './cityparts.js';
+import {compact} from './compact.mjs';
 
 // Build from the viewer sources and checked render files only. A
 // private offline page must never be an input to the Pages assembly step.
@@ -18,9 +19,17 @@ if(!scenes||!output)throw Error('Usage: node pages.mjs scenes output [full-groun
 async function releaseScenes(tag,name,digest){
  if(process.env.GITHUB_ACTIONS!=='true' && process.env.FULL_VIEWER!=='1')return;
  const url=`https://github.com/khallmark/OpenAIpoc/releases/download/${tag}/${name}.tar`;
- const response=await fetch(url);
- if(!response.ok)throw Error(`${name} release: HTTP ${response.status}`);
- const input=Buffer.from(await response.arrayBuffer());
+ // GitHub can close an idle connection while we pack the models between downloads.
+ const download=async()=>{
+  const response=await fetch(url);
+  if(!response.ok)throw Error(`${name} release: HTTP ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+ };
+ const input=await download().catch(error=>{
+  if(error.cause?.code!=='UND_ERR_SOCKET')throw error;
+  console.warn(`${name} release: socket closed, retrying once`);
+  return download();
+ });
  if(createHash('sha256').update(input).digest('hex')!==digest)throw Error(`${name} release checksum mismatch`);
  const dir=`build/${tag}-${name}`;
  mkdirSync('build',{recursive:true});
@@ -130,8 +139,10 @@ if(roster){
   if(!/^[\w-]+\.(bin|png|webp|json)$/.test(name))throw Error(`Unexpected character file ${name}`);
   const data=readFileSync(join(roster,name));
   if(!data.length)throw Error(`Empty character asset ${name}`);
-  bytes+=data.length;
-  files.set('characters/'+name,data);
+  // Half the size, see characters/unpack.js.
+  const packed=name.endsWith('.bin')?gzipSync(data,{level:9}):data;
+  bytes+=packed.length;
+  files.set('characters/'+name,packed);
  }
  for(const file of ['viewer.js','style.css'])files.set('characters/'+file,source('characters/'+file));
  files.set('characters/index.html',source('characters/index.html'));
@@ -161,7 +172,7 @@ files.set('surface-light.js',source('surface-light.js'));
 for(const file of readdirSync(new URL('materials/',import.meta.url)))files.set(`materials/${file}`,source(`materials/${file}`));
 // The Lighting button loads these on the first press.
 for(const file of ['lab.js','undither.js','trace.js','pathtrace.js','citytrace.js'])files.set(file,source(file));
-for(const file of ['player.js','tour.js','city.js','ground.js','showcase.json'])files.set('tour/'+file,source('tour/'+file));
+for(const file of ['player.js','plan.js','walk.js','duel.js','tour.js','city.js','ground.js','showcase.json'])files.set('tour/'+file,source('tour/'+file));
 for(const file of ['city','ground','controls','shot','ordnance','sound'])files.set(`playground/${file}.js`,source(`playground/${file}.js`));
 // The model library, its page with every version side by side, and the viewer
 // code that draws the old ones.
@@ -182,8 +193,10 @@ for(const [id,version] of Object.entries(firsts)){
  version.change=change(glb,files.get(`models/glb/${id}.glb`));
  if(version.change!=='none')files.set(`models/first/${id}.glb`,glb);
 }
+// The history above compares the files as they are in the repository.
+for(const [file,glb] of files)if(/^models\/(glb|first|humans\/glb)\//.test(file))files.set(file,compact(glb));
 files.set('models/versions.json',JSON.stringify(firsts));
-for(const file of ['characters/three.module.min.js','characters/three.LICENSE.txt','characters/studies.js','characters/rig.js','characters/aliens.js','characters/ground.js',
+for(const file of ['characters/three.module.min.js','characters/three.LICENSE.txt','characters/studies.js','characters/rig.js','characters/unpack.js','characters/aliens.js','characters/ground.js',
  'vehicles/index.html','vehicles/loadouts.json','vehicles/equipment.js','vehicles/hull.js','ground/arms.js','ground/battle.js','ground/looks.js'])files.set(file,source(file));
 console.log(`Models: ${shelf.length} files, ${fitted.length} for fitted bodies, ${[...files.keys()].filter(f=>f.startsWith('models/first/')).length} earlier versions`);
 console.log(`City sprite comparisons: ${sprites?'enabled':'disabled'}`);
@@ -201,7 +214,9 @@ if(alienPicture)page=page.replace('const alienPicture=false','const alienPicture
 if(!sprites)page=page.replace(/<button id="(sprites|compare)"[^>]*>[^<]*<\/button\s*>/g,'');
 for(const name of ['geometry','lighting','renderer','craft','physics','flight','sprites','reflections','murk','storm','battle','portals','sites','camera'])page=page.replace(`/*${name}*/`,()=>source(`${name}.js`));
 files.set('models/curtain.glb',readFileSync(new URL('models/curtain.glb',import.meta.url)));
-files.set('wasteland.js',source('wasteland.js'));
+for(const file of ['wasteland.js','ruins.js'])files.set(file,source(file));
+// The cells of the ruins, for ruins.js. The game reads the same file.
+files.set('models/toronto/cells.bin',readFileSync(new URL('scenes/toronto.bin',import.meta.url)));
 for(const file of ['shared','map-1','map-2','map-3','map-4','map-5'])files.set(`models/toronto/${file}.glb`,readFileSync(new URL(`models/toronto/${file}.glb`,import.meta.url)));
 if(/atob\(|CITY_CATALOG|CITY_MAPS|class="source"|\/\*private\*\//.test(page))throw Error('Unexpected source in public build');
 addPage('',page,'X-COM: Apocalypse | Explore Mega-Primus in 3D',
@@ -234,7 +249,7 @@ if(sets.length!==48||sectors!==446||plans!==63)throw Error('Incomplete ground ca
 console.log(`Ground (${full ? 'full' : 'reduced'}): ${sets.length} tilesets, ${sectors} sectors, ${plans} layouts`);
 files.set('ground/catalog.json',JSON.stringify({sets,full:!!full}));
 for(const file of ['nav.js','study.js'])files.set(file,source(file));
-for(const file of ['viewer.js','renderer.js','lamps.js','decode.js','chairs.js','props.js','enhanced.js','library.js','casino.js','surfaces.js','packed.js','remains.js','shapes.js',...['office','tables','seating','washroom','machines','plants','decor'].map(n=>`props/${n}.js`),...readdirSync(new URL('ground/props/enhanced/',import.meta.url),{recursive:true}).filter(n=>n.endsWith('.js')).map(n=>`props/enhanced/${n}`),'scenery.js','vehicles.js','arms.js','arsenal.js','battle.js','debris.js','pieces.js','looks.js','effects.js','units.js','style.css'])files.set('ground/'+file,source('ground/'+file));
+for(const file of ['viewer.js','renderer.js','lamps.js','decode.js','chairs.js','props.js','enhanced.js','library.js','casino.js','surfaces.js','packed.js','remains.js','shapes.js','collapse.js','strengths.js',...['office','tables','seating','washroom','machines','plants','decor'].map(n=>`props/${n}.js`),...readdirSync(new URL('ground/props/enhanced/',import.meta.url),{recursive:true}).filter(n=>n.endsWith('.js')).map(n=>`props/enhanced/${n}`),'scenery.js','backs.js','vehicles.js','arms.js','arsenal.js','battle.js','debris.js','pieces.js','looks.js','effects.js','units.js','style.css'])files.set('ground/'+file,source('ground/'+file));
 const groundPage=source('ground/index.html')
  .replace(' data-only="battlescape"','');
 if(groundPage.includes('data-only="'))throw Error('Ground page layout changed');

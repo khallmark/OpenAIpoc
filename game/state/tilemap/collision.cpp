@@ -22,7 +22,7 @@ namespace OpenApoc
 Collision TileMap::findCollision(Vec3<float> lineSegmentStart, Vec3<float> lineSegmentEnd,
                                  const std::set<TileObject::Type> validTypes,
                                  sp<TileObject> ignoredObject, bool useLOS, bool check_full_path,
-                                 unsigned maxRange, bool recordPassedTiles,
+                                 float maxRange, bool recordPassedTiles,
                                  StateRef<Organisation> ignoreOwnedProjectiles) const
 {
 	bool typeChecking = validTypes.size() > 0;
@@ -65,60 +65,51 @@ Collision TileMap::findCollision(Vec3<float> lineSegmentStart, Vec3<float> lineS
 		const Tile *t = this->getTile(tile);
 		if (rangeChecking)
 		{
-			if (!lastT)
+			// TACP 0x7453C: a straight step costs 2, a diagonal one 3 and a level step 2 more, with
+			// 48 to a tile. This decides how far units see, so it is not the true distance.
+			const auto passed = glm::abs(point - lineSegmentStartVoxel);
+			const float distance =
+			    (std::max(passed.x, passed.y) + std::min(passed.x, passed.y) / 2.0f + passed.z) /
+			    tileSizef.x;
+			const bool newTile = t != lastT;
+			if (newTile && recordPassedTiles)
 			{
-				lastT = t;
-				if (recordPassedTiles)
+				c.passedTiles.push_back(tile);
+			}
+			// Apply vision blockage if we passed at least 1 tile
+			if (newTile && lastT && (int)distance > distanceToLastTile)
+			{
+				if (numberTilesWithBlockage > 0)
 				{
-					c.passedTiles.push_back(tile);
+					blockageAccumulatedSoFar += accumulatedSinceLastTile *
+					                            ((int)distance - distanceToLastTile) /
+					                            numberTilesWithBlockage;
+				}
+				distanceToLastTile = distance;
+				accumulatedSinceLastTile = 0;
+				numberTilesWithBlockage = 0;
+			}
+
+			// Reached end of LOS with accumulated blockage
+			if (distance + blockageAccumulatedSoFar / Tile::VISION_BLOCK_PER_TILE > maxRange)
+			{
+				c.outOfRange = true;
+				c.position = Vec3<float>{point};
+				c.position /= tileSizef;
+				return c;
+			}
+
+			// Add this tile's vision blockage to accumulated since last tile blockage
+			if (newTile && lastT)
+			{
+				auto thisBlockage = t->battleView().visionBlockValue;
+				if (thisBlockage > 0)
+				{
+					accumulatedSinceLastTile += thisBlockage;
+					numberTilesWithBlockage++;
 				}
 			}
-			else
-			{
-				if (t != lastT)
-				{
-					lastT = t;
-					if (recordPassedTiles)
-					{
-						c.passedTiles.push_back(tile);
-					}
-					auto vec = t->position;
-					// Apply vision blockage if we passed at least 1 tile
-					auto thisDistance =
-					    sqrtf((vec.x - lineSegmentStart.x) * (vec.x - lineSegmentStart.x) +
-					          (vec.y - lineSegmentStart.y) * (vec.y - lineSegmentStart.y) +
-					          (vec.z - lineSegmentStart.z) * (vec.z - lineSegmentStart.z));
-					if ((int)thisDistance > distanceToLastTile)
-					{
-						if (numberTilesWithBlockage > 0)
-						{
-							blockageAccumulatedSoFar += accumulatedSinceLastTile *
-							                            ((int)thisDistance - distanceToLastTile) /
-							                            numberTilesWithBlockage;
-						}
-						distanceToLastTile = thisDistance;
-						accumulatedSinceLastTile = 0;
-						numberTilesWithBlockage = 0;
-					}
-
-					// Reached end of LOS with accumulated blockage
-					if ((unsigned)(thisDistance + blockageAccumulatedSoFar) > maxRange)
-					{
-						c.outOfRange = true;
-						c.position = Vec3<float>{point};
-						c.position /= tileSizef;
-						return c;
-					}
-
-					// Add this tile's vision blockage to accumulated since last tile blockage
-					auto thisBlockage = t->battleView().visionBlockValue;
-					if (thisBlockage > 0)
-					{
-						accumulatedSinceLastTile += thisBlockage;
-						numberTilesWithBlockage++;
-					}
-				}
-			}
+			lastT = t;
 		}
 
 		for (auto &obj : t->intersectingObjects)

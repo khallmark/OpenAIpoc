@@ -129,11 +129,27 @@ void CityFade::update(const CityInput &input, const CityCamera &camera, const Ve
 	last = now;
 	std::map<int, double> blocks;
 	size_t row = 1; // the most models on one line
+	bool moved = false;
 	if (subject)
 	{
-		// The city changes, but keep the numbers of what is still fading.
-		if (!watching && fades.empty())
+		if (layout != input.layout)
+		{
+			// A repair may join an existing model or renumber the ones after it.
+			// Carry each fade across by a surviving cell, never by the old number.
+			layout = input.layout;
 			findModels(input);
+			std::set<int> kept;
+			for (auto &slot : slots)
+				slot.id = 0;
+			for (size_t i = 0; i < parts.size(); i++)
+				if (parts[i] && models[i] && !slots[parts[i] - 1].id &&
+				    kept.insert(models[i]).second)
+					slots[parts[i] - 1].id = models[i];
+			for (auto &slot : slots)
+				if (!slot.id)
+					slot = {};
+			moved = true;
+		}
 		// The vehicle and the street around it, so that a model fades before it hides the vehicle.
 		// Step by a voxel at most.
 		const auto way = camera.toward();
@@ -169,8 +185,8 @@ void CityFade::update(const CityInput &input, const CityCamera &camera, const Ve
 		for (int cell : falling)
 			blocks.erase(models[cell - 1]);
 	}
-	watching = subject;
-	bool moved = false;
+	if (!subject && fades.empty())
+		layout.clear();
 	for (auto &slot : slots)
 	{
 		if (!slot.id)

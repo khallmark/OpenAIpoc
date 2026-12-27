@@ -10,6 +10,7 @@
 #include "game/state/tilemap/tileobject_battleunit.h"
 #include "game/state/tilemap/tileobject_projectile.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
+#include <algorithm>
 #include <glm/glm.hpp>
 #include <glm/gtx/vector_angle.hpp>
 
@@ -69,6 +70,26 @@ Projectile::Projectile()
 {
 }
 
+static float longestAxis(Vec3<float> v)
+{
+	return std::max({std::abs(v.x), std::abs(v.y), std::abs(v.z)});
+}
+
+Vec3<float> Projectile::cityVelocity(Vec3<float> direction, float speed)
+{
+	return direction *
+	       (speed * (float)TICK_SCALE / (float)CITY_RELOAD_TICKS / longestAxis(direction));
+}
+
+// UFO2P 0x552C4-0x55568 adds 2 for a step along the longest axis and 3 for one that also moves
+// along another, first for the flat axes and then again for height.
+float Projectile::cityFlightCost(Vec3<float> voxels)
+{
+	const float x = std::abs(voxels.x), y = std::abs(voxels.y), z = std::abs(voxels.z);
+	const float flat = std::max(x, y), side = std::min(x, y);
+	return flat >= z ? 2 * flat + side + 3 * z : 2 * z + 3 * flat + side;
+}
+
 void Projectile::update(GameState &state, unsigned int ticks)
 {
 	// Delay the projectile accordingly
@@ -124,7 +145,10 @@ void Projectile::update(GameState &state, unsigned int ticks)
 			          maxAngleToTurn);
 			glm::mat4 rotationMat(1);
 			rotationMat = glm::rotate(rotationMat, angleToTarget, cross);
+			const float speed = longestAxis(velocity);
 			velocity = glm::vec3(rotationMat * glm::vec4(velocity, 1.0));
+			if (firerVehicle)
+				velocity *= speed / longestAxis(velocity);
 		}
 	}
 
@@ -133,15 +157,18 @@ void Projectile::update(GameState &state, unsigned int ticks)
 	                   ((static_cast<float>(ticks) / TICK_SCALE) * this->velocity) / velocityScale;
 
 	// Increase travelled distance
-	this->age += glm::length(((float)ticks / TICK_SCALE) * this->velocity);
+	const auto moved = ((float)ticks / TICK_SCALE) * this->velocity;
+	this->age += firerVehicle ? cityFlightCost(moved) : glm::length(moved);
 
 	// Remove projectile if it's ran out of life or fell off the end of the world
 	const auto &map = this->tileObject->map;
 	const bool beside = newPosition.x < 0 || newPosition.x >= map.size.x || newPosition.y < 0 ||
 	                    newPosition.y >= map.size.y;
+	// TACP 0xB91A2 / TACP4 0xB8A71, UFO2P 0x5656E: a shot can still hit at its exact range.
+	const bool expired = age > lifetime;
 	// The ruins around the city go on past the end of the map, and so do shots at them
 	if ((beside && !(firerVehicle && state.current_city->outside)) || newPosition.z < 0 ||
-	    newPosition.z >= map.size.z || this->age >= this->lifetime)
+	    newPosition.z >= map.size.z || expired)
 	{
 		die(state, true, true, true);
 		return;

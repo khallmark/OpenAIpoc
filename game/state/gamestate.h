@@ -148,6 +148,13 @@ class GameState : public std::enable_shared_from_this<GameState>
 	int difficulty = 0;
 	bool fundingTerminated = false;
 	uint64_t nextInvasion = 0;
+	// Which building of the city the next search for aliens starts at
+	unsigned int nextBuildingToSearch = 0;
+	// Set by winning the Control Chamber raid: the next incursion is a mass assault.
+	bool massAssaultArmed = false;
+	// UFOs by type that were launched without being in stock. The original's stock goes below zero
+	// for them. As many in the dimension are not available until the weekly growth makes up for it.
+	std::map<UString, int> ufosOwed;
 
 	StateRefMap<AgentType> agent_types;
 	StateRefMap<AgentBodyType> agent_body_types;
@@ -244,7 +251,8 @@ class GameState : public std::enable_shared_from_this<GameState>
 
 	// Called on a newly started Game to setup initial state that isn't serialized in (random
 	// vehicle positions etc.) - it is not called
-	void startGame();
+	// A seed other than zero comes before those in the options.
+	void startGame(uint64_t fixedSeed = 0);
 	// Called after serializing in to hook up 'secondary' data (stuff that is derived from stuff
 	// that is serialized but not serialized itself). This should also be called on starting a new
 	// game after startGame()
@@ -277,6 +285,8 @@ class GameState : public std::enable_shared_from_this<GameState>
 	                               const std::array<bool, UFO2P_BASE_SLOT_COUNT> &knownToAliens,
 	                               int startSlot);
 	void invasion();
+	// Returns false if there are too few UFOs. Either way it is no longer armed.
+	bool launchMassAssault();
 
 	// Returns true if we can go at max speed (IE push all update loops to 5 minute intervals -
 	// causes insta-completion of all routes etc.
@@ -287,8 +297,12 @@ class GameState : public std::enable_shared_from_this<GameState>
 
 	// Immediately remove all dead objects.
 	void cleanUpDeathNote();
-	// Update progress
-	void update(unsigned int ticks);
+	// Update progress. Turbo stops the countdowns below.
+	void update(unsigned int ticks, bool turbo = false);
+	// The countdowns to the next incursion and the next space liners, which UFO2P runs on each
+	// frame of normal play in the human city (FUN_0006d384). Turbo and the alien dimension stop
+	// them. updateEndOfFiveMinutes() takes the calendar's charge as well, also in turbo.
+	void updateCityCountdowns(unsigned ticks, bool turbo);
 	// updateTurbo progresses 5 minutes at a time - can only be called if canTurbo() returns true.
 	// canTurbo() must be re-tested after each call to see if we should drop down to normal speed
 	// (e.g. enemy appeared, other user action required)
@@ -304,6 +318,8 @@ class GameState : public std::enable_shared_from_this<GameState>
 	void updateEndOfFiveMinutes();
 	void updateEndOfHour();
 	void updateEndOfDay();
+	// Some people looking for work with X-COM give up, and others turn up
+	void updateApplicants();
 	void updateEndOfWeek(bool gameStart);
 	void updateUfoGrowth();
 	void updateItemMarket();

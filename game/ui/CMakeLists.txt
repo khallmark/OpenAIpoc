@@ -6,7 +6,9 @@ find_package (Threads REQUIRED)
 
 set(CITY_MODEL_SOURCES
 	tileview/cityarchitecture.cpp
-	tileview/citydistricts.cpp
+	tileview/cityslums.cpp
+	tileview/cityoffices.cpp
+	tileview/citylandmarks.cpp
 	tileview/citybuildings.cpp
 	tileview/citymesh.cpp
 	tileview/citymodel.cpp
@@ -17,13 +19,10 @@ set(CITY_MODEL_SOURCES
 	tileview/citytransit.cpp
 	tileview/cityvegetation.cpp)
 # The City's GLB models, for every target that builds CITY_MODEL_SOURCES.
-set(CITY_MODELS "${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-wall.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-port.glb")
-foreach(model IN LISTS CITY_MODELS)
-	if(NOT EXISTS "${model}")
-		message(FATAL_ERROR "City model ${model} is missing. The game cannot draw its city without it.")
-	endif()
-endforeach()
+file(GLOB CITY_MODELS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-*.glb")
+if(NOT CITY_MODELS)
+	message(FATAL_ERROR "The City models are missing. The game cannot draw its city without them.")
+endif()
 set(city_models_dir "${CMAKE_CURRENT_BINARY_DIR}/citymodels")
 set(city_models_script "${CMAKE_SOURCE_DIR}/cmake/CityModels.cmake")
 list(JOIN CITY_MODELS "," city_models)
@@ -82,6 +81,7 @@ set (GAMEUI_SOURCE_FILES
 	general/cheatoptions.cpp
 	general/loadingscreen.cpp
 	general/mainmenu.cpp
+	general/modsscreen.cpp
 	general/messagebox.cpp
 	general/optionsmenu.cpp
 	general/savemenu.cpp
@@ -107,6 +107,7 @@ set (GAMEUI_SOURCE_FILES
 	tileview/cityview.cpp
 	tileview/tileplugin.cpp
 	tileview/tileview.cpp
+	tileview/tour.cpp
 
 	ufopaedia/ufopaediacategoryview.cpp
 	ufopaedia/ufopaediaview.cpp
@@ -161,6 +162,7 @@ set (GAMEUI_HEADER_FILES
 	general/cheatoptions.h
 	general/loadingscreen.h
 	general/mainmenu.h
+	general/modsscreen.h
 	general/messagebox.h
 	general/optionsmenu.h
 	general/savemenu.h
@@ -186,6 +188,7 @@ set (GAMEUI_HEADER_FILES
 	tileview/citytileview.h
 	tileview/cityview.h
 	tileview/tileview.h
+	tileview/tour.h
 
 	ufopaedia/ufopaediacategoryview.h
 	ufopaedia/ufopaediaview.h
@@ -229,19 +232,23 @@ endif()
 find_file(CITY_RENDERER_JS renderer.js PATHS "${CMAKE_SOURCE_DIR}/tools/city-explorer" NO_DEFAULT_PATH)
 if(CITY_RENDERER_JS)
 	find_package(OpenGL QUIET COMPONENTS EGL GLES3)
-	if(APPLE AND NOT IOS)
-		# macOS has neither library. ANGLE provides both over Metal: tools/fetch_angle.sh.
+	if((APPLE AND NOT IOS) OR WIN32)
+		# macOS and Windows have neither library. ANGLE provides both, over Metal or Direct3D:
+		# tools/fetch_angle.sh on a Mac, MSYS2's angleproject package on Windows.
 		set(ANGLE_DIR "${CMAKE_BINARY_DIR}/angle" CACHE PATH "ANGLE's include and lib folders")
 		foreach(name EGL GLESv2)
-			find_library(ANGLE_${name} ${name} PATHS "${ANGLE_DIR}/lib" NO_DEFAULT_PATH)
+			find_library(ANGLE_${name} NAMES ${name} lib${name} PATHS "${ANGLE_DIR}/lib" NO_DEFAULT_PATH)
 		endforeach()
 		if(ANGLE_EGL AND ANGLE_GLESv2)
-			add_library(OpenGL::EGL SHARED IMPORTED GLOBAL)
-			add_library(OpenGL::GLES3 SHARED IMPORTED GLOBAL)
+			# UNKNOWN takes a Mac library and a Windows import library alike.
+			add_library(OpenGL::EGL UNKNOWN IMPORTED GLOBAL)
+			add_library(OpenGL::GLES3 UNKNOWN IMPORTED GLOBAL)
 			set_target_properties(OpenGL::EGL PROPERTIES IMPORTED_LOCATION "${ANGLE_EGL}")
 			set_target_properties(OpenGL::GLES3 PROPERTIES IMPORTED_LOCATION "${ANGLE_GLESv2}")
 			target_include_directories(OpenGL::EGL INTERFACE "${ANGLE_DIR}/include")
 			target_include_directories(OpenGL::GLES3 INTERFACE "${ANGLE_DIR}/include")
+			# Keep windows.h out of EGL's header: it defines "near" and "far" as macros.
+			target_compile_definitions(OpenGL::EGL INTERFACE EGL_NO_PLATFORM_SPECIFIC_TYPES)
 		endif()
 	endif()
 	find_program(CITY_NODE node)
@@ -250,8 +257,9 @@ if(CITY_RENDERER_JS)
 		set(shader_baker "${CMAKE_SOURCE_DIR}/tools/bake_viewer_shaders.mjs")
 		set(shader_inputs "${shader_baker}" "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs"
 			"${city_dir}/scene-light.js" "${city_dir}/surface-light.js" "${city_dir}/fields.js"
-			"${city_dir}/wasteland.js" "${city_dir}/lava.js"
-			"${city_dir}/ground/casino.js" "${city_dir}/ground/burning.js")
+			"${city_dir}/wasteland.js" "${city_dir}/lava.js" "${city_dir}/citysurfaces.mjs"
+			"${city_dir}/ground/casino.js" "${city_dir}/ground/burning.js"
+			"${city_dir}/ground/backs.js")
 		file(GLOB materials CONFIGURE_DEPENDS "${city_dir}/materials/*.js")
 		list(APPEND shader_inputs ${materials})
 		if(EXISTS "${city_dir}/study.js")
@@ -261,9 +269,9 @@ if(CITY_RENDERER_JS)
 		add_custom_command(OUTPUT "${city_shaders}"
 			COMMAND ${CITY_NODE} "${shader_baker}" "${CITY_RENDERER_JS}" "${city_shaders}" city
 			DEPENDS "${CITY_RENDERER_JS}" ${shader_inputs} VERBATIM)
-		# The Mac game links Apple's OpenGL, which exports the same names as ANGLE. Only the
-		# modules use ANGLE there, and the game keeps its CPU inspection camera.
-		if(NOT APPLE)
+		# The Mac and Windows games link the system's OpenGL, which exports the same names as
+		# ANGLE. Only the modules use ANGLE there, and the game keeps its CPU inspection camera.
+		if(NOT (APPLE OR WIN32))
 			target_sources(OpenApoc_GameUI PRIVATE tileview/citygl.cpp tileview/citybaked.cpp "${city_shaders}")
 		endif()
 		if(TARGET OpenApoc_Voxel)
@@ -336,14 +344,15 @@ if(CITY_RENDERER_JS)
 					"${CMAKE_SOURCE_DIR}/tools/bake_battle_models.py"
 					${ground_inputs} ${stamp_inputs} VERBATIM)
 			target_sources(OpenApoc_Live3d PRIVATE tileview/live3d/battle.cpp
-				tileview/live3d/battletiles.cpp tileview/live3d/people.cpp tileview/groundgl.cpp
-				tileview/groundmesh.cpp tileview/groundfx.cpp tileview/groundlighting.cpp
+				tileview/live3d/effects.cpp
+				tileview/live3d/battletiles.cpp tileview/live3d/debris.cpp tileview/live3d/people.cpp tileview/groundgl.cpp
+				tileview/groundmesh.cpp tileview/groundlighting.cpp
 				tileview/groundmotion.cpp "${battle_out}/groundshaders.h"
 				"${battle_out}/groundart.h" "${battle_out}/unitshaders.h"
 				"${battle_out}/battlestamps.h")
 			set_source_files_properties(tileview/groundgl.cpp PROPERTIES COMPILE_DEFINITIONS GROUND_FX)
 		endif()
-		if(NOT APPLE AND EXISTS "${city_dir}/models/legacy-craft.glb")
+		if(NOT (APPLE OR WIN32) AND EXISTS "${city_dir}/models/legacy-craft.glb")
 			set(fleet "${CMAKE_CURRENT_BINARY_DIR}/cityfleet.h")
 			set(controls "${CMAKE_CURRENT_BINARY_DIR}/citycontrols.h")
 			set(baker "${CMAKE_SOURCE_DIR}/tools/bake_city_fleet.mjs")
@@ -357,13 +366,14 @@ if(CITY_RENDERER_JS)
 			target_compile_definitions(OpenApoc_GameUI PUBLIC CITY_FLIGHT)
 		endif()
 		set(ground_js "${city_dir}/ground/renderer.js")
-		if(NOT APPLE AND EXISTS "${ground_js}")
+		if(NOT (APPLE OR WIN32) AND EXISTS "${ground_js}")
 			set(ground_shaders "${CMAKE_CURRENT_BINARY_DIR}/groundshaders.h")
 			set(fx_art)
 			if(EXISTS "${city_dir}/ground/effects.js")
 				set(fx_art "${CMAKE_CURRENT_BINARY_DIR}/groundart.h")
 				list(APPEND shader_inputs "${city_dir}/ground/effects.js" "${city_dir}/ground/arms.js"
-					"${city_dir}/ground/battle.js" "${city_dir}/ground/looks.js" "${city_dir}/ground/lamps.js")
+					"${city_dir}/ground/battle.js" "${city_dir}/ground/looks.js" "${city_dir}/ground/lamps.js"
+					"${city_dir}/ground/strengths.js")
 				target_sources(OpenApoc_GameUI PRIVATE tileview/groundfx.cpp "${fx_art}")
 				target_compile_definitions(OpenApoc_GameUI INTERFACE GROUND_FX)
 				set_source_files_properties(tileview/groundgl.cpp PROPERTIES COMPILE_DEFINITIONS GROUND_FX)
@@ -375,7 +385,7 @@ if(CITY_RENDERER_JS)
 				tileview/groundmotion.cpp tileview/groundlighting.cpp "${ground_shaders}")
 			target_compile_definitions(OpenApoc_GameUI PUBLIC GROUND_GLES)
 		endif()
-		if(NOT APPLE)
+		if(NOT (APPLE OR WIN32))
 			target_include_directories(OpenApoc_GameUI PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 			target_link_libraries(OpenApoc_GameUI PRIVATE OpenGL::GLES3 OpenGL::EGL)
 			target_compile_definitions(OpenApoc_GameUI PUBLIC CITY_GLES)

@@ -79,7 +79,9 @@ def wound(m, fn, t, angle, high, tilt, wide=0.5, sides=9, depth=0.0):
         return rows
     lips = [ring(1.95, -0.25), ring(1.7, 0.22 * high ** 0.5), ring(1.25, 0.34 * high ** 0.5), ring(0.92, 0.2 * high ** 0.5)]
     m.grid(lips, VEIN, wrap=True, flip=True)
-    m.grid([ring(0.92, 0.2 * high ** 0.5), ring(0.5, 0.04 - depth), ring(0.02, 0.02 - depth)], GILL, wrap=True, flip=True)
+    throat = [ring(0.92, 0.2 * high ** 0.5), ring(0.5, 0.04 - depth), ring(0.02, 0.02 - depth)]
+    m.grid(throat, GILL, wrap=True, flip=True)
+    m.f(throat[-1][::-1], GILL)
 
 
 def digit(m, at, way, droop, long, r, bone, tip):
@@ -103,10 +105,11 @@ def build():
     for v in m.verts[first:]:
         for t, a in mouths:
             c = trunk(t, math.radians(a))[0]
-            r = math.hypot((v.x - c.x) / 1.5, (v.z - c.z) / 2.5) if (v.y - c.y) * c.y > -8 and v.y * c.y > 0 else 9
-            v.y -= math.copysign(1.4 * smoothstep(1.1, 0.0, r), c.y)
+            r = math.hypot((v.x - c.x) / 1.8, (v.z - c.z) / 3.3) if (v.y - c.y) * c.y > -8 and v.y * c.y > 0 else 9
+            v.y -= math.copysign(1.4 * smoothstep(1.1, 0.15, r), c.y)
     for t, a in mouths:
-        wound(m, trunk, t, a, 2.35, 0, wide=0.52, sides=22, depth=1.3)
+        # Keep the dark lining in front of the interpolated trunk, even at the lip corners.
+        wound(m, trunk, t, a, 2.35, 0, wide=0.52, sides=22, depth=0.32)
     for w in WOUNDS:
         wound(m, trunk, *w)
     for path in ([(6.6, 48), (5.6, 36), (4.9, 52), (4.2, 40), (3.3, 58), (2.6, 74), (2.2, 96), (2.6, 118), (2.0, 138)], [(2.6, 118), (3.4, 138), (4.2, 150)], [(5.6, 36), (5.0, 16), (4.2, 22)],

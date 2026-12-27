@@ -36,13 +36,21 @@ struct GroundMesh
 	{
 		Screen = 1,
 		Lamp = 2,
+		Spin = 4,
 		Clear = 5
+	};
+	// Of Spin: the point in its tile that it turns about, its axle, and its turns a second.
+	struct Turn
+	{
+		std::array<float, 3> pivot{}, axis{};
+		float rate = 0;
 	};
 	struct Moving
 	{
 		Motion motion;
 		float alpha; // of Clear
 		Batch batch;
+		Turn turn = {};
 	};
 	// Two RGBA pictures of a library model and their place on the layers.
 	struct Picture
@@ -67,8 +75,23 @@ struct GroundMesh
 	std::vector<uint16_t> coat;
 	std::vector<Picture> pictures;
 	int pictureSide = 0, pictureLayers = 0;
+	void releaseCoats()
+	{
+		std::vector<Picture>().swap(pictures);
+		std::vector<uint16_t>().swap(coat);
+	}
 	std::vector<std::array<uint16_t, 4>> instances, sprites;
 	std::vector<int> finishes, tops;
+	// What each texel of the atlas is made of, see materials/index.js of the web viewer. Empty
+	// leaves that to the colours. The panes have paint of their own then, and some floors speckles.
+	struct Pane
+	{
+		int x, y, width, height;
+		std::vector<Colour> paint;
+	};
+	std::vector<uint8_t> materials;
+	std::vector<Pane> panes;
+	std::vector<int> speckled;
 	// A live map: count up after changing the instances and batches.
 	uint64_t revision = 0;
 	// Parts between tiles, such as a sliding door. Like an instance, but not rounded.
@@ -78,7 +101,8 @@ struct GroundMesh
 		int start, count;
 	};
 	std::vector<Loose> loose;
-	std::vector<uint16_t> rearFinishes(const std::vector<int> &windows) const;
+	std::vector<uint16_t> rearFinishes(const std::vector<int> &windows,
+	                                   const std::vector<int> &linings) const;
 	static GroundMesh decode(const std::vector<uint8_t> &data, size_t layout);
 	bool visibleEffect(const GroundCamera &camera, Vec2<int> viewport, bool lift) const;
 	void drawMotion(const GroundCamera &camera, Vec2<int> viewport, Colour *pixels) const;
@@ -102,10 +126,13 @@ struct GroundCamera
 	const GroundFx *effects = nullptr;
 	bool lit = false;
 	bool spill = true;
+	// 0 by day to 1 after dark. Only maps under the open sky look different.
+	float night = 1;
 	// Called with the opaque scenery drawn and glass still to come. It may change any state
 	// but the frame buffer.
 	const std::function<void(const GroundStage &)> *actors = nullptr;
-	// The same after the glass, for whoever must not get lost behind the beam of a lift.
+	// The same after the beams of the lifts and before the glass, for whoever must not get lost
+	// behind a beam.
 	const std::function<void(const GroundStage &)> *riders = nullptr;
 };
 

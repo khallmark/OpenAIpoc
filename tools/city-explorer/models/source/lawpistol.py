@@ -35,7 +35,7 @@ def build():
         turned(m, [(y(356), r(15.5)), (y(px + 3), r(15.5)), (y(px), r(14.5)), (y(px), r(10.5)), (y(px + 1), r(9.5)), (y(px + 22), r(9.5)), (y(px + 22), 0)], BLACK, at=(0, 0, z(py)), sides=20)
         turned(m, [(y(px + 0.2), r(12.6)), (y(px - 1), r(12.2)), (y(px - 1), r(11.2)), (y(px + 0.2), r(10.8))], STEEL, at=(0, 0, z(py)), sides=20, ends=(False, False))
     # Front and rear sights are plain grey plates.
-    m.prism(P.outline([(366, 47), (370, 36), (384, 33), (392, 36), (396, 46)]), -r(2.2), r(2.2), SIGHT, bevel=0.02)
+    m.prism(P.outline([(366, 50), (370, 36), (384, 33), (392, 36), (396, 49)]), -r(2.2), r(2.2), SIGHT, bevel=0.02)
     m.prism(P.outline([(578, 58), (583, 44), (596, 41), (606, 47), (607, 60), (598, 68)]), -r(6), r(6), SIGHT, bevel=0.03)
 
     # Magazine: a slanted black box with a window onto the cartridges.

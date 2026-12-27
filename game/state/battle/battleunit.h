@@ -29,7 +29,12 @@
 // How far should unit spread information about seeing an enemy
 #define DISTANCE_TO_RELAY_VISIBLE_ENEMY_INFORMATION 5
 // How far does unit see
-#define VIEW_DISTANCE 20
+// TACP 0x73224: sight reaches 1200 at 48 to a tile, a Psimorph's 1800, and cloaking hides 600 of
+// it. See TileMap::findCollision for how it counts distance.
+#define VIEW_DISTANCE 25
+static const float VIEW_DISTANCE_PSIMORPH = 37.5f;
+static const float VIEW_DISTANCE_LOST_TO_CLOAK = 12.5f;
+static const int SPITTER_SENSE_DISTANCE = 32;
 // Base movement ticks consumption rate, this allows us to divide by 2,3,4,5,6,8,9,10,12,15,18,20..
 #define BASE_MOVETICKS_CONSUMPTION_RATE 360
 // Movement cost in TUs for walking movement to adjacent (non-diagonal) tile
@@ -38,16 +43,27 @@
 namespace OpenApoc
 {
 
-static const unsigned TICKS_REGEN_PER_TURN = TICKS_PER_TURN * 3;
-static const unsigned TICKS_PER_PSI_CHECK = TICKS_PER_SECOND / 2;
-// FIXME: Seems to correspond to vanilla behavior, but ensure it's right
-static const unsigned TICKS_PER_WOUND_EFFECT = TICKS_PER_TURN;
-static const unsigned TICKS_PER_ENZYME_EFFECT = TICKS_PER_SECOND / 9;
-static const unsigned TICKS_PER_FIRE_EFFECT = TICKS_PER_SECOND;
-// FIXME: Ensure correct
-static const unsigned TICKS_PER_LOWMORALE_STATE = TICKS_PER_TURN;
-// FIXME: Ensure correct
-static const unsigned LOWMORALE_CHECK_INTERVAL = TICKS_PER_TURN;
+// TACP FUN_000B8C50: turn based mode runs this long once every side has had its turn
+static const unsigned TICKS_PER_ROUND = vanillaTicks(400);
+// TACP 0x8885D: the counter runs from 18 down to 0
+static const unsigned TICKS_PER_PSI_CHECK = vanillaTicks(19);
+// Morale or stun that each check takes or deals
+static const int PSI_EFFECT = 8;
+// TACP 0x8A092: a turn is 400 units of time, of which a psionic attack spends 18 on each step
+static const int TIME_IN_TURN = 400;
+static const int PSI_TURN_FIRST_STEP = 17;
+static const int PSI_TURN_STEP = 18;
+// TACP 0x662A8 and 0xB8E2C
+static const unsigned TICKS_PER_WOUND_EFFECT = vanillaTicks(100);
+// TACP FUN_000A5498: real time to close one wound
+static const unsigned TICKS_PER_MEDIKIT_HEAL = vanillaTicks(150);
+static const int MEDIKIT_HEAL_HEALTH = 5;
+// TACP 0x66212 and 0xB8E0E
+static const unsigned TICKS_PER_ENZYME_EFFECT = vanillaTicks(6);
+static const int MAX_ENZYME_INTENSITY = 255;
+// TACP 0x6606F
+static const unsigned LOWMORALE_CHECK_INTERVAL = vanillaTicks(100);
+static const int LOW_MORALE = 30;
 // How frequently unit tracks its target
 static const unsigned LOS_CHECK_INTERVAL_TRACKING = TICKS_PER_SECOND / 4;
 // How many ticks to skip after weapon that was ready to fire could not fire
@@ -60,22 +76,11 @@ static const unsigned TICKS_TO_BRAINSUCK = TICKS_PER_SECOND * 2;
 // Chance out of 100 to be brainsucked
 static const int BRAINSUCK_CHANCE = 66;
 static const unsigned TICKS_SUPPRESS_SPOTTED_MESSAGES = TICKS_PER_TURN;
-// As per Yataka Shimaoka on forums, cloaking effect returns after 2 seconds of inaction.
-//
-// This is forum prior art with NO original-game basis, and that is now a searched-for negative
-// rather than an untested assumption: docs/original-game/findings/K1-cloak.md enumerated all 19
-// functions in TACP.EXE that read agent_general_data's type field and found three that merely
-// recognize type 0x0a (a UI icon picker, an AI scoring case, an AI order-preference check), none
-// of which implements concealment. Decisively, FUN_00066474 -- the per-unit tick dispatcher that
-// hosts Mind Shield's +30/cap 200 and the Disruptor Shield's charge regen -- has no case for
-// 0x0a at either hand slot. There is no tick site in the original that could carry a cloak
-// threshold, so there is no recovered value for this constant to be wrong about. Keep it, but do
-// not present it as recovered, and do not "correct" it toward the binary -- there is nothing
-// there to correct it toward.
-static const unsigned CLOAK_TICKS_REQUIRED_UNIT = TICKS_PER_SECOND * 2;
 // docs/original-game/findings/B3-G1-wounds-gadgets.md "Disruptor Shield", FUN_00057A04
 // (bound-file 0xB24A8): while worn, grants unit+0x256 (capacity) a flat +100.
 static const int DISRUPTOR_SHIELD_CAPACITY_BONUS = 100;
+// TACP.EXE v1.0 0x606E8
+static const int MAX_STUN_DAMAGE = 255;
 // Same finding, FUN_0005797C/FUN_00012D3C: the item's own charge field is reset to 100 on a
 // full recharge (bound: battle load only, see Battle::initBattle - not periodic).
 static const int DISRUPTOR_SHIELD_MAX_CHARGE = 100;
@@ -241,6 +246,8 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	unsigned int ticksAccumulatedToNextPsiCheck = 0;
 	// Map of units and attacks in progress against this unit
 	std::map<UString, PsiStatus> psiAttackers;
+	// Psi defence that a mind shield adds, or still adds after it left the hands
+	int mindShieldBonus = 0;
 
 	// Brainsucking
 
@@ -261,8 +268,10 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	BodyPart healingBodyPart = BodyPart::Body;
 	// Is using a medikit
 	bool isHealing = false;
-	// Ticks towards next wound damage or medikit heal application
+	// Ticks towards next wound damage
 	unsigned int woundTicksAccumulated = 0;
+	// Ticks towards closing the next wound with a medikit
+	unsigned int healingTicksAccumulated = 0;
 	// Ticks towards next regeneration of stats (psi, stamina, stun)
 	unsigned int regenTicksAccumulated = 0;
 	// Stun damage acquired
@@ -271,23 +280,18 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	unsigned int enzymeDebuffTicksAccumulated = 0;
 	// Enzyme debuff intensity remaining
 	int enzymeDebuffIntensity = 0;
-	// Ticks accumulated towards next fire hit
-	unsigned int fireDebuffTicksAccumulated = 0;
-	// Fire debuff intensity remaining
-	unsigned int fireDebuffTicksRemaining = 0;
+	// How fiercely this unit burns, on the scale of GameState::fireHazardPowerTable
+	int fireIntensity = 0;
 	// State of unit's morale
 	MoraleState moraleState = MoraleState::Normal;
-	// How much time unit has to spend in low morale state
-	unsigned int moraleStateTicksRemaining = 0;
 	// Ticks accumulated towards next morale check
 	unsigned int moraleTicksAccumulated = 0;
 	// TU at turn start (used to calculate percentage of TU)
 	int initialTU = 0;
 	// TU to reserve for shot
 	int reserveShotCost = 0;
-	// Stealth, increases each turn, set to 0 when taking action or no stealth in hand
-	// Unit is cloaked when this is >= CLOAK_TICKS_REQUIRED_UNIT
-	unsigned int cloakTicksAccumulated = 0;
+	// Whether the unit holds a cloaking field it can use
+	bool cloaked = false;
 	// Ticks until sound is emitted
 	int ticksUntillNextCry = 0;
 	// Disruptor Shield damage-absorption buffer (TACP unit+0x256, "capacity"). 0 when no shield
@@ -447,12 +451,13 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	bool hasLineToUnit(const sp<BattleUnit> unit, bool useLOS = false) const;
 	// Clear LOF means no friendly fire and no map part in between
 	// Clear LOS means nothing in between
-	bool hasLineToPosition(Vec3<float> targetPosition, bool useLOS = false) const;
+	bool hasLineToPosition(Vec3<float> targetPosition, bool useLOS = false,
+	                       const sp<BattleUnit> target = nullptr) const;
 
 	// Psi
 	// Mind Shield, TACP FUN_00066474 (B3-G1-wounds-gadgets.md): while a shield is held in either
-	// hand the unit's psi defence is min(base + 30, 200), re-applied every tick; it falls back to
-	// base once the shield leaves the hand. Passive and non-stacking.
+	// hand the unit's psi defence is min(base + 30, 200), set once a second; it falls back to base
+	// by one a second once the shield leaves the hand. Passive and non-stacking.
 	static int mindShieldPsiDefence(int base, bool shieldInHand);
 	bool hasMindShieldInHand() const;
 
@@ -475,7 +480,7 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	// unit that sees it, so the only definition (in battleunit.cpp) was unreachable from
 	// anywhere else and any caller elsewhere would have failed to link. Class statics both fix
 	// that and give tests/test_psionics.cpp a real seam onto the cost table - the precedent is
-	// TacticalAIVanilla::retreatChancePercent(), extracted for exactly the same reason.
+	// TacticalAIVanilla::withdrawChance(), extracted for exactly the same reason.
 	static int getPsiCost(PsiStatus status, bool attack = true);
 	// Get chance of psi attack going through psi defence
 	static int getPsiAttackChance(int psiAttack, int psiDefense, PsiStatus status,
@@ -490,10 +495,8 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	                    StateRef<AEquipmentType> item);
 	// Stop / break psi attack
 	void stopAttackPsi(GameState &state);
-	// Applies psi attack effects to this unit, returns false if attack must be terminated because
-	// of some failure
-	void applyPsiAttack(GameState &state, BattleUnit &attacker, PsiStatus status,
-	                    StateRef<AEquipmentType> item, bool impact);
+	// Return whether another unit controls this one with psionics
+	bool isPsiControlled() const;
 	// Change unit's owner (mind control)
 	void changeOwner(GameState &state, StateRef<Organisation> newOwner);
 
@@ -657,6 +660,7 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	// TU costs
 
 	// Get cost to pick up item from ground
+	int getPsiAttackTUCost() const;
 	int getPickupCost() const;
 	// Get cost to throw item
 	int getThrowCost() const;
@@ -697,6 +701,11 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 
 	// Unit state queries
 
+	bool hasWoundedLegs() const;
+	// Time units for a new turn
+	void restoreTU();
+	// Speed on the map, before running or crawling
+	int getMovementSpeed() const;
 	// Returns true if the unit is dead
 	bool isDead() const;
 	// Returns true if the unit is unconscious and not dead
@@ -716,6 +725,8 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	bool isThrowing() const;
 	// Whether unit is moving (has Goto Location queued)
 	bool isMoving() const;
+	// Return whether unit was told to leave by an exit
+	bool isWithdrawing() const;
 	// Whether unit is doing a specific mission (has it queued)
 	bool isDoing(BattleUnitMission::Type missionType) const;
 	// Return unit's general type
@@ -723,7 +734,9 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	// Whether unit is AI controlled
 	bool isAIControlled(GameState &state) const;
 	// Cloaked status
-	bool isCloaked() const;
+	bool isCloaked() const { return cloaked; }
+	// Return if unit sees unit
+	bool calculateVisionToUnit(GameState &state, BattleUnit &u);
 	// Unit's current AI type (can be modified by panic etc.)
 	AIType getAIType() const;
 
@@ -748,17 +761,21 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	Vec3<float> getThrownItemLocation() const;
 
 	// Determine body part hit
-	BodyPart determineBodyPartHit(StateRef<DamageType> damageType, Vec3<float> cposition,
-	                              Vec3<float> direction);
+	BodyPart determineBodyPartHit(GameState &state, Vec3<float> hitPosition) const;
+	// Explosions, fire and gas pick a part at random
+	BodyPart pickBlastBodyPart(GameState &state, const DamageType &damageType) const;
+	// Apply the part of an explosion that reaches this unit
+	void applyBlast(GameState &state, int power, StateRef<DamageType> damageType,
+	                StateRef<BattleUnit> attacker);
 
 	// Returns true if sound and doodad were handled by it
 	bool applyDamage(GameState &state, int power, StateRef<DamageType> damageType,
 	                 BodyPart bodyPart, DamageSource source,
 	                 StateRef<BattleUnit> attacker = nullptr);
 	// Apply damage directly (after all calculations)
-	void applyDamageDirect(GameState &state, int damage, bool generateFatalWounds,
-	                       BodyPart fatalWoundPart, int stunPower,
-	                       StateRef<BattleUnit> attacker = nullptr, bool violent = true);
+	void applyDamageDirect(GameState &state, int damage, bool fatalWound, BodyPart fatalWoundPart,
+	                       int stunPower, StateRef<BattleUnit> attacker = nullptr,
+	                       bool violent = true);
 	// Calculate chance of resisting psi-damage and apply damage to morale
 	void applyMoraleDamage(int moraleDamage, int psiAttackPower, GameState &state);
 
@@ -773,10 +790,14 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	// Request this unit give way to other unit
 	void requestGiveWay(const BattleUnit &requestor, const std::list<Vec3<int>> &plannedPath,
 	                    Vec3<int> pos);
+	void addEnzyme(GameState &state, int intensity);
+	// Burn, and suffer the smoke, gas or fire on this unit's tile. Once a second in real time.
+	void applyHazardContact(GameState &state);
+	// The same in turn based mode, for the time units spent
+	void spendTimeInHazard(GameState &state, int timeUnits);
+	void applyFireDamage(GameState &state, int power, StateRef<BattleUnit> attacker = nullptr);
 	// Apply enzyme to this unit
 	void applyEnzymeEffect(GameState &state);
-	// Spawn enzyme smoke on this unit
-	void spawnEnzymeSmoke(GameState &state);
 	// Send AgentEvent of specified type
 	// checkOwnership means event not set unless agent owned by player
 	// checkVisibility means event not sent unless agent seen by player
@@ -803,17 +824,22 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 
 	// Main update function
 	void update(GameState &state, unsigned int ticks);
-	// Update function for TB (called when unit's turn begins
+	// Update function for TB (called once every side has had its turn)
 	void updateTB(GameState &state);
 	// Updates unit's cloak status
-	void updateCloak(GameState &state, unsigned int ticks);
+	void updateCloak(GameState &state);
 	// Updates the Disruptor Shield's unit-level capacity/current buffer: grants/clears the
 	// worn-shield capacity bonus and regenerates current at TICKS_PER_DISRUPTOR_SHIELD_REGEN
 	void updateDisruptorShield(GameState &state, unsigned int ticks);
-	// Updates unit bleeding, debuffs and morale states
+	// Updates unit bleeding and debuffs
 	void updateStateAndStats(GameState &state, unsigned int ticks);
 	// Updates unit's morale
 	void updateMorale(GameState &state, unsigned int ticks);
+	// Starts, prolongs or ends panic. Real time and turn based mode use different numbers
+	void checkMorale(GameState &state, int highestRoll, int panicRecovery);
+	void endPanic(GameState &state);
+	// Fellow units lose heart when this one is lost, and its enemies gain some
+	void spreadMoraleForLoss(GameState &state);
 	// Updates unit's wounds and healing
 	void updateWoundsAndHealing(GameState &state, unsigned int ticks);
 	// Updates unit's regeneration
@@ -890,6 +916,9 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	// Start psi (internal function which actually does the attack)
 	bool startAttackPsiInternal(GameState &state, StateRef<BattleUnit> target, PsiStatus status,
 	                            StateRef<AEquipmentType> item);
+	// Pays the upkeep and applies the effect once. Returns false when there is no energy left.
+	bool sustainPsiAttack(GameState &state, int effect);
+	void endPsiAttacksOnThis(GameState &state);
 
 	// Calculate unit's vision to terrain
 	void calculateVisionToTerrain(GameState &state);
@@ -898,14 +927,14 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	void calculateVisionToLosBlocks(GameState &state, std::set<int> &discoveredBlocks,
 	                                std::set<int> &blocksToCheck);
 	// Calculate unit's vision to LBs using "shotgun" approach:
-	// Shoot 25 beams and include everything that was passed through into list of visible blocks
+	// Shoot 81 beams and include everything that was passed through into list of visible blocks
 	void calculateVisionToLosBlocksLazy(GameState &state, std::set<int> &discoveredBlocks);
 	// Calculate vision to every other unit
 	void calculateVisionToUnits(GameState &state);
-	// Return if unit sees unit
-	bool calculateVisionToUnit(GameState &state, BattleUnit &u);
 	// Return if target is within vision cone
 	bool isWithinVision(Vec3<int> pos);
+	// How many tiles away the unit can see other units
+	float getSightRange() const;
 
 	// Update unit's vision of other units and terrain
 	void refreshUnitVisibility(GameState &state);

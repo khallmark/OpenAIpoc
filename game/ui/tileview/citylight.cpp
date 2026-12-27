@@ -164,14 +164,6 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
     : occupancy(400 * 400 * 24), solids(400 * 400 * 24), lamps(400 * 400 * 4 * lampSlots),
       radiance(200 * 200 * 12 * 4)
 {
-	const auto inject = [&](Point p, Vec3<int> color)
-	{
-		if (p.x < 0 || p.y < 0 || p.z < 0 || p.x >= 3200 || p.y >= 3200 || p.z >= 192)
-			return;
-		auto texel = &radiance[(int(p.z) / 16 * 40000 + int(p.y) / 16 * 200 + int(p.x) / 16) * 4];
-		for (int i = 0; i < 3; i++)
-			texel[i] = std::max<int>(texel[i], color[i]);
-	};
 	const bool published = !mesh.scene.swatches.empty();
 	// On the alien map the last four lamp slots are 4x4 columns for local rays.
 	// Red is the highest solid surface, green the height of molten rock, blue its
@@ -200,6 +192,7 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 		// pole is far thinner than an 8-unit cell and must not block the open sky.
 		const bool lamp =
 		    !published && quads.size() == 11 && low == 2 && std::abs(high - 15.6) <= .01;
+		std::vector<std::pair<Point, Vec3<int>>> glow;
 		if (high - low >= 12 && item.radius >= 8)
 			fillSolid(solids, item, item.center.z + low);
 		double score = 0;
@@ -289,40 +282,26 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 				const int index = mesh.scene.atlas[size_t(v) * atlasWidth + u];
 				if (!index)
 					continue;
+				Vec3<int> color;
 				if (warm(day[index], dusk[index]))
-					inject(mid, {255, 145, 64});
+					color = {255, 145, 64};
 				else if (day[index].b - day[index].r >= 96)
-					inject(mid, {62, 109, 191});
+					color = {62, 109, 191};
+				else
+					continue;
+				if (lamp)
+					glow.emplace_back(mid, color);
+				else
+					inject(mid, color);
 			}
 		if (score > 0)
 			rooftops.push_back(roof);
 		if (!lamp)
 			continue;
 		const Point head = (item.world(quads[9].points[0]) + item.world(quads[9].points[2])) * .5;
-		const double x = head.x, y = head.y, z = item.center.z + 15;
-		inject({x, y, z - 8}, {200, 120, 50});
-		const int cx = int(x) / 8, cy = int(y) / 8;
-		// Each cell lists the lamps in reach, nearest first, so pools of light add up.
-		for (int j = std::max(0, cy - 5); j <= std::min(399, cy + 5); j++)
-			for (int i = std::max(0, cx - 5); i <= std::min(399, cx + 5); i++)
-			{
-				const double dx = x - 8 * i - 4, dy = y - 8 * j - 4, d = std::hypot(dx, dy);
-				// 35 units of light and the distance from a cell's center to its corner
-				if (d >= 41)
-					continue;
-				auto first = lamps.begin() + (j * 400 + i) * 4 * lampSlots;
-				const auto end = first + 4 * lampSlots;
-				auto slot = first;
-				while (slot != end && slot[3] >= 255 - d * 5)
-					slot += 4;
-				if (slot == end)
-					continue;
-				std::copy_backward(slot, end - 4, end);
-				slot[0] = uint8_t(clamp(128 + dx * 2, 0., 255.));
-				slot[1] = uint8_t(clamp(128 + dy * 2, 0., 255.));
-				slot[2] = uint8_t(z);
-				slot[3] = uint8_t(255 - d * 5);
-			}
+		const auto &p = item.center;
+		const int cell = int(p.x) / 32 + int(p.y) / 32 * 100 + int(p.z) / 16 * 10000;
+		lampSources.push_back({cell, {head.x, head.y, p.z + 15}, std::move(glow)});
 	}
 	const auto &flow = mesh.scene.flow;
 	const auto byte = [&](size_t p) { return std::stoi(flow.substr(p, 2), nullptr, 16); };
@@ -352,25 +331,9 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 				const int p = 2 * (x + 400 * y + 160000 * z);
 				radiance[4 * (x + y * 200 + z * 40000) + 3] = occupancy[p] | occupancy[p + 160000];
 			}
-	auto spread = radiance;
-	for (int step = 0; step < 4; step++)
-	{
-		const auto &from = step % 2 ? spread : radiance;
-		auto &to = step % 2 ? radiance : spread;
-		for (int z = 1; z < 11; z++)
-			for (int y = 1; y < 199; y++)
-				for (int x = 1; x < 199; x++)
-				{
-					const int i = 4 * (x + y * 200 + z * 40000);
-					const float weight = from[i + 3] ? .115f : .156f;
-					for (int k = i; k < i + 3; k++)
-						to[k] = uint8_t(std::max<float>(
-						    from[k],
-						    std::min(255.f, weight * (from[k - 4] + from[k + 4] + from[k - 800] +
-						                              from[k + 800] + from[k - 160000] +
-						                              from[k + 160000]))));
-				}
-	}
+	if (!lampSources.empty())
+		unlit = radiance;
+	illuminate();
 	std::vector<Kind> kinds;
 	if (published)
 	{
@@ -390,4 +353,87 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 	relief =
 	    reliefMap(mesh.scene.atlas, [&](uint8_t index) -> const Kind & { return kinds[index]; });
 }
+
+void CityLightMap::inject(Point p, Vec3<int> color)
+{
+	if (p.x < 0 || p.y < 0 || p.z < 0 || p.x >= 3200 || p.y >= 3200 || p.z >= 192)
+		return;
+	auto texel = &radiance[(int(p.z) / 16 * 40000 + int(p.y) / 16 * 200 + int(p.x) / 16) * 4];
+	for (int i = 0; i < 3; i++)
+		texel[i] = std::max<int>(texel[i], color[i]);
+}
+
+void CityLightMap::updateLamps(const std::vector<uint8_t> &gone)
+{
+	bool changed = false;
+	for (auto &lamp : lampSources)
+	{
+		const bool on = gone[lamp.cell] == 1;
+		changed |= on != lamp.on;
+		lamp.on = on;
+	}
+	if (changed)
+	{
+		radiance = unlit;
+		std::fill(lamps.begin(), lamps.end(), 0);
+		illuminate();
+		++lampRevision;
+	}
+}
+
+void CityLightMap::illuminate()
+{
+	for (const auto &lamp : lampSources)
+	{
+		if (!lamp.on)
+			continue;
+		const auto &head = lamp.head;
+		const double x = head.x, y = head.y, z = head.z;
+		inject({x, y, z - 8}, {200, 120, 50});
+		for (const auto &[at, color] : lamp.glow)
+			inject(at, color);
+		const int cx = int(x) / 8, cy = int(y) / 8;
+		// Each cell lists the lamps in reach, nearest first, so pools of light add up.
+		for (int j = std::max(0, cy - 5); j <= std::min(399, cy + 5); j++)
+			for (int i = std::max(0, cx - 5); i <= std::min(399, cx + 5); i++)
+			{
+				const double dx = x - 8 * i - 4, dy = y - 8 * j - 4, d = std::hypot(dx, dy);
+				// 35 units of light and the distance from a cell's center to its corner
+				if (d >= 41)
+					continue;
+				auto first = lamps.begin() + (j * 400 + i) * 4 * lampSlots;
+				const auto end = first + 4 * lampSlots;
+				auto slot = first;
+				while (slot != end && slot[3] >= 255 - d * 5)
+					slot += 4;
+				if (slot == end)
+					continue;
+				std::copy_backward(slot, end - 4, end);
+				slot[0] = uint8_t(clamp(128 + dx * 2, 0., 255.));
+				slot[1] = uint8_t(clamp(128 + dy * 2, 0., 255.));
+				slot[2] = uint8_t(z);
+				slot[3] = uint8_t(255 - d * 5);
+			}
+	}
+	auto spread = radiance;
+	for (int step = 0; step < 4; step++)
+	{
+		const auto &from = step % 2 ? spread : radiance;
+		auto &to = step % 2 ? radiance : spread;
+		for (int z = 1; z < 11; z++)
+			for (int y = 1; y < 199; y++)
+				for (int x = 1; x < 199; x++)
+				{
+					const int i = 4 * (x + y * 200 + z * 40000);
+					const float weight = from[i + 3] ? .115f : .156f;
+					for (int k = i; k < i + 3; k++)
+						to[k] = uint8_t(std::max<float>(
+						    from[k],
+						    std::min(255.f, weight * (from[k - 4] + from[k + 4] + from[k - 800] +
+						                              from[k + 800] + from[k - 160000] +
+						                              from[k + 160000]))));
+				}
+	}
+}
+
 } // namespace OpenApoc

@@ -293,6 +293,12 @@ class VehicleMission
 	// caller should stop without pathing further).
 	bool advanceMissionCounterOnArrival(GameState &state, Vehicle &v);
 	void updateTimer(unsigned ticks);
+	// FUN_00070cc0: puts an Overspawn on the ground below the craft, if it is open.
+	static bool dropOverspawn(GameState &state, Vehicle &v);
+	void updateRampage(GameState &state, Vehicle &v, unsigned int ticks);
+	bool planRampage(GameState &state, const Vehicle &v);
+	// Six animation steps of two frames each (0x3979b), a frame being 9 ticks
+	static constexpr unsigned int RAMPAGE_TICKS_PER_TILE = 108;
 	void takePositionNearPortal(GameState &state, Vehicle &v);
 	// UFO2P FUN_0003b724 @ VA 0x3B724 / file 0x2B723: zone_mode + scatter → tile XY.
 	static Vec2<int> computeIncursionSpawnXY(GameState &state, int baseX, int baseY, int zoneMode,
@@ -337,6 +343,11 @@ class VehicleMission
 	static VehicleMission patrol(GameState &state, Vehicle &v, bool home = false,
 	                             unsigned int counter = 10);
 	static VehicleMission teleport(GameState &state, Vehicle &v, Vec3<int> target = {-1, -1, -1});
+	// A Mothership takes an Overspawn to that place (UFO2P role 10).
+	static VehicleMission dropOverspawnAt(Vec3<int> target);
+	static VehicleMission rampage(GameState &state, const Vehicle &v);
+	// UFO2P FUN_00070e6c: the open ground nearest to a random place, or {-1, -1, -1}.
+	static Vec3<int> findOverspawnDropPoint(GameState &state, City &city);
 	static VehicleMission investigateBuilding(GameState &state, Vehicle &v,
 	                                          StateRef<Building> target,
 	                                          bool allowTeleporter = false);
@@ -364,6 +375,8 @@ class VehicleMission
 		DepartToSpace,
 		ArriveFromDimensionGate,
 		InvestigateBuilding,
+		DropOverspawn,
+		Rampage,
 	};
 
 	MissionType type = MissionType::GotoLocation;
@@ -386,7 +399,7 @@ class VehicleMission
 	StateRef<Vehicle> targetVehicle;
 	// FollowVehicle
 	std::list<StateRef<Vehicle>> targets;
-	// Snooze, SelfDestruct
+	// Snooze, SelfDestruct. Rampage: until the tile in its way gives in
 	unsigned int timeToSnooze = 0;
 	// RecoverVehicle, InfiltrateSubvert, Patrol: waypoints
 	// AttackBuilding: UFO_mission_data +0x1B / vehicle +0x171 (see attackBuilding()

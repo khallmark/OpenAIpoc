@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <glm/common.hpp>
 #include <iterator>
 #include <map>
 #include <tuple>
@@ -21,7 +22,7 @@ struct GroundGL::State : ExplorerGL
 	int resolution = 1536, samples = 4;
 	GLuint program = 0, caster = 0, shadow = 0, instances = 0, sprites = 0;
 	GLuint flux = 0, backdrop = 0, saved = 0;
-	std::tuple<int, int, double, double, double, double, double, int, bool, bool, int, bool>
+	std::tuple<int, int, double, double, double, double, double, int, bool, bool, int, bool, float>
 	    savedView{};
 	std::tuple<int, bool, bool> shadowKey{-1, false, false};
 
@@ -34,7 +35,7 @@ struct GroundGL::State : ExplorerGL
 	};
 	std::vector<Lift> lifts;
 	Vec2<int> sceneSize{};
-	GLuint targets[3]{}, sceneResolve = 0;
+	GLuint targets[4]{}, sceneResolve = 0;
 	GLuint skyFrame = 0, skyTexture = 0;
 	bool skyReady = false;
 	GLuint halo = 0, haloBuffer = 0, haloVAO = 0;
@@ -66,8 +67,43 @@ struct GroundGL::State : ExplorerGL
 		glBindBuffer(GL_ARRAY_BUFFER, instances);
 		lightsReady = true;
 	}
-	static constexpr GLenum colors[] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+	static constexpr GLenum colors[] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1,
+	                                    GL_COLOR_ATTACHMENT2};
+	// Named materials also write how each pixel shines, for the shots that light it later.
+	bool named = false;
+	int outputs() const { return named ? 3 : 2; }
+	std::string rich(const char *source) const
+	{
+		std::string text = source, version = "#version 300 es";
+		if (named)
+			text.replace(text.find(version), version.size(), surfaceHeader);
+		return text;
+	}
 	int profile = 0;
+	GroundRig rig = groundRigs[0];
+	float night = -1;
+	// Light the map for this hour: groundRigs after dark, groundDayRigs by day.
+	void setNight(float now)
+	{
+		if (night == now)
+			return;
+		night = now;
+		const auto &day = groundDayRigs[profile], &dark = groundRigs[profile];
+		rig = dark;
+		rig.night = glm::mix(day.night, dark.night, now);
+		for (auto part : {&GroundRig::sky, &GroundRig::room, &GroundRig::key, &GroundRig::fog,
+		                  &GroundRig::skyColor})
+			for (int i = 0; i < 3; i++)
+				(rig.*part)[i] = glm::mix((day.*part)[i], (dark.*part)[i], now);
+		glUseProgram(composite);
+		glUniform3fv(glGetUniformLocation(composite, "fogColor"), 1, rig.fog);
+		glUniform3fv(glGetUniformLocation(composite, "skyColor"), 1, rig.skyColor);
+		glUseProgram(program);
+		glUniform3fv(glGetUniformLocation(program, "skyLight"), 1, rig.sky);
+		glUniform3fv(glGetUniformLocation(program, "roomLight"), 1, rig.room);
+		glUniform3fv(glGetUniformLocation(program, "keyLight"), 1, rig.key);
+		glUniform1f(glGetUniformLocation(program, "night"), rig.night);
+	}
 
 	GLuint rears = 0, glassFrame = 0, glassDepth[2]{};
 	struct Pane
@@ -84,11 +120,14 @@ struct GroundGL::State : ExplorerGL
 	std::vector<uint16_t> finishes(const GroundMesh &map) const
 	{
 		int set = std::atoi(map.tileset.c_str());
-		std::vector<int> windows;
+		std::vector<int> windows, linings;
 		for (auto &row : paneIds)
 			if (row[0] == set)
 				windows.push_back(row[1]);
-		return map.rearFinishes(windows);
+		for (auto &row : liningIds)
+			if (row[0] == set)
+				linings.push_back(row[1]);
+		return map.rearFinishes(windows, linings);
 	}
 
 	void initGlass(const GroundMesh &map)
@@ -348,7 +387,8 @@ struct GroundGL::State : ExplorerGL
 			double target = leaf ? 90 : metal ? 176 : glass ? 134 : 141;
 			double gain = pow(target / (mean + 15), glass ? .22 : leaf ? .32 : metal ? .4 : .54);
 			pixels[i] = {byte(128 + slope * (l - r)), byte(128 + slope * (u - d)),
-			             byte(128 * std::clamp(gain, .72, 1.65)), 0};
+			             byte(128 * std::clamp(gain, .72, 1.65)),
+			             named ? map.materials[i] : uint8_t(0)};
 		}
 		GLuint texture;
 		glGenTextures(1, &texture);
@@ -362,58 +402,55 @@ struct GroundGL::State : ExplorerGL
 		glActiveTexture(GL_TEXTURE0);
 	}
 
+	// The scene's colour, normals, depth and, with named materials, its shine.
+	static GLenum place(int i) { return i == 2 ? GL_DEPTH_ATTACHMENT : colors[i == 3 ? 2 : i]; }
+	static int unit(int i) { return i == 3 ? 15 : 2 + i; }
+
 	bool initScene(const GroundMesh &map)
 	{
-		composite = link(fullScreen, compositeFragment);
+		composite = link(fullScreen, rich(compositeFragment).c_str());
 		if (!composite)
 			return false;
 		glUseProgram(composite);
 		glUniform1i(glGetUniformLocation(composite, "windows"), 7);
 		glUniform1i(glGetUniformLocation(composite, "nearbyWalls"), 10);
+		glUniform1i(glGetUniformLocation(composite, "traits"), 15);
 		glUniform1i(glGetUniformLocation(composite, "steps"), resolution == 1024 ? 8 : 14);
 		glGenFramebuffers(1, &scene);
 		glBindFramebuffer(GL_FRAMEBUFFER, scene);
 		if (samples)
 		{
-			glGenRenderbuffers(3, targets);
-			for (int i = 0; i < 3; ++i)
+			glGenRenderbuffers(outputs() + 1, targets);
+			for (int i = 0; i <= outputs(); ++i)
 			{
 				glBindRenderbuffer(GL_RENDERBUFFER, targets[i]);
-				glFramebufferRenderbuffer(GL_FRAMEBUFFER, i == 2 ? GL_DEPTH_ATTACHMENT : colors[i],
-				                          GL_RENDERBUFFER, targets[i]);
+				glFramebufferRenderbuffer(GL_FRAMEBUFFER, place(i), GL_RENDERBUFFER, targets[i]);
 			}
-			glDrawBuffers(2, colors);
+			glDrawBuffers(outputs(), colors);
 			glGenFramebuffers(1, &sceneResolve);
 			glBindFramebuffer(GL_FRAMEBUFFER, sceneResolve);
 		}
-		glDrawBuffers(2, colors);
+		glDrawBuffers(outputs(), colors);
 		int i = 0;
-		for (auto name : {"image", "normals", "sceneDepth"})
+		for (auto name : {"image", "normals", "sceneDepth", "traits"})
 		{
+			if (i > outputs())
+				break;
 			GLuint texture;
 			glGenTextures(1, &texture);
-			glActiveTexture(GL_TEXTURE2 + i);
+			glActiveTexture(GL_TEXTURE0 + unit(i));
 			glBindTexture(GL_TEXTURE_2D, texture);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-			glFramebufferTexture2D(GL_FRAMEBUFFER, i == 2 ? GL_DEPTH_ATTACHMENT : colors[i],
-			                       GL_TEXTURE_2D, texture, 0);
-			glUniform1i(glGetUniformLocation(composite, name), 2 + i++);
+			glFramebufferTexture2D(GL_FRAMEBUFFER, place(i), GL_TEXTURE_2D, texture, 0);
+			glUniform1i(glGetUniformLocation(composite, name), unit(i++));
 		}
 		trackLifts(map, map.instances);
 		int n = std::atoi(map.tileset.c_str());
 		profile = n == 37 ? 1 : n >= 39 && n <= 48 ? 2 : n >= 51 ? 3 : n == 11 || n == 28 ? 0 : 4;
-		const auto &rig = groundRigs[profile];
 		glUniform1i(glGetUniformLocation(composite, "profile"), profile);
-		glUniform3fv(glGetUniformLocation(composite, "fogColor"), 1, rig.fog);
-		glUniform3fv(glGetUniformLocation(composite, "skyColor"), 1, rig.skyColor);
-		glUniform2fv(glGetUniformLocation(composite, "fog"), 1, rig.haze);
 		glUseProgram(program);
 		glUniform1i(glGetUniformLocation(program, "profile"), profile);
-		glUniform3fv(glGetUniformLocation(program, "skyLight"), 1, rig.sky);
-		glUniform3fv(glGetUniformLocation(program, "roomLight"), 1, rig.room);
-		glUniform3fv(glGetUniformLocation(program, "keyLight"), 1, rig.key);
-		glUniform1f(glGetUniformLocation(program, "night"), rig.night);
 		glUniform1f(glGetUniformLocation(program, "glow"), 1);
 		glUniform1i(glGetUniformLocation(program, "materials"), 5);
 		glUniform1i(glGetUniformLocation(program, "skyDepth"), 6);
@@ -527,7 +564,7 @@ struct GroundGL::State : ExplorerGL
 				glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, viewport.x, viewport.y, 0,
 				             GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, nullptr);
 			}
-			for (int i = 0; i < 3; ++i)
+			for (int i = 0; i <= outputs(); ++i)
 			{
 				if (samples)
 				{
@@ -536,7 +573,7 @@ struct GroundGL::State : ExplorerGL
 					                                 i == 2 ? GL_DEPTH_COMPONENT24 : GL_RGBA8,
 					                                 viewport.x, viewport.y);
 				}
-				glActiveTexture(GL_TEXTURE2 + i);
+				glActiveTexture(GL_TEXTURE0 + unit(i));
 				glTexImage2D(GL_TEXTURE_2D, 0, i == 2 ? GL_DEPTH_COMPONENT24 : GL_RGBA8, viewport.x,
 				             viewport.y, 0, i == 2 ? GL_DEPTH_COMPONENT : GL_RGBA,
 				             i == 2 ? GL_UNSIGNED_INT : GL_UNSIGNED_BYTE, nullptr);
@@ -582,15 +619,36 @@ struct GroundGL::State : ExplorerGL
 	{
 		glDisable(GL_SCISSOR_TEST);
 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneResolve);
-		const GLenum normals[] = {GL_NONE, GL_COLOR_ATTACHMENT1};
-		for (int i : {0, 1})
+		for (int i = 0; i < outputs(); i++)
 		{
+			GLenum only[] = {GL_NONE, GL_NONE, GL_NONE};
+			only[i] = colors[i];
 			glReadBuffer(colors[i]);
-			glDrawBuffers(i + 1, i ? normals : colors);
+			glDrawBuffers(i + 1, only);
 			glBlitFramebuffer(0, 0, viewport.x, viewport.y, 0, 0, viewport.x, viewport.y,
 			                  GL_COLOR_BUFFER_BIT | (i ? 0 : GL_DEPTH_BUFFER_BIT), GL_NEAREST);
 		}
-		glDrawBuffers(2, colors);
+		glDrawBuffers(outputs(), colors);
+	}
+
+	// Green and blue of a lift's field. People Tubes paints it in one plain green.
+	static Vec2<float> liftInk(const GroundMesh &map, double pulse)
+	{
+		if (map.tileset == "35TUBES")
+			return {151 / 255.f, 0.f};
+		return {float((101 + 122 * pulse) / 255), float((182 - 81 * pulse) / 255)};
+	}
+
+	// Depth of the nearest corner of the map: haze grows with the distance from it
+	static float front(const GroundMesh &map, const GroundCamera &c)
+	{
+		return 12 * sqrt(2.) * (map.size.x * fabs(cos(c.yaw)) + map.size.y * fabs(sin(c.yaw)));
+	}
+	// The same as hazeOver in the viewer's renderer.js. A map of more than about sixty tiles is
+	// no thicker at its far corner, or the middle of a base would lie in the dark.
+	float haze(const GroundMesh &map, const GroundCamera &c) const
+	{
+		return rig.haze[0] * std::min(1.f, 1400 / front(map, c));
 	}
 
 	void compose(const GroundMesh &map, const GroundCamera &c, int cut, bool emit, double pulse)
@@ -608,19 +666,18 @@ struct GroundGL::State : ExplorerGL
 		glUniform1f(glGetUniformLocation(composite, "splitPixel"), cut);
 		glUniform1i(glGetUniformLocation(composite, "weather"), c.lit);
 		glUniform1f(glGetUniformLocation(composite, "time"), std::max(0., c.milliseconds) / 1000);
-		glUniform1f(glGetUniformLocation(composite, "front"),
-		            12 * sqrt(2.) *
-		                (map.size.x * fabs(cos(c.yaw)) + map.size.y * fabs(sin(c.yaw))));
+		glUniform1f(glGetUniformLocation(composite, "front"), front(map, c));
+		glUniform2f(glGetUniformLocation(composite, "fog"), haze(map, c), rig.haze[1]);
 		auto light = glGetUniformLocation(composite, "light");
 		if (c.lit && c.spill && emit)
 		{
 			double power = 1.6 * (.8 + .5 * pulse);
-			glUniform3f(light, .015 * power, (101 + 122 * pulse) / 255 * power,
-			            ((182 - 81 * pulse) / 255 + .18) * power);
+			auto ink = liftInk(map, pulse);
+			glUniform3f(light, .015 * power, ink.x * power, (ink.y ? ink.y + .18 : 0) * power);
 		}
 		else
 		{
-			auto &bio = groundRigs[profile].bio;
+			auto &bio = rig.bio;
 			double power = c.lit ? .9 : 0.;
 			glUniform3f(light, bio[0] * power, bio[1] * power, bio[2] * power);
 		}
@@ -718,7 +775,14 @@ struct GroundGL::State : ExplorerGL
 		}
 	}
 
-	void overlay(const GroundMesh &map, const GroundCamera &camera, const GroundFx &fx, bool opaque)
+	enum class Overlay
+	{
+		Opaque,
+		BehindCloaks,
+		Effects
+	};
+	void overlay(const GroundMesh &map, const GroundCamera &camera, const GroundFx &fx,
+	             Overlay layer)
 	{
 		auto run = [&](const Pass &pass, const std::vector<float> &values, GLenum mode)
 		{
@@ -733,7 +797,7 @@ struct GroundGL::State : ExplorerGL
 			             GL_STREAM_DRAW);
 			glDrawArraysInstanced(mode, 0, pass.vertices, values.size() / pass.stride);
 		};
-		if (opaque)
+		if (layer == Overlay::Opaque)
 		{
 			for (size_t i = 0; i < fx.suits.size(); i++)
 				run(suits[i], fx.suits[i], GL_TRIANGLES);
@@ -744,8 +808,21 @@ struct GroundGL::State : ExplorerGL
 			glDepthMask(GL_FALSE);
 			glEnable(GL_BLEND);
 			glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-			run(particles, fx.sprites, GL_TRIANGLE_STRIP);
-			run(beams, fx.beams, GL_TRIANGLE_STRIP);
+			if (layer == Overlay::Effects)
+				run(particles, fx.sprites, GL_TRIANGLE_STRIP);
+			if (layer == Overlay::Effects && fx.cloakOpacity)
+			{
+				// The cloak dimmed the whole line. Restore its lost light only on the
+				// silhouette and only where the tracer passes in front of the cloak.
+				glEnable(GL_STENCIL_TEST);
+				glStencilFunc(GL_EQUAL, 1, 1);
+				glBlendColor(0, 0, 0, fx.cloakOpacity);
+				glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE);
+				run(beams, fx.beams, GL_TRIANGLE_STRIP);
+				glDisable(GL_STENCIL_TEST);
+			}
+			else
+				run(beams, fx.beams, GL_TRIANGLE_STRIP);
 			glDisable(GL_BLEND);
 			glDepthMask(GL_TRUE);
 		}
@@ -802,7 +879,12 @@ struct GroundGL::State : ExplorerGL
 			samples = std::min(4, maximum);
 		}
 		caster = link(groundVertex, groundShadow);
+#ifdef GROUND_COMPOSITE
+		named = map.materials.size() == map.atlas.size() && *surfaceHeader;
+		program = link(groundVertex, rich(groundFragment).c_str());
+#else
 		program = link(groundVertex, groundFragment);
+#endif
 		if (!program || !caster)
 			return false;
 #ifdef GROUND_COMPOSITE
@@ -896,6 +978,19 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, map.atlasSize.x, map.atlasSize.y, 0, GL_RGBA,
 		             GL_UNSIGNED_BYTE, map.atlas.data());
+#ifdef GROUND_COMPOSITE
+		if (named)
+		{
+			for (const auto &p : map.panes)
+				glTexSubImage2D(GL_TEXTURE_2D, 0, p.x, p.y, p.width, p.height, GL_RGBA,
+				                GL_UNSIGNED_BYTE, p.paint.data());
+			GLuint speckled[8]{};
+			for (int i : map.speckled)
+				if (i >= 0 && i < 256)
+					speckled[i >> 5] |= 1u << (i & 31);
+			glUniform4uiv(glGetUniformLocation(program, "speckled"), 2, speckled);
+		}
+#endif
 		glGenerateMipmap(GL_TEXTURE_2D);
 		upload(map.vertices);
 		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 32, nullptr);
@@ -996,6 +1091,44 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 	}
 
 #ifdef GROUND_COMPOSITE
+#ifdef GROUND_FX
+	// Whole parts on their way down. The cached scene has let go of them.
+	void falling(const GroundMesh &map, const GroundCamera &camera, const GroundFx &fx)
+	{
+		if (fx.falling.empty())
+			return;
+		const auto rear = finishes(map);
+		const auto metal = glGetUniformLocation(program, "metal");
+		glDisableVertexAttribArray(2);
+		glDisableVertexAttribArray(4);
+		for (auto [part, down] : fx.falling)
+		{
+			const auto &cell = map.instances[part];
+			const float z = cell[2] - down / 20;
+			if (z > camera.level - 1 || (camera.solo && z < camera.level - 1))
+				continue;
+			glVertexAttrib4f(2, cell[0], cell[1], z, cell[3]);
+			glVertexAttrib1f(4, rear[part]);
+			auto draw = [&](const GroundMesh::Batch &b)
+			{
+				if (!b.count || part < b.offset / 8 || part >= b.offset / 8 + b.copies)
+					return;
+				glUniform1i(metal, b.effect == "bronze" ? 1 : b.effect == "gilt" ? 2 : 0);
+				glDrawArrays(GL_TRIANGLES, b.start, b.count);
+			};
+			for (const auto &b : map.batches)
+				if (!b.glass && b.effect != "joined")
+					draw(b);
+			for (const auto &p : panes)
+				if (!p.shell)
+					draw(p.batch);
+		}
+		glUniform1i(metal, 0);
+		glEnableVertexAttribArray(2);
+		glEnableVertexAttribArray(4);
+	}
+#endif
+
 	void moving(const GroundMesh &map, const GroundCamera &camera)
 	{
 		if (map.moving.empty())
@@ -1003,7 +1136,12 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		const auto effect = glGetUniformLocation(program, "effect");
 		glUniform1f(glGetUniformLocation(program, "clock"),
 		            fmod(std::max(0., camera.milliseconds) / 1000, 1000));
-		for (auto kind : {GroundMesh::Screen, GroundMesh::Lamp, GroundMesh::Clear})
+		const auto pivot = glGetUniformLocation(program, "pivot"),
+		           axle = glGetUniformLocation(program, "axle"),
+		           spin = glGetUniformLocation(program, "spin");
+		const double seconds = std::max(0., camera.milliseconds) / 1000;
+		for (auto kind :
+		     {GroundMesh::Spin, GroundMesh::Screen, GroundMesh::Lamp, GroundMesh::Clear})
 		{
 			glUniform1i(effect, kind);
 			if (kind == GroundMesh::Clear)
@@ -1012,15 +1150,28 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 				glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 				glDepthMask(false);
 			}
-			for (const auto &[motion, alpha, b] : map.moving)
+			for (const auto &[motion, alpha, b, turn] : map.moving)
 			{
 				if (motion != kind || b.floor >= camera.level ||
 				    (camera.solo && b.floor != camera.level - 1))
 					continue;
 				if (kind == GroundMesh::Clear)
 					glUniform1f(glGetUniformLocation(program, "paneAlpha"), alpha);
+				if (kind == GroundMesh::Spin)
+				{
+					glUniform3fv(pivot, 1, turn.pivot.data());
+					glUniform3fv(axle, 1, turn.axis.data());
+					glUniform1f(spin, float(fmod(seconds * turn.rate, 1.) * 2 * acos(-1.)));
+				}
 				placement(b.offset);
 				glDrawArraysInstanced(GL_TRIANGLES, b.start, b.count, b.copies);
+			}
+			if (kind == GroundMesh::Spin)
+			{
+				// Back to the lift rotors' own, which nothing else sets again.
+				glUniform1f(spin, 0);
+				glUniform3f(pivot, 24, 24, 0);
+				glUniform3f(axle, 0, 0, 1);
 			}
 		}
 		glUniform1i(effect, 0);
@@ -1051,14 +1202,15 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 #endif
 			relight(map, cells);
 		}
+		setNight(camera.night);
 		glUniform1i(glGetUniformLocation(program, "animated"), 0);
 		emit = beginScene(map, camera);
 #endif
 		bool animate = flux && camera.milliseconds >= 0 &&
 		               (emit || map.visibleEffect(camera, viewport, false));
-		auto pose =
-		    std::make_tuple(w, h, camera.yaw, camera.pitch, camera.zoom, camera.pan.x, camera.pan.y,
-		                    camera.level, camera.solo, camera.walls, cut, camera.spill);
+		auto pose = std::make_tuple(w, h, camera.yaw, camera.pitch, camera.zoom, camera.pan.x,
+		                            camera.pan.y, camera.level, camera.solo, camera.walls, cut,
+		                            camera.spill, camera.night);
 		bool cache = composite ? !camera.mesh && cut < w && camera.lit : animate && !camera.effects;
 		bool reuse = cache && pose == savedView;
 		savedView = cache ? pose : decltype(pose){};
@@ -1144,10 +1296,7 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		}
 #ifdef GROUND_COMPOSITE
 		const auto stage = [&]() -> GroundStage
-		{
-			const auto &rig = groundRigs[profile];
-			return {rig.sky, rig.room, rig.key, rig.fog, camera.lit ? rig.haze[0] : 0};
-		};
+		{ return {rig.sky, rig.room, rig.key, rig.fog, camera.lit ? haze(map, camera) : 0}; };
 #endif
 		double phase = animate ? fmod(camera.milliseconds, 2000.) / 2000. : .28;
 		double pulse = .5 - .5 * cos(phase * 2 * acos(-1.));
@@ -1169,12 +1318,15 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 #ifdef GROUND_FX
 		// Glass must test against solid actors and debris, including on a cached frame.
 		if (camera.effects && opaqueBeforeGlass)
-			overlay(map, camera, fx, true);
+			overlay(map, camera, fx, Overlay::Opaque);
 #endif
 #ifdef GROUND_COMPOSITE
 		glUniform1i(glGetUniformLocation(program, "animated"), 1);
 		glUniform1i(glGetUniformLocation(program, "metal"), 0);
 		glUniform1i(glGetUniformLocation(program, "decal"), 0);
+#ifdef GROUND_FX
+		falling(map, camera, fx);
+#endif
 		if (!camera.mesh)
 			moving(map, camera);
 		glUniform1f(glGetUniformLocation(program, "spin"),
@@ -1186,6 +1338,8 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 			placement(span.slot * 8);
 			glDrawArraysInstanced(GL_TRIANGLES, map.rotorStart, map.rotorCount, 1);
 		}
+		// Only the rotors turn. A door or a falling part drawn next keeps its own place.
+		glUniform1f(glGetUniformLocation(program, "spin"), 0);
 		if (!map.loose.empty())
 		{
 			glDisableVertexAttribArray(2);
@@ -1199,7 +1353,6 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 			glEnableVertexAttribArray(2);
 			glEnableVertexAttribArray(4);
 		}
-		glUniform1f(glGetUniformLocation(program, "spin"), 0);
 		if (camera.lit && !camera.mesh && haloCount)
 		{
 			glUseProgram(halo);
@@ -1222,8 +1375,8 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		auto field = [&](GLuint pass)
 		{
 			glUniform1f(glGetUniformLocation(pass, "phase"), phase);
-			glUniform2f(glGetUniformLocation(pass, "liftColor"), (101 + 122 * pulse) / 255,
-			            (182 - 81 * pulse) / 255);
+			auto ink = liftInk(map, pulse);
+			glUniform2f(glGetUniformLocation(pass, "liftColor"), ink.x, ink.y);
 		};
 		field(program);
 		glEnable(GL_BLEND);
@@ -1262,13 +1415,33 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 			glUseProgram(program);
 		}
 #ifdef GROUND_COMPOSITE
+		if (camera.riders)
+		{
+			// Over the beam and under the glass, which must still tint whoever is behind it.
+			GLint blend[4];
+			const GLenum sides[] = {GL_BLEND_SRC_RGB, GL_BLEND_DST_RGB, GL_BLEND_SRC_ALPHA,
+			                        GL_BLEND_DST_ALPHA};
+			for (int i = 0; i < 4; i++)
+				glGetIntegerv(sides[i], &blend[i]);
+#ifdef GROUND_FX
+			// Test against walls and solid actors before the cloak writes its own depth.
+			if (fx.cloakOpacity)
+				overlay(map, camera, fx, Overlay::BehindCloaks);
+#endif
+			(*camera.riders)(stage());
+			glBindVertexArray(0);
+			glBindBuffer(GL_ARRAY_BUFFER, instances);
+			glActiveTexture(GL_TEXTURE0);
+			glUseProgram(program);
+			glEnable(GL_BLEND);
+			glBlendFuncSeparate(blend[0], blend[1], blend[2], blend[3]);
+			glDepthMask(camera.mesh);
+		}
 		if (camera.mesh)
 			parts(program, map, camera, true);
 		else
 			glassLayers(map, camera);
 		glUniform1i(glGetUniformLocation(program, "glazing"), 0);
-		if (camera.riders)
-			(*camera.riders)(stage());
 #endif
 		glDepthMask(GL_TRUE);
 		glDisable(GL_BLEND);
@@ -1276,8 +1449,8 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		if (camera.effects)
 		{
 			if (!opaqueBeforeGlass)
-				overlay(map, camera, fx, true);
-			overlay(map, camera, fx, false);
+				overlay(map, camera, fx, Overlay::Opaque);
+			overlay(map, camera, fx, Overlay::Effects);
 		}
 #endif
 	}

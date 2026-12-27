@@ -38,6 +38,7 @@
 #include "game/state/rules/battle/battlemapparttype.h"
 #include "game/state/rules/battle/damage.h"
 #include "game/state/rules/city/facilitytype.h"
+#include "game/state/savemanager.h"
 #include "game/state/shared/aequipment.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/tileobject_battlehazard.h"
@@ -51,6 +52,7 @@
 #include "game/ui/general/messagebox.h"
 #include "game/ui/general/messagelogscreen.h"
 #include "game/ui/general/savemenu.h"
+#include "game/ui/tileview/tour.h"
 #include "library/sp.h"
 #include "library/strings_format.h"
 #include <algorithm>
@@ -1398,6 +1400,8 @@ void BattleView::render()
 	{
 		return;
 	}
+	if (Tour::running())
+		return Tour::render();
 
 	baseForm->render();
 	debugOverlay->render();
@@ -1627,16 +1631,243 @@ void BattleView::registerBattleViewIntrospection()
 			    return format("size={0},{1},{2}", battle.map->size.x, battle.map->size.y,
 			                  battle.map->size.z);
 		    }
+		    // The "Units Lost" the abort box would show now.
+		    if (gameState && gameState->current_battle && q == "battle_abort")
+		    {
+			    auto &battle = *gameState->current_battle;
+			    return format("lost={0}",
+			                  battle.killStrandedUnits(*gameState, battle.currentPlayer, true));
+		    }
+		    // What the squad panel shows for each soldier, plus the hostiles in sight. A driver
+		    // that pauses to give orders decides from this one reply. Hidden hostiles stay out.
+		    if (gameState && gameState->current_battle && q == "battle_squad")
+		    {
+			    const auto &battle = *gameState->current_battle;
+			    const auto player = battle.currentPlayer;
+			    UString mine, foes;
+			    for (const auto &entry : battle.units)
+			    {
+				    const auto &unit = entry.second;
+				    if (!unit || !unit->tileObject || !unit->isConscious() || unit->retreated)
+				    {
+					    continue;
+				    }
+				    const Vec3<int> at = unit->position;
+				    if (unit->owner != player)
+				    {
+					    const auto seen = battle.visibleUnits.find(player);
+					    if (unit->owner->isRelatedTo(player) != Organisation::Relation::Hostile ||
+					        seen == battle.visibleUnits.end() ||
+					        !seen->second.count({&*gameState, unit->id}))
+					    {
+						    continue;
+					    }
+					    foes += format("{0}{1}:{2},{3},{4}:kind={5}:large={6}:fly={7}",
+					                   foes.empty() ? "" : ";", unit->id, at.x, at.y, at.z,
+					                   unit->agent->type.id, unit->isLarge() ? 1 : 0,
+					                   unit->canFly() ? 1 : 0);
+					    continue;
+				    }
+				    // The loaded weapon in hand, spare clips for it and grenades carried.
+				    UString gun = "-";
+				    int rounds = 0, clips = 0;
+				    for (const auto slot :
+				         {EquipmentSlotType::RightHand, EquipmentSlotType::LeftHand})
+				    {
+					    const auto item = unit->agent->getFirstItemInSlot(slot);
+					    if (item && item->type->type == AEquipmentType::Type::Weapon && gun == "-")
+					    {
+						    gun = item->type.id;
+						    rounds = item->ammo;
+						    for (const auto &spare : unit->agent->equipment)
+						    {
+							    clips += item->type->ammo_types.count(spare->type) ? 1 : 0;
+						    }
+					    }
+				    }
+				    const auto leftItem =
+				        unit->agent->getFirstItemInSlot(EquipmentSlotType::LeftHand);
+				    std::map<UString, int> grenades;
+				    for (const auto &item : unit->agent->equipment)
+				    {
+					    if (item->type->type == AEquipmentType::Type::Grenade)
+					    {
+						    grenades[item->type.id]++;
+					    }
+				    }
+				    UString carried;
+				    for (const auto &g : grenades)
+				    {
+					    carried +=
+					        format("{0}{1}~{2}", carried.empty() ? "" : "+", g.first, g.second);
+				    }
+				    mine += format(
+				        "{0}{1}:{2},{3},{4}:hp={5}:max={6}:squad={7}:body={8}:moving={9}"
+				        ":attacking={10}:gun={11}:rounds={12}:clips={13}:nades={14}"
+				        ":wounded={15}:exit={16}:morale={17}:control={18}:fly={19}:left={20}",
+				        mine.empty() ? "" : ";", unit->id, at.x, at.y, at.z,
+				        unit->agent->getHealth(), unit->agent->getMaxHealth(), unit->squadNumber,
+				        (int)unit->current_body_state, unit->isMoving() ? 1 : 0,
+				        unit->isAttacking() ? 1 : 0, gun, rounds, clips,
+				        carried.empty() ? UString("-") : carried, unit->isFatallyWounded() ? 1 : 0,
+				        unit->tileObject->getOwningTile()->getHasExit() ? 1 : 0,
+				        unit->agent->modified_stats.morale,
+				        unit->moraleState == MoraleState::Normal &&
+				                unit->agent->type->allowsDirectControl
+				            ? 1
+				            : 0,
+				        unit->canFly() ? 1 : 0, leftItem ? leftItem->type.id : UString("-"));
+			    }
+			    return format("mine={0} foes={1}", mine.empty() ? UString("-") : mine,
+			                  foes.empty() ? UString("-") : foes);
+		    }
+		    // Where the squad can walk, one tile per 8x8 cell and floor of the ground the player
+		    // has explored: "x,y,z,edge", with edge the tiles in that cell that border the
+		    // unexplored. "battle_ground X Y Z": every such tile within ten of that one instead.
+		    if (gameState && gameState->current_battle && q.substr(0, 13) == "battle_ground")
+		    {
+			    const auto &battle = *gameState->current_battle;
+			    const auto player = battle.currentPlayer;
+			    const auto &size = battle.map->size;
+			    Vec3<int> near;
+			    if (sscanf(q.c_str(), "battle_ground %d %d %d", &near.x, &near.y, &near.z) == 3)
+			    {
+				    UString out;
+				    int count = 0;
+				    for (int z = std::max(0, near.z - 1); z < std::min(size.z, near.z + 2); z++)
+				    {
+					    for (int y = std::max(0, near.y - 10); y < std::min(size.y, near.y + 11);
+					         y++)
+					    {
+						    for (int x = std::max(0, near.x - 10);
+						         x < std::min(size.x, near.x + 11); x++)
+						    {
+							    if (battle.getVisible(player, x, y, z) &&
+							        battle.map->getTile(x, y, z)->canStand)
+							    {
+								    out += format("{0}{1},{2},{3}", count++ ? ";" : "", x, y, z);
+							    }
+						    }
+					    }
+				    }
+				    return format("count={0} at={1}", count, count ? out : UString("-"));
+			    }
+			    const auto unexplored = [&](int x, int y, int z)
+			    {
+				    return battle.map->tileIsValid({x, y, z}) &&
+				           !battle.getVisible(player, x, y, z);
+			    };
+			    struct Cell
+			    {
+				    Vec3<int> at;
+				    int edge = 0;
+				    int offCentre = 0;
+			    };
+			    std::map<Vec3<int>, Cell> cells;
+			    for (int z = 0; z < size.z; z++)
+			    {
+				    for (int y = 0; y < size.y; y++)
+				    {
+					    for (int x = 0; x < size.x; x++)
+					    {
+						    if (!battle.getVisible(player, x, y, z))
+						    {
+							    continue;
+						    }
+						    const auto *tile = battle.map->getTile(x, y, z);
+						    if (!tile->canStand)
+						    {
+							    continue;
+						    }
+						    const bool edge = unexplored(x - 1, y, z) || unexplored(x + 1, y, z) ||
+						                      unexplored(x, y - 1, z) || unexplored(x, y + 1, z) ||
+						                      (tile->hasLift && (unexplored(x, y, z + 1) ||
+						                                         unexplored(x, y, z - 1)));
+						    const int off = std::abs(x % 8 - 4) + std::abs(y % 8 - 4);
+						    auto &cell = cells[{x / 8, y / 8, z}];
+						    const bool first = cell.edge == 0 && cell.at == Vec3<int>{0, 0, 0};
+						    if (first || (edge && cell.edge == 0) ||
+						        (edge == (cell.edge > 0) && off < cell.offCentre))
+						    {
+							    cell.at = {x, y, z};
+							    cell.offCentre = off;
+						    }
+						    cell.edge += edge ? 1 : 0;
+					    }
+				    }
+			    }
+			    UString out;
+			    for (const auto &c : cells)
+			    {
+				    out += format("{0}{1},{2},{3},{4}", out.empty() ? "" : ";", c.second.at.x,
+				                  c.second.at.y, c.second.at.z, c.second.edge);
+			    }
+			    return format("count={0} at={1}", cells.size(), out.empty() ? UString("-") : out);
+		    }
+		    // Raid objectives still standing, and exits, among the tiles the player has seen.
+		    if (gameState && gameState->current_battle &&
+		        (q == "battle_objectives" || q == "battle_exits"))
+		    {
+			    const auto &battle = *gameState->current_battle;
+			    const auto player = battle.currentPlayer;
+			    std::map<Vec3<int>, int> tiles;
+			    if (q == "battle_objectives")
+			    {
+				    for (const auto &part : battle.map_parts)
+				    {
+					    const Vec3<int> at = part->position;
+					    if (part->type->missionObjective && !part->destroyed &&
+					        battle.map->tileIsValid(at) &&
+					        battle.getVisible(player, at.x, at.y, at.z))
+					    {
+						    tiles[at] = std::max(tiles[at], part->type->constitution);
+					    }
+				    }
+			    }
+			    else
+			    {
+				    for (int z = 0; z < battle.map->size.z; z++)
+				    {
+					    for (int y = 0; y < battle.map->size.y; y++)
+					    {
+						    for (int x = 0; x < battle.map->size.x; x++)
+						    {
+							    if (battle.getVisible(player, x, y, z) &&
+							        battle.map->getTile(x, y, z)->getHasExit())
+							    {
+								    tiles[{x, y, z}] = 0;
+							    }
+						    }
+					    }
+				    }
+			    }
+			    UString out;
+			    for (const auto &t : tiles)
+			    {
+				    out += format("{0}{1},{2},{3},{4}", out.empty() ? "" : ";", t.first.x,
+				                  t.first.y, t.first.z, t.second);
+			    }
+			    return format("count={0} at={1}", tiles.size(), out.empty() ? UString("-") : out);
+		    }
 		    // Send every able soldier to a TILE, as selecting the squad and clicking that tile on
 		    // its own floor does. The engine routes them through lifts and stairs; a driver that
 		    // can only click the floor in view never got a squad on floor 0 up to the aliens on
 		    // floor 2, and a base defence sat "won" but unfinished until the time budget ran out.
 		    if (gameState && gameState->current_battle && q.substr(0, 9) == "squad_to ")
 		    {
-			    int tx = 0, ty = 0, tz = 0;
-			    if (sscanf(q.c_str(), "squad_to %d %d %d", &tx, &ty, &tz) != 3)
+			    int tx = 0, ty = 0, tz = 0, end = 0;
+			    if (sscanf(q.c_str(), "squad_to %d %d %d%n", &tx, &ty, &tz, &end) != 3)
 			    {
 				    return UString("ERR squad_to needs x y z");
+			    }
+			    // Unit ids after the tile order just those soldiers, as selecting them would.
+			    std::set<UString> only;
+			    for (const auto &id : split(query.substr(end), " "))
+			    {
+				    if (!id.empty())
+				    {
+					    only.insert(id);
+				    }
 			    }
 			    auto &battle = *gameState->current_battle;
 			    const Vec3<int> target{tx, ty, tz};
@@ -1650,7 +1881,8 @@ void BattleView::registerBattleViewIntrospection()
 			    {
 				    const auto &unit = u.second;
 				    if (!unit || unit->owner != player || !unit->tileObject ||
-				        !unit->isConscious() || unit->retreated || !unit->canMove())
+				        !unit->isConscious() || unit->retreated || !unit->canMove() ||
+				        (!only.empty() && !only.count(unit->id)))
 				    {
 					    continue;
 				    }
@@ -2018,6 +2250,7 @@ void BattleView::update()
 
 	// Parent update
 	BattleTileView::update();
+	showProblems();
 
 	if (sceneCount.outdated && !toldOutdated)
 	{
@@ -2141,6 +2374,8 @@ void BattleView::update()
 	{
 		ticks = 16;
 	}
+	if (Tour::paused())
+		ticks = 0;
 	while (ticks > 0)
 	{
 		if (harnessFence && state->gameTime.getTicks() >= harnessFence)
@@ -2180,6 +2415,8 @@ void BattleView::update()
 			}
 		}
 	}
+
+	Tour::update(*state);
 
 	if (config().getBool("Options.Misc.ActionMusic"))
 	{
@@ -2379,7 +2616,7 @@ void BattleView::update()
 	// Store screen center for serialisation
 	battle.battleViewScreenCenter = centerPos;
 
-	if (battle.missionEndTimer > TICKS_END_MISSION)
+	if (battle.missionEndTimer > TICKS_END_MISSION && !Tour::running())
 	{
 		UString message;
 		if (battle.playerWon || battle.buildingDisabled)
@@ -3618,8 +3855,56 @@ void BattleView::orderHeal(BodyPart part)
 	unit->useMedikit(*state, part);
 }
 
+// The tile under a finger, or that of the unit whose body is there. A body is drawn over the tiles
+// behind it, which a mouse shows by marking the tile it is over. The selected units do not count,
+// so that they can still be sent to those tiles.
+Vec3<int> BattleView::touchedTile(Vec2<int> screen) const
+{
+	auto touched = tileAt(screen);
+	if (scene3d || viewMode != TileViewMode::Isometric)
+	{
+		return touched;
+	}
+	const auto &seen = battle.visibleUnits[battle.currentPlayer];
+	const auto &selected = battle.battleViewSelectedUnits;
+	float nearest = 0.0f;
+	for (const auto &[id, unit] : battle.units)
+	{
+		const StateRef<BattleUnit> ref{state.get(), id};
+		if (!unit->tileObject || !unit->isConscious() || (int)unit->position.z != touched.z ||
+		    (unit->owner != battle.currentPlayer && !seen.count(ref)) ||
+		    std::find(selected.begin(), selected.end(), ref) != selected.end())
+		{
+			continue;
+		}
+		const auto feet = tileToOffsetScreenCoords(unit->position);
+		const float height = unit->getCurrentHeight() * isoTileSize.z / 40.0f;
+		const float halfWidth = isoTileSize.x / (unit->isLarge() ? 2.0f : 4.0f);
+		if (std::abs(screen.x - feet.x) <= halfWidth && screen.y >= feet.y - height &&
+		    screen.y <= feet.y && feet.y > nearest)
+		{
+			nearest = feet.y;
+			touched = unit->position;
+		}
+	}
+	return touched;
+}
+
+bool BattleView::enterBackground()
+{
+	// A skirmish must not replace the campaign that the last automatic save holds.
+	return battle.skirmish || SaveManager().specialSaveGame(SaveType::Auto, state);
+}
+
+void BattleView::showStrategyMap(bool show)
+{
+	baseForm->findControlTyped<CheckBox>("BUTTON_TOGGLE_STRATMAP")->setChecked(show);
+}
+
 void BattleView::eventOccurred(Event *e)
 {
+	if (Tour::eventOccurred(e))
+		return;
 	baseForm->eventOccured(e);
 	bool eventWithin = false;
 	for (auto &f : itemForms)
@@ -3636,8 +3921,10 @@ void BattleView::eventOccurred(Event *e)
 	// Exclude mouse down events that are over the form
 	if (eventWithin || activeTab->eventIsWithin(e) || baseForm->eventIsWithin(e))
 	{
-		// We pass this event so that scroll can work
-		if (e->type() != EVENT_MOUSE_MOVE)
+		// We pass this event so that scroll can work, and the fingers of a gesture that began on
+		// the map so that it does not stop or stick when one reaches the form
+		if (e->type() != EVENT_MOUSE_MOVE && e->type() != EVENT_FINGER_MOVE &&
+		    e->type() != EVENT_FINGER_UP)
 		{
 			return;
 		}
@@ -3647,7 +3934,7 @@ void BattleView::eventOccurred(Event *e)
 	{
 		case EVENT_MOUSE_MOVE:
 		{
-			setSelectedTilePosition(tileAt({e->mouse().X, e->mouse().Y}));
+			selectAt({e->mouse().X, e->mouse().Y});
 			// do not return, pass on to allow scrolling
 			break;
 		}
@@ -3664,6 +3951,10 @@ void BattleView::eventOccurred(Event *e)
 			}
 			break;
 		case EVENT_MOUSE_DOWN:
+			if (e->mouse().Touch)
+			{
+				setSelectedTilePosition(touchedTile({e->mouse().X, e->mouse().Y}));
+			}
 			if (handleMouseDown(e))
 			{
 				return;
@@ -4301,8 +4592,8 @@ bool BattleView::handleMouseDown(Event *e)
 
 		auto player = state->current_battle->currentPlayer;
 		// The 3D view can turn and move under a resting pointer.
-		if (scene3d)
-			setSelectedTilePosition(tileAt({e->mouse().X, e->mouse().Y}));
+		if (scene3d || viewMode == TileViewMode::Strategy)
+			selectAt({e->mouse().X, e->mouse().Y});
 		// If a click has not been handled by a form it's in the map.
 		auto t = getSelectedTilePosition();
 		auto objsPresent = map.getTile(t.x, t.y, t.z)->getUnits(true);
@@ -4520,14 +4811,13 @@ bool BattleView::handleMouseDown(Event *e)
 							auto mp =
 							    std::static_pointer_cast<TileObjectBattleMapPart>(o)->getOwner();
 							debug += format(
-							    "\n[{0}] SBT {1} STATUS {2}\nFIRE Res={3} Tim={4} Burned={5}",
-							    mp->type.id, mp->type->getVanillaSupportedById(),
+							    "\n[{0}] SBT {1} STATUS {2}\nFIRE Res={3} Tim={4}", mp->type.id,
+							    mp->type->getVanillaSupportedById(),
 							    !mp->isAlive()
 							        ? "DEAD "
 							        : (mp->damaged ? "DAMAGED"
 							                       : (mp->providesHardSupport ? "HARD " : "SOFT ")),
-							    mp->type->fire_resist, mp->type->fire_burn_time,
-							    mp->burnTicksAccumulated);
+							    mp->type->fire_resist, mp->type->fire_burn_time);
 							for (int x = t.x - 1; x <= t.x + 1; x++)
 							{
 								for (int y = t.y - 1; y <= t.y + 1; y++)
@@ -4570,9 +4860,8 @@ bool BattleView::handleMouseDown(Event *e)
 						{
 							auto h =
 							    std::static_pointer_cast<TileObjectBattleHazard>(o)->getHazard();
-							debug += format("\nHazard {0} {1} Pow={2} Age={3} LT={4}  ",
-							                h->damageType.id, h->damageType->hazardType.id,
-							                h->power, h->age, h->lifetime);
+							debug += format("\nHazard {0} {1} Value={2}  ", h->damageType.id,
+							                h->damageType->hazardType.id, h->value);
 						}
 					}
 

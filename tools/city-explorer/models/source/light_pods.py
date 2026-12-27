@@ -6,12 +6,12 @@ from item_parts import *
 USES = ["item_parts.py"]
 
 
-def cage(m, look, cup, height, tube, top, collar, bulge, bar, rods, core, sides=20):
+def cage(m, look, cup, height, tube, top, collar, bulge, bar, rods, core, sides=20, seat_sides=12, offset=1):
     """cup and collar are (radius, height); top is where the collar starts."""
     chrome, wide = look.chrome, look.steel
     r, h = cup
     m.lathe([(h - 3, tube + 2), (h, tube + 5), (h, r - 4), (h - 4, r), (0, r), (0, r), (0, r - 14), (0, r - 14), (8, r - 18), (8, 0)], wide, axis="z", sides=sides, caps=False, flow=-1)
-    m.lathe([(h - 3, tube + 2), (h - 3, 0)], look.gunmetal, axis="z", sides=12, caps=False, flow=1)
+    m.lathe([(h - 3, tube + 2), (h - 3, 0)], look.gunmetal, axis="z", sides=seat_sides, caps=False, flow=1)
     c, ch = collar
     m.lathe([(top, 0), (top, c - 3), (top + 3, c), (top + ch - 3, c), (top + ch, c - 3), (top + ch, 0)], chrome, axis="z", sides=sides, caps=False, flow=1)
     m.lathe([(h - 4, tube), (top + 1, tube)], look.glass("tube", 0xB8BCA8, 0.30, 0.06), axis="z", sides=16, caps=False)
@@ -20,7 +20,7 @@ def cage(m, look, cup, height, tube, top, collar, bulge, bar, rods, core, sides=
         a = (k + 0.5) * TAU / rods
         m.lathe([(h - 4, tube * 0.055), (top + 1, tube * 0.055)], gold, axis="z", at=(tube * 0.78 * cos(a), tube * 0.78 * sin(a), 0), sides=5, caps=False)
     core(m, h - 4, top + 1)
-    keys = [(0, r + 1, 3), (0.2, r + 1, h * 0.8), (0.42, lerp(r, bulge, 0.9), lerp(h, top, 0.26)), (0.6, bulge, lerp(h, top, 0.5)), (0.82, lerp(c, bulge, 0.66), lerp(h, top, 0.8)), (1, c + 1, top + ch * 0.3)]
+    keys = [(0, r + offset, 3), (0.2, r + 1, h * 0.8), (0.42, lerp(r, bulge, 0.9), lerp(h, top, 0.26)), (0.6, bulge, lerp(h, top, 0.5)), (0.82, lerp(c, bulge, 0.66), lerp(h, top, 0.8)), (1, c + offset, top + ch * 0.3)]
     path = [curve(keys, i / (sides // 2 - 1)) for i in range(sides // 2)]
     for k in range(4):
         with moved(m, (90 * k + 22, "Z")):
@@ -60,7 +60,8 @@ def energy():
         m.box((-9, -1.5, low), (9, 1.5, high), look.glow("cell", 0x7CE090, 0.8), 0)
 
     m = begin("pod_0", 0.0250, (0, 0, 150))
-    cage(m, look, (44, 36), 150, 26, 114, (29, 18), 52, 9, 6, core, 14)
+    # The narrow straps need to reach inside the flats of both 14-sided rings.
+    cage(m, look, (44, 36), 150, 26, 114, (29, 18), 52, 9, 6, core, sides=14, seat_sides=14, offset=-1)
     neck = look.new("neck.dark", 0x3A0C0C, 0.4, 0.2, vary=(0x200606, 3, 0.6))
     m.lathe([(131, 21), (131, 21), (134, 21), (137, 18), (140, 21), (143, 18), (146, 21), (150, 18)], neck, axis="z", sides=12, caps=False)
     panel(m, look, 28, 117, 17, 12, 2, 67)

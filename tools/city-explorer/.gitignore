@@ -21,6 +21,10 @@
 !/alien/models/
 /alien/models/*
 !/alien/models/*.glb
+!/alien/source/
+/alien/source/*
+!/alien/source/*.py
+!/alien/source/*.json
 !/scenes/ground-[0-5][0-9].bin
 !/playground/
 !/tour/
@@ -47,6 +51,7 @@
 !/ground/assemble.py
 !/ground/import_model.py
 !/ground/reconstruct.py
+!/ground/strengths.py
 !/ground/index.html
 !/ground/preview.jpg
 !/ground/style.css
@@ -57,8 +62,7 @@
 !/models/legacy-craft.glb
 !/models/effects.glb
 !/models/curtain.glb
-!/models/city-wall.glb
-!/models/city-port.glb
+!/models/city-*.glb
 !/models/toronto/
 /models/toronto/*
 !/models/toronto/*.glb
@@ -68,6 +72,7 @@
 !/models/*.html
 !/models/checklist.py
 !/models/compare.py
+!/models/compare_parts.py
 !/models/dances.py
 !/models/dances/
 /models/dances/*

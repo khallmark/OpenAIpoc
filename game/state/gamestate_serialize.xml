@@ -75,6 +75,9 @@
     <member>difficulty</member>
     <member>fundingTerminated</member>
     <member>nextInvasion</member>
+    <member>nextBuildingToSearch</member>
+    <member>massAssaultArmed</member>
+    <member>ufosOwed</member>
   </object>
   <object external="true">
     <name>BattleMapTileset</name>
@@ -134,6 +137,7 @@
     <member>animation_packs</member>
     <member>armor</member>
     <member>damage_modifier</member>
+    <member>hitLayout</member>
     <member>inventory</member>
     <member>built_in_weapon_left</member>
     <member>built_in_weapon_right</member>
@@ -153,9 +157,6 @@
     <member>detectionWeight</member>
     <member>movementPercent</member>
     <member>spreadHazardDamageType</member>
-    <member>spreadHazardMinPower</member>
-    <member>spreadHazardMaxPower</member>
-    <member>spreadHazardTTLDivizor</member>
     <member>inventoryBackground</member>
     <member>displayRank</member>
     <member>missionObjective</member>
@@ -246,13 +247,12 @@
     <member>modified_stats</member>
     <member>overEncumbred</member>
     <member>rank</member>
-    <member>trainingPhysicalTicksAccumulated</member>
-    <member>trainingPsiTicksAccumulated</member>
+    <member>physicalTrainingPoints</member>
+    <member>psiTrainingPoints</member>
     <member>trainingAssignment</member>
     <member>recentlyHired</member>
     <member>recentlyTransferred</member>
-    <member>recentlyFought</member>
-    <member>healingProgress</member>
+    <member>healingPoints</member>
     <member>owner</member>
     <member>city</member>
     <member>homeBuilding</member>
@@ -669,6 +669,7 @@
     <member>buildingCanBeDisabled</member>
     <member>buildingDisabled</member>
     <member>playerWon</member>
+    <member>brokenParts</member>
     <member>locationOwner</member>
     <member>loserHasRetreated</member>
     <member>winnerHasRetreated</member>
@@ -686,8 +687,10 @@
     <member>fireSchedulerRowY</member>
     <member>fireSchedulerRowZ</member>
     <member>fireSchedulerContactCounter</member>
+    <member>originalCollapse</member>
+    <member>collapseChecks</member>
+    <member>collapseTicksAccumulated</member>
     <member>participants</member>
-    <member>leadershipBonus</member>
     <member>aiBlock</member>
     <member>currentPlayer</member>
     <member>currentActiveOrganisation</member>
@@ -864,6 +867,7 @@
     <member>psiItem</member>
     <member>ticksAccumulatedToNextPsiCheck</member>
     <member>psiAttackers</member>
+    <member>mindShieldBonus</member>
     <member>brainSucker</member>
     <member>experience</member>
     <member>combatRating</member>
@@ -872,18 +876,17 @@
     <member>healingBodyPart</member>
     <member>isHealing</member>
     <member>woundTicksAccumulated</member>
+    <member>healingTicksAccumulated</member>
     <member>regenTicksAccumulated</member>
     <member>stunDamage</member>
     <member>enzymeDebuffTicksAccumulated</member>
-    <member>fireDebuffTicksAccumulated</member>
     <member>enzymeDebuffIntensity</member>
-    <member>fireDebuffTicksRemaining</member>
+    <member>fireIntensity</member>
     <member>moraleState</member>
-    <member>moraleStateTicksRemaining</member>
     <member>moraleTicksAccumulated</member>
     <member>initialTU</member>
     <member>reserveShotCost</member>
-    <member>cloakTicksAccumulated</member>
+    <member>cloaked</member>
     <member>ticksUntillNextCry</member>
     <member>disruptorShieldCapacity</member>
     <member>disruptorShieldCurrent</member>
@@ -949,16 +952,10 @@
     <member>position</member>
     <member>damageType</member>
     <member>hazardType</member>
-    <member>power</member>
-    <member>lifetime</member>
-    <member>age</member>
-    <member>fireOverlay</member>
+    <member>value</member>
     <member>frame</member>
     <member>ticksUntilVisible</member>
     <member>frameChangeTicksAccumulated</member>
-    <member>nextUpdateTicksAccumulated</member>
-    <member>ownerOrganisation</member>
-    <member>ownerUnit</member>
   </object>
   <object>
     <name>BattleExplosion</name>
@@ -981,7 +978,6 @@
     <member>alternative_type</member>
     <member>position</member>
     <member>ticksUntilCollapse</member>
-    <member>burnTicksAccumulated</member>
     <member>damaged</member>
     <member>falling</member>
     <member>fallingSpeed</member>
@@ -1014,6 +1010,9 @@
     <member type="Section">portals</member>
     <member type="Section">projectiles</member>
     <member>ruinHits</member>
+    <member>collapseQueue</member>
+    <member>fallingColumns</member>
+    <member>collapseTicks</member>
     <member>initial_portals</member>
     <member>tileToRoadSegmentMap</member>
     <member>roadSegments</member>
@@ -1029,6 +1028,16 @@
     <member>cityViewSelectedEngineers</member>
     <member>cityViewSelectedOrganisation</member>
     <member>cityViewOrgButtonIndex</member>
+  </object>
+  <object>
+    <name>FallingColumn</name>
+    <member>bottom</member>
+    <member>height</member>
+    <member>mass</member>
+    <member>target</member>
+    <member>levels</member>
+    <member>fallen</member>
+    <member>speed</member>
   </object>
   <object>
     <name>RuinHit</name>
@@ -1108,6 +1117,7 @@
     <member>fallingSpeed</member>
     <member>destroyed</member>
     <member>supportHardness</member>
+    <member>rubble</member>
   </object>
   <object>
     <name>BuildingFunction</name>
@@ -1120,7 +1130,6 @@
     <member>prestige</member>
     <member>infiltrationSpeed</member>
     <member>detectionWeight</member>
-    <member>spawnsUfos</member>
     <member>destroyedScore</member>
     <member>ufopaedia_entry</member>
   </object>
@@ -1150,7 +1159,6 @@
     <member>investment</member>
     <member>prestige</member>
     <member>ticksDetectionTimeOut</member>
-    <member>ticksDetectionAttemptAccumulated</member>
     <member>detected</member>
     <member>timeOfLastAttackEvent</member>
     <member>researchUnlock</member>
@@ -1236,8 +1244,6 @@
     <name>HazardType</name>
     <member>doodadType</member>
     <member>sound</member>
-    <member>minLifetime</member>
-    <member>maxLifetime</member>
     <member>fire</member>
   </object>
   <enum>
@@ -1305,7 +1311,6 @@
     <member>max_ammo</member>
     <member>burst</member>
     <member>recharge</member>
-    <member>rechargeTB</member>
     <member>speed</member>
     <member>projectile_sprites</member>
     <member>damage</member>
@@ -1403,17 +1408,12 @@
     <value>Storm</value>
     <value>UnauthorizedVehicle</value>
     <value>Treaty</value>
+    <value>Incite</value>
   </enum>
   <object>
     <name>OrganisationRaid</name>
     <member>nextRaidTimer</member>
     <member>attack_vehicle_types</member>
-    <member>neutral_low_manpower</member>
-    <member>neutral_normal</member>
-    <member>neutral_high_manpower</member>
-    <member>military_low_manpower</member>
-    <member>military_normal</member>
-    <member>military_high_manpower</member>
   </object>
   <enum>
     <name>Organisation::MissionPattern::Target</name>
@@ -1487,7 +1487,6 @@
     <member>pendingPolice</member>
     <member>exeOrgIndex</member>
     <member>parkBudgetWeight</member>
-    <member>hirableAgentTypes</member>
   </object>
   <object>
     <name>VehicleType</name>
@@ -1517,6 +1516,8 @@
     <member>shadow_offset</member>
     <member>directional_shadow_sprites</member>
     <member>animation_sprites</member>
+    <member>walk_sprites</member>
+    <member>attack_sprites</member>
     <member>crashed_sprite</member>
     <member>height</member>
     <member>size</member>
@@ -1690,6 +1691,8 @@
     <value>DepartToSpace</value>
     <value>ArriveFromDimensionGate</value>
     <value>InvestigateBuilding</value>
+    <value>DropOverspawn</value>
+    <value>Rampage</value>
   </enum>
   <enum>
     <name>AgentMission::MissionType</name>
@@ -1996,6 +1999,12 @@
     <value>Helmet</value>
     <value>LeftArm</value>
     <value>RightArm</value>
+  </enum>
+  <enum>
+    <name>HitLayout</name>
+    <value>Person</value>
+    <value>Humanoid</value>
+    <value>Creature</value>
   </enum>
   <enum>
     <name>BodyState</name>

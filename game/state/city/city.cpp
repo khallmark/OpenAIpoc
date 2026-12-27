@@ -71,6 +71,20 @@ City::~City()
 	}
 }
 
+StateRef<Building> City::pickAlienTarget(GameState &state) const
+{
+	const size_t start = randBoundsExclusive(state.rng, size_t{0}, buildings.size());
+	for (size_t i = 0; i < buildings.size(); i++)
+	{
+		const auto &building = buildings[(start + i) % buildings.size()];
+		if (building->isAlienTarget(state))
+		{
+			return building;
+		}
+	}
+	return nullptr;
+}
+
 void City::initCity(GameState &state)
 {
 	if (this->map)
@@ -90,7 +104,9 @@ void City::initCity(GameState &state)
 			this->map->addObjectToMap(s);
 		}
 		// A save can be taken mid-collapse.
-		if (s->ticksUntilCollapse > 0 || s->falling)
+		const bool inColumn = std::any_of(fallingColumns.begin(), fallingColumns.end(),
+		                                  [&s](auto &column) { return column.claim(s); });
+		if (!inColumn && (s->ticksUntilCollapse > 0 || s->falling))
 		{
 			s->activate();
 		}
@@ -243,9 +259,9 @@ void City::handleProjectileHit(GameState &state, sp<Projectile> projectile, bool
 		for (auto &p : projectile->splitIntoTypesCity)
 		{
 			auto direction = (float)randBoundsInclusive(state.rng, 0, 628) / 100.0f;
-			auto velocity = glm::normalize(
-			    VehicleType::directionToVector(VehicleType::getDirectionLarge(direction)));
-			velocity *= p->speed * PROJECTILE_VELOCITY_MULTIPLIER;
+			auto velocity = Projectile::cityVelocity(
+			    VehicleType::directionToVector(VehicleType::getDirectionLarge(direction)),
+			    p->speed);
 			auto newProj = mksp<Projectile>(
 			    p->guided ? Projectile::Type::Missile : Projectile::Type::Beam,
 			    projectile->firerVehicle, projectile->trackedVehicle, projectile->targetPosition,
@@ -378,6 +394,7 @@ void City::update(GameState &state, unsigned int ticks)
 			s->activate();
 		}
 	}
+	updateCollapse(state, ticks);
 	for (auto it = this->doodads.begin(); it != this->doodads.end();)
 	{
 		auto d = *it++;
@@ -406,34 +423,27 @@ void City::dailyLoop(GameState &state)
 		// check if employment situation changes in the building
 		for (auto &b : buildings)
 		{
-			b->updateWorkforce();
+			b->updateWorkforce(state);
 		}
 	}
 }
 
-void City::weeklyLoop(GameState &state) { generatePortals(state); }
-
-bool City::canPlacePortal(Vec3<float> position)
+bool City::canPlacePortal(Vec3<int> position) const
 {
-	if (!(map->tileIsValid(position) && map->getTile(position)->ownedObjects.empty()))
+	if (!map->tileIsValid(position))
 	{
 		return false;
 	}
-
-	for (int i = 1; i < 5; i++)
+	for (int z = -1; z <= 1; z++)
 	{
-		for (int x = -1; x <= 1; x++)
+		for (int y = -1; y <= 1; y++)
 		{
-			for (int y = -1; y <= 1; y++)
+			for (int x = -1; x <= 1; x++)
 			{
-				for (int z = -2; z <= 2; z++)
+				const auto tile = position + Vec3<int>{x, y, z};
+				if (map->tileIsValid(tile) && map->getTile(tile)->presentScenery)
 				{
-					const auto newTile = position + Vec3<float>(x * i, y * i, z);
-
-					if (!(map->tileIsValid(newTile) && map->getTile(newTile)->ownedObjects.empty()))
-					{
-						return false;
-					}
+					return false;
 				}
 			}
 		}
@@ -461,175 +471,107 @@ int City::getNearestPortalIndex(Vec3<float> position) const
 	return best;
 }
 
+void City::placePortal(GameState &state, Vec3<int> position)
+{
+	auto doodad = mksp<Doodad>((Vec3<float>)position + Vec3<float>{0.5f, 0.5f, 0.5f},
+	                           StateRef<DoodadType>{&state, "DOODAD_6_DIMENSION_GATE"});
+	doodad->voxelMap = state.city_common_image_list->portalVoxelMap;
+	map->addObjectToMap(doodad);
+	portals.push_back(doodad);
+}
+
 void City::generatePortals(GameState &state)
 {
-	const static auto zWeight = {1, 1, 3, 4, 6};
-	const static double portalDev = 25.0;
+	static const int ITER_LIMIT = 1000;
+
+	if (!initial_portals.empty())
+	{
+		for (auto &p : initial_portals)
+		{
+			placePortal(state, p);
+		}
+		cityViewScreenCenter = pickRandom(state.rng, initial_portals);
+		return;
+	}
+
+	std::vector<Vec3<int>> linkedPositions;
+	if (this->id != "CITYMAP_HUMAN")
+	{
+		auto humanIt = state.cities.find("CITYMAP_HUMAN");
+		if (humanIt != state.cities.end())
+		{
+			for (auto &humanPortal : humanIt->second->portals)
+			{
+				linkedPositions.push_back(humanPortal->position);
+			}
+			if (linkedPositions.empty())
+			{
+				linkedPositions.assign(humanIt->second->initial_portals.begin(),
+				                       humanIt->second->initial_portals.end());
+			}
+		}
+	}
+	for (auto &pos : linkedPositions)
+	{
+		auto place = pos;
+		for (int i = 0; i < ITER_LIMIT && !canPlacePortal(place); i++)
+		{
+			place = pos + Vec3<int>{i % 7 - 3, i / 7 % 7 - 3, 0};
+		}
+		if (canPlacePortal(place))
+		{
+			placePortal(state, place);
+			initial_portals.push_back(place);
+		}
+	}
 
 	if (portals.empty())
 	{
-		if (!initial_portals.empty())
+		// UFO2P FUN_0006eab0. Its map starts at our tile {20, 20, 1}.
+		for (int p = 0; p < 3; p++)
 		{
-			for (auto &p : initial_portals)
+			for (int i = 0; i < ITER_LIMIT; i++)
 			{
-				auto doodad = mksp<Doodad>((Vec3<float>)p + Vec3<float>{0.5f, 0.5f, 0.5f},
-				                           StateRef<DoodadType>{&state, "DOODAD_6_DIMENSION_GATE"});
-				doodad->voxelMap = state.city_common_image_list->portalVoxelMap;
-				map->addObjectToMap(doodad);
-				this->portals.push_back(doodad);
-			}
-			auto pos = pickRandom(state.rng, initial_portals);
-			cityViewScreenCenter = pos;
-		}
-		else
-		{
-			static const int iterLimit = 1000;
-			for (auto &p : portals)
-			{
-				p->remove(state);
-			}
-			this->portals.clear();
-
-			std::vector<Vec3<float>> linkedPositions;
-			if (this->id != "CITYMAP_HUMAN")
-			{
-				auto humanIt = state.cities.find("CITYMAP_HUMAN");
-				if (humanIt != state.cities.end())
+				const Vec3<int> place = {randBoundsInclusive(state.rng, 20, 117),
+				                         randBoundsInclusive(state.rng, 20, 117),
+				                         randBoundsInclusive(state.rng, 3, 8)};
+				if (canPlacePortal(place))
 				{
-					for (auto &humanPortal : humanIt->second->portals)
-					{
-						linkedPositions.push_back(humanPortal->position -
-						                          Vec3<float>{0.5f, 0.5f, 0.5f});
-					}
-					if (linkedPositions.empty())
-					{
-						for (auto &p : humanIt->second->initial_portals)
-						{
-							linkedPositions.push_back((Vec3<float>)p);
-						}
-					}
-				}
-			}
-
-			if (!linkedPositions.empty())
-			{
-				for (auto &pos : linkedPositions)
-				{
-					Vec3<float> place = pos;
-					if (!canPlacePortal(place))
-					{
-						bool found = false;
-						for (int i = 0; i < iterLimit; i++)
-						{
-							Vec3<float> tryPos =
-							    pos + Vec3<float>{static_cast<float>(i % 7 - 3),
-							                      static_cast<float>(i / 7 % 7 - 3), 0};
-							if (canPlacePortal(tryPos))
-							{
-								place = tryPos;
-								found = true;
-								break;
-							}
-						}
-						if (!found)
-						{
-							continue;
-						}
-					}
-					auto doodad =
-					    mksp<Doodad>(place + Vec3<float>{0.5f, 0.5f, 0.5f},
-					                 StateRef<DoodadType>{&state, "DOODAD_6_DIMENSION_GATE"});
-					doodad->voxelMap = state.city_common_image_list->portalVoxelMap;
-					map->addObjectToMap(doodad);
-					this->portals.push_back(doodad);
-					initial_portals.push_back(Vec3<int>{place});
-				}
-			}
-
-			if (portals.empty())
-			{
-				std::normal_distribution<double> xyPos(70.0, portalDev);
-				std::discrete_distribution<int> zPos(zWeight.begin(), zWeight.end());
-
-				for (int p = 0; p < 3; p++)
-				{
-					for (int i = 0; i < iterLimit; i++)
-					{
-						Vec3<float> pos(std::clamp(static_cast<int>(xyPos(state.rng)), 20, 120),
-						                std::clamp(static_cast<int>(xyPos(state.rng)), 20, 120),
-						                zPos(state.rng) + 4);
-						if (canPlacePortal(pos))
-						{
-							auto doodad = mksp<Doodad>(
-							    pos + Vec3<float>{0.5f, 0.5f, 0.5f},
-							    StateRef<DoodadType>{&state, "DOODAD_6_DIMENSION_GATE"});
-							doodad->voxelMap = state.city_common_image_list->portalVoxelMap;
-							map->addObjectToMap(doodad);
-							this->portals.push_back(doodad);
-							break;
-						}
-					}
+					placePortal(state, place);
+					break;
 				}
 			}
 		}
 	}
-	else
+}
+
+void City::movePortals(GameState &state)
+{
+	static const int TRIES = 5;
+	// 10 tiles beyond the original's map on every side
+	static const int MIN_XY = 10;
+	static const int MAX_XY = 130;
+
+	const int reach = 2 * static_cast<int>(state.gameTime.getWeek()) + 15;
+	const auto roll = [&state, reach](int from)
 	{
-		if (this->id == "CITYMAP_HUMAN")
+		int to;
+		do
 		{
-			curPortalPosList.clear();
-
-			static const int iterLimit = 1000;
-			for (auto &p : portals)
+			to = from + randBoundsInclusive(state.rng, -reach, reach);
+		} while (to < MIN_XY || to > MAX_XY);
+		return to;
+	};
+	for (auto &portal : portals)
+	{
+		const Vec3<int> from = portal->getPosition();
+		for (int i = 0; i < TRIES; i++)
+		{
+			const Vec3<int> to = {roll(from.x), roll(from.y), randBoundsInclusive(state.rng, 3, 9)};
+			if (canPlacePortal(to))
 			{
-				curPortalPosList.push_back(p->position);
-				p->remove(state);
-			}
-			this->portals.clear();
-
-			int week = state.gameTime.getWeek();
-			int offset = (2 * week) + 15;
-			std::uniform_int_distribution<int> newxyOffset(-offset, offset);
-			std::discrete_distribution<int> newzPos(zWeight.begin(), zWeight.end());
-
-			for (int p = 0; p < 3; p++)
-			{
-				bool portalPlaced = false;
-				for (int i = 0; i < iterLimit; i++)
-				{
-					Vec3<float> newPos(std::clamp(newxyOffset(state.rng) +
-					                                  static_cast<int>(curPortalPosList.back().x),
-					                              20, 120),
-					                   std::clamp(newxyOffset(state.rng) +
-					                                  static_cast<int>(curPortalPosList.back().y),
-					                              20, 120),
-					                   newzPos(state.rng) + 4);
-
-					if (canPlacePortal(newPos))
-					{
-						auto doodad =
-						    mksp<Doodad>(newPos + Vec3<float>{0.5f, 0.5f, 0.5f},
-						                 StateRef<DoodadType>{&state, "DOODAD_6_DIMENSION_GATE"});
-						doodad->voxelMap = state.city_common_image_list->portalVoxelMap;
-						map->addObjectToMap(doodad);
-						this->portals.push_back(doodad);
-						curPortalPosList.pop_back();
-						portalPlaced = true;
-						break;
-					}
-				}
-				if (!portalPlaced)
-				{
-					auto currentPos = curPortalPosList.back();
-					auto doodad =
-					    mksp<Doodad>(currentPos + Vec3<float>{0.5f, 0.5f, 0.5f},
-					                 StateRef<DoodadType>{&state, "DOODAD_6_DIMENSION_GATE"});
-					doodad->voxelMap = state.city_common_image_list->portalVoxelMap;
-					map->addObjectToMap(doodad);
-					this->portals.push_back(doodad);
-					curPortalPosList.pop_back();
-					// break;
-				}
+				portal->setPosition((Vec3<float>)to + Vec3<float>{0.5f, 0.5f, 0.5f});
+				break;
 			}
 		}
 	}
@@ -897,11 +839,28 @@ void City::repairScenery(GameState &state, bool debugRepair)
 	             config().getFloat("OpenApoc.Mod.SceneryRepairCostFactor"));
 	config().set("OpenApoc.Mod.MaxTileRepair", config().getInt("OpenApoc.Mod.MaxTileRepair"));
 
+	// Clear away rubble that fell where nothing stood
+	scenery.erase(std::remove_if(scenery.begin(), scenery.end(),
+	                             [this, &state](const sp<Scenery> &s)
+	                             {
+		                             if (!s->rubble || s->falling ||
+		                                 initial_tiles.count(s->initialPosition))
+		                             {
+			                             return false;
+		                             }
+		                             if (s->tileObject)
+		                             {
+			                             s->remove(state);
+		                             }
+		                             return true;
+	                             }),
+	              scenery.end());
+
 	// Step 01: Repair damaged scenery one by one
 	std::list<sp<Scenery>> sceneryToUndamage;
 	for (auto &s : scenery)
 	{
-		if (s->damaged && s->isAlive())
+		if (s->damaged && !s->rubble && s->isAlive())
 		{
 			sceneryToUndamage.push_back(s);
 		}
@@ -933,7 +892,7 @@ void City::repairScenery(GameState &state, bool debugRepair)
 		std::set<sp<Scenery>> sceneryToRepair;
 		for (auto &s : scenery)
 		{
-			if (!s->isAlive())
+			if ((!s->isAlive() || s->rubble) && !s->falling)
 			{
 				sceneryToRepair.insert(s);
 			}
@@ -1018,7 +977,7 @@ void City::repairScenery(GameState &state, bool debugRepair)
 			}
 			// check if sufficient funds are available, the tile is still dead and a construction
 			// vehicle is available
-			if (buildingOwner->balance < initialType->value || s->isAlive() ||
+			if (buildingOwner->balance < initialType->value || (s->isAlive() && !s->rubble) ||
 			    (currentVehicle == NULL && !debugRepair))
 			{
 				repairQueue.pop();
@@ -1089,7 +1048,7 @@ void City::repairVehicles(GameState &state [[maybe_unused]])
 		// Players get repaired according to facilities
 		if (b->base)
 		{
-			int repairPoints = b->base->getCapacityTotal(FacilityType::Capacity::Repair);
+			const int repairPoints = b->base->getCapacityTotal(FacilityType::Capacity::Repair);
 			std::list<StateRef<Vehicle>> vehiclesToRepair;
 			for (auto &v : b->currentVehicles)
 			{
@@ -1098,26 +1057,13 @@ void City::repairVehicles(GameState &state [[maybe_unused]])
 					vehiclesToRepair.push_back(v);
 				}
 			}
-			if (!vehiclesToRepair.empty())
+			if (repairPoints > 0 && !vehiclesToRepair.empty())
 			{
-				int repairPerVehicle = std::max(1, repairPoints / (int)vehiclesToRepair.size());
-				// Twice since we can have a situation like 1 repair bay and 7 vehicles,
-				// in this case we repair them for 1 and we have 5 points remaining
-				// which we assign again
-				for (int i = 0; i < 2; i++)
+				// UFO2P.EXE file 0xCF104: every damaged craft gets the same share, 1 to 12 points
+				const int share = std::clamp(repairPoints / (int)vehiclesToRepair.size(), 1, 12);
+				for (auto v : vehiclesToRepair)
 				{
-					for (auto &v : vehiclesToRepair)
-					{
-						if (repairPoints == 0)
-						{
-							break;
-						}
-						int repair = std::min(std::min(repairPoints, repairPerVehicle),
-						                      v->getMaxHealth() - v->getHealth());
-						auto veh = v;
-						veh->health += repair;
-						repairPoints -= repair;
-					}
+					v->health += std::min(share, v->getMaxHealth() - v->getHealth());
 				}
 			}
 		}
@@ -1224,6 +1170,15 @@ void City::initialSceneryLinkUp()
 			}
 		}
 	} while (foundSupport);
+
+	// The original only drops what loses its footing, so its cities may hang where they like
+	if (config().getBool("OpenApoc.NewFeature.OriginalCollapse"))
+	{
+		for (auto &s : this->scenery)
+		{
+			s->cancelCollapse();
+		}
+	}
 
 	// Report unlinked parts
 	for (auto &mp : this->scenery)
@@ -1353,21 +1308,9 @@ template <> const UString &StateObject<City>::getId(const GameState &state, cons
 }
 
 void City::accuracyAlgorithmCity(GameState &state, Vec3<float> firePosition, Vec3<float> &target,
-                                 int accuracy, bool cloaked)
+                                 int dispersion)
 {
-	float dispersion = 100 - accuracy;
-	// Introduce minimal dispersion?
-	dispersion = std::max(0.0f, dispersion);
-
-	if (cloaked)
-	{
-		dispersion *= dispersion;
-		float cloakDispersion = 2000.0f / (glm::length(firePosition - target) + 3.0f);
-		dispersion += cloakDispersion * cloakDispersion;
-		dispersion = sqrtf(dispersion);
-	}
-
-	auto delta = (target - firePosition) * dispersion / 1000.0f;
+	auto delta = (target - firePosition) * (float)dispersion / 1000.0f;
 	if (delta.x == 0.0f && delta.y == 0.0f && delta.z == 0.0f)
 	{
 		return;

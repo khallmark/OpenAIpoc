@@ -96,14 +96,13 @@ class Agent : public StateObject<Agent>,
 	bool hasTeleporter() const;
 
 	// Training
-	unsigned trainingPhysicalTicksAccumulated = 0;
-	unsigned trainingPsiTicksAccumulated = 0;
+	int physicalTrainingPoints = 0;
+	int psiTrainingPoints = 0;
 	TrainingAssignment trainingAssignment = TrainingAssignment::None;
 
 	bool recentlyHired = false;
 	bool recentlyTransferred = false;
-	bool recentlyFought = false;
-	float healingProgress = 0.0f;
+	int healingPoints = 0;
 
 	void assignTraining(TrainingAssignment assignment);
 
@@ -175,6 +174,8 @@ class Agent : public StateObject<Agent>,
 	void addEquipment(GameState &state, Vec2<int> pos, sp<AEquipment> object);
 	void removeEquipment(GameState &state, sp<AEquipment> object);
 	void updateSpeed();
+	int getEncumbrance() const;
+	int slowByWeight(int speed) const;
 	void updatePsiDefence();
 	// Called when current stats were changed and modified stats need to catch up
 	void updateModifiedStats();
@@ -195,6 +196,8 @@ class Agent : public StateObject<Agent>,
 
 	void die(GameState &state, bool silent = false);
 	bool isDead() const;
+	// Looking for work with X-COM
+	bool isApplicant(const GameState &state) const;
 	void handleDeath(GameState &state);
 
 	// for agents spawned specifically for the current battle, like turrets
@@ -214,8 +217,12 @@ class Agent : public StateObject<Agent>,
 	void updateHourly(GameState &state);
 	void updateMovement(GameState &state, unsigned ticks);
 
-	void trainPhysical(GameState &state, unsigned ticks);
-	void trainPsi(GameState &state, unsigned ticks);
+	// Each is one day of training
+	void trainPhysical(GameState &state);
+	void trainPsi(GameState &state);
+	// In the home building, or in a craft parked there
+	bool isAtHome() const;
+	bool isWounded() const;
 
 	StateRef<BattleUnitAnimationPack> getAnimationPack() const;
 	// If item was fired before, it should be passed here, and it will remain dominant unless it was
@@ -224,7 +231,11 @@ class Agent : public StateObject<Agent>,
 	getDominantItemInHands(GameState &state,
 	                       StateRef<AEquipmentType> itemLastFired = nullptr) const;
 	sp<AEquipment> getFirstItemInSlot(EquipmentSlotType equipmentSlotType, bool lazy = true) const;
-	sp<AEquipment> getFirstShield(GameState &state) const;
+	// All usable Disruptor Shields, which add up
+	std::list<sp<AEquipment>> getShields(GameState &state) const;
+	// Take absorbed damage off the shields in turn, destroying the ones it empties
+	void drainShields(GameState &state, int damage);
+	void destroyShields(GameState &state);
 	sp<AEquipment> getFirstItemByType(StateRef<AEquipmentType> equipmentType) const;
 	sp<AEquipment> getFirstItemByType(AEquipmentType::Type itemType) const;
 

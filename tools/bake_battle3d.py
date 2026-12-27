@@ -12,6 +12,9 @@ the rules that join parts, but no layout. The first parts keep the explorer's nu
 which its lamp, pane and floor tables refer to. The output comes from the CD: keep it
 private.
 
+After its text a pack holds what ../materials says each texel is made of, and new paint for the
+panes that this names glass. The game draws a pack without them in the old way.
+
 Each pack also holds the model library's props of its tileset, placed by the web viewer's own
 code. props.dat holds their pictures: a uint32 length, that much JSON with the offset and side
 of each model's pictures, and the data the offsets count into. A model has two RGBA pictures,
@@ -75,8 +78,9 @@ def join(pack, more):
 def props(pack):
     """The models whose pictures a finished tileset pack places on its layers."""
     data = pack.read_bytes()
-    size = struct.unpack_from('<5I', data)[4]
-    return [row[0] for row in json.loads(data[-size:])['props']['pictures']]
+    _, floats, width, height, size = struct.unpack_from('<5I', data)
+    start = 20 + floats * 4 + floats // 2 + width * height * 4
+    return [row[0] for row in json.loads(data[start:start + size])['props']['pictures']]
 
 
 def pictures(names, out):
@@ -120,10 +124,12 @@ def main():
         chunk = np.frombuffer(assemble.read(cd, path + '/BUILDING.DAT'), '<u4', 3).tolist()
         sectors, _ = assemble.read_sectors(cd, name, files, chunk)
         packs[name] = assemble.tiles(cd, name, sectors, masks, originals)
+    for name, pack in packs.items():
+        join(pack, assemble.tiles(cd, name, {'': spare(cd, name, pack)}, masks, originals))
+    assemble.lend(packs.values())
     models = set()
     with tempfile.TemporaryDirectory() as scratch:
         for name, pack in packs.items():
-            join(pack, assemble.tiles(cd, name, {'': spare(cd, name, pack)}, masks, originals))
             if name == '35TUBES':
                 pack['palette'] = list(assemble.read(cd, f'MAPS/{name}/MAPUNITS/PALETTE.PAL'))
             source = Path(scratch, f'{name}.json')

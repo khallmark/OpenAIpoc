@@ -184,10 +184,8 @@ void BuyAndSellScreen::closeScreen()
 		}
 	}
 
-	// Step 03: Check transportation
-
-	// Step 03.01: Check transportation for purchases
-	bool purchaseTransferFound = false;
+	// Step 03: Check transportation. Transtellar has no say in the original unless an option gives
+	// it one: makers send purchases themselves (UFO2P.EXE file 0xF340C).
 	{
 		// Find all orgs that we buy from
 		std::set<StateRef<Organisation>> orgsBuyFrom;
@@ -215,7 +213,6 @@ void BuyAndSellScreen::closeScreen()
 				}
 			}
 		}
-		purchaseTransferFound = !orgsBuyFrom.empty();
 
 		// Check orgs
 		std::list<StateRef<Organisation>> badOrgs;
@@ -292,115 +289,6 @@ void BuyAndSellScreen::closeScreen()
 				     mksp<MessageBox>(title,
 				                      tr("Hostile organization refuses to carry out the "
 				                         "requested transportation for this company."),
-				                      MessageBox::ButtonOptions::Ok)});
-				return;
-			}
-		}
-	}
-
-	// Step 03.02: Check transportation for purchase-transfers
-	if (purchaseTransferFound)
-	{
-		// Find out who provides transportation services
-		std::list<StateRef<Organisation>> badOrgs;
-		std::list<StateRef<Organisation>> ferryCompanies;
-		for (auto &o : state->organisations)
-		{
-			if (o.second->providesTransportationServices)
-			{
-				StateRef<Organisation> org{state.get(), o.first};
-				if (o.second->isRelatedTo(player) == Organisation::Relation::Hostile)
-				{
-					badOrgs.push_back(org);
-				}
-				else
-				{
-					ferryCompanies.push_back(org);
-				}
-			}
-		}
-
-		bool transportationBusy = false;
-		bool transportationHostile = ferryCompanies.empty();
-		if (!transportationHostile)
-		{
-			// Check if ferry provider has free ferries
-			// TODO: rewrite
-			if (config().getBool("OpenApoc.NewFeature.CallExistingFerry"))
-			{
-				bool ferryFound = false;
-				for (auto &o : ferryCompanies)
-				{
-					for (auto &v : state->vehicles)
-					{
-						if (v.second->owner != o ||
-						    (!v.second->type->provideFreightCargo &&
-						     !v.second->type->provideFreightBio) ||
-						    !v.second->missions.empty())
-						{
-							continue;
-						}
-						ferryFound = true;
-						break;
-					}
-				}
-				if (!ferryFound)
-				{
-					transportationBusy = true;
-					for (auto &o : ferryCompanies)
-					{
-						badOrgs.push_back(o);
-					}
-				}
-			}
-		}
-
-		if (transportationBusy || transportationHostile)
-		{
-			UString title =
-			    format("{0}{1}", badOrgs.front()->name, badOrgs.size() > 1 ? " & others" : "");
-
-			// If player can ferry themselves then give option
-			if (config().getBool("OpenApoc.NewFeature.AllowManualCargoFerry"))
-			{
-				UString message =
-				    transportationHostile
-				        ? format("{0} {1}",
-				                 tr("This hostile organization refuses to carry out the "
-				                    "requested transfer."),
-				                 tr("Proceed?"))
-				        : format("{0} {1}",
-				                 tr("No free transport to carry out the requested "
-				                    "transportation detected in the city."),
-				                 tr("Proceed?"));
-				fw().stageQueueCommand(
-				    {StageCmd::Command::PUSH,
-				     mksp<MessageBox>(title, message, MessageBox::ButtonOptions::YesNo,
-				                      [this] { this->forcedCloseScreen(); })});
-				return;
-			}
-			// Otherwise if transportation is only busy give option
-			else if (!transportationHostile)
-			{
-				// FIXME: Different message maybe? Same for now
-				UString message = format("{0} {1}",
-				                         tr("No free transport to carry out the requested "
-				                            "transportation detected in the city."),
-				                         tr("Proceed?"));
-				fw().stageQueueCommand(
-				    {StageCmd::Command::PUSH,
-				     mksp<MessageBox>(title, message, MessageBox::ButtonOptions::YesNo,
-				                      [this] { this->forcedCloseScreen(); })});
-				return;
-			}
-			// Otherwise deny
-			else
-			{
-				fw().stageQueueCommand(
-				    {StageCmd::Command::PUSH,
-				     mksp<MessageBox>(title,
-				                      tr("This hostile organization refuses to carry out "
-				                         "the requested transfer."),
 				                      MessageBox::ButtonOptions::Ok)});
 				return;
 			}

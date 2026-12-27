@@ -178,7 +178,7 @@ for (const r of rows) {
 }
 // The checklist holds what the game's data names. Props are map tiles without a
 // name, so the maps' own prop list says which there are.
-const PROP_SIDES = { alienPlants: "alien", alienTubes: "alien", ufoFittings: "alien", baseEquipment: "xcom" };
+const PROP_SIDES = { alienPlants: "alien", alienWebs: "alien", alienTubes: "alien", ufoFittings: "alien", baseEquipment: "xcom", baseGate: "xcom", alienCorners: "alien", baseWallFittings: "xcom" };
 for (const [family, ids] of shelves) {
   const group = family.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
   for (const id of ids) if (!names.has(id)) names.set(id, { name: id.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()), group, model: id, kind: "prop", factions: PROP_SIDES[family] ?? "civilian" });

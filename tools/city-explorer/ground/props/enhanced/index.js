@@ -47,6 +47,7 @@ import arcadeGym from './group-arcade-gym.js';
 import shopStock from './group-shop-stock.js';
 import filmSets from './group-film-sets.js';
 import statues from './group-statues.js';
+import parkFigures from './group-park-figures.js';
 import garden from './group-garden.js';
 import escalators from './group-escalators.js';
 import examTables from './group-exam-tables.js';
@@ -63,9 +64,112 @@ import wreckage from './group-wreckage.js';
 import cartons from './group-cartons.js';
 import baseEquipment from './group-base-equipment.js';
 import alienPlants from './group-alien-plants.js';
+import ufoWebsTorn from './group-ufo-webs-torn.js';
 import alienTubes from './group-alien-tubes.js';
 import ufoFittings from './group-ufo-fittings.js';
 import wallLamps from './group-wall-lamps.js';
+import stationShrubs from './group-station-shrubs.js';
+import templePipework from './group-temple-pipework.js';
+import alienRibs from './group-alien-ribs.js';
+import railings from './group-railings.js';
+import powerFans from './group-power-fans.js';
+import sewerRailings from './group-sewer-railings.js';
+import templeDebris from './group-temple-debris.js';
+import trusses from './group-trusses.js';
+import conveyors from './group-conveyors.js';
+import stoneLanterns from './group-stone-lanterns.js';
+import slattedWalls from './group-slatted-walls.js';
+import wallFittings from './group-wall-fittings.js';
+import stadiumSeats from './group-stadium-seats.js';
+import emblemDoors from './group-emblem-doors.js';
+import factoryBelts from './group-factory-belts.js';
+import turbinePoleStool from './group-turbine-pole-stool.js';
+import interrogation from './group-interrogation.js';
+import constructionRailings from './group-construction-railings.js';
+import openRailings from './group-open-railings.js';
+import robotRailings from './group-robot-railings.js';
+import armsRailings from './group-arms-railings.js';
+import stairRailings from './group-stair-railings.js';
+import postFrames from './group-post-frames.js';
+import trussInfill04 from './group-truss-infill-04.js';
+import baseWallEquipment from './group-base-wall-equipment.js';
+import ufoWebs from './group-ufo-webs.js';
+import benches from './group-benches.js';
+import serviceRobots from './group-service-robots.js';
+import doorPanels from './group-door-panels.js';
+import portBatter from './group-port-batter.js';
+import columns01020305 from './group-columns-01-02-03-05.js';
+import ufoHull57 from './group-ufo-hull-57.js';
+import castHousings from './group-cast-housings.js';
+import archHulls from './group-arch-hulls.js';
+import walls2737 from './group-walls-27-37.js';
+import senateStairs from './group-senate-stairs.js';
+import columns040510 from './group-columns-04-05-10.js';
+import tubeRamps from './group-tube-ramps.js';
+import earthBanks from './group-building-block-10.js';
+import tubeWalls from './group-tube-walls.js';
+import templeColumns from './group-temple-columns.js';
+import studioStairs from './group-studio-stairs.js';
+import buildingBlock25 from './group-building-block-25.js';
+import speck from './group-speck.js';
+import tubePanels from './group-tube-panels.js';
+import buildingBlock15 from './group-building-block-15.js';
+import wallRacks from './group-wall-racks.js';
+import baseGate from './group-base-gate.js';
+import alienMound from './group-alien-mound.js';
+import slopes12 from './group-slopes-12.js';
+import corphqHills from './group-corphq-hills.js';
+import alienWalls from './group-alien-walls.js';
+import alienGlowPosts from './group-alien-glow-posts.js';
+import hoopsRails from './group-hoops-rails.js';
+import ducts from './group-ducts.js';
+import buildingBlocks07 from './group-building-blocks-07.js';
+import stadiumStairs from './group-stadium-stairs.js';
+import buildingBlocks from './group-building-blocks-10-27.js';
+import ufoHullHide from './group-ufo-hull-hide.js';
+import hallStairs from './group-hall-stairs.js';
+import stairs07 from './group-stairs-07.js';
+import wallLadders from './group-wall-ladders.js';
+import basaltFloors from './group-basalt-floors.js';
+import alienCorners from './group-alien-block-40.js';
+import scaffoldFences from './group-scaffold-fences.js';
+import baseWallFittings from './group-base-wall-fittings.js';
+import wallPanels from './group-wall-panels.js';
+import wallSconces from './group-wall-sconces.js';
+import wallUplighters from './group-wall-uplighters.js';
+import pipeFeet from './group-pipe-feet.js';
+import trunkPipes from './group-trunk-pipes.js';
+import factoryMachines from './group-factory-machines.js';
+import stationTrees from './group-station-trees.js';
+import basaltBlocks from './group-basalt-blocks.js';
+import alienBlocks from './group-alien-blocks.js';
+import structuralColumns from './group-structural-columns.js';
+import officeColumns from './group-office-columns.js';
+import alienBlock from './group-alien-block.js';
+import baseFittings from './group-base-fittings.js';
+import alienFlesh from './group-alien-flesh.js';
+import wallBraces from './group-wall-braces.js';
+import hydroCrops from './group-hydro-crops.js';
+import baseWallPanels from './group-base-wall-panels.js';
+import alienWebs from './group-alien-webs.js';
+import ufoHulls from './group-ufo-hulls.js';
+import wallEnergyBars from './group-wall-energy-bars.js';
+import wallWarningLights from './group-wall-warning-lights.js';
+import wallPlaques from './group-wall-plaques.js';
+import wallLitSigns from './group-wall-lit-signs.js';
+import wallScoreboard from './group-wall-scoreboard.js';
+import wallReliefs from './group-wall-reliefs.js';
+import wallDoors from './group-wall-doors.js';
+import wallPosters from './group-wall-posters.js';
+import wallBoards from './group-wall-boards.js';
+import wallPictures from './group-wall-pictures.js';
+import postsAndColumns from './group-posts-and-columns.js';
+import fittings from './group-fittings.js';
+import fleshVaults from './group-flesh-vaults.js';
+import fleshRounds from './group-flesh-rounds.js';
+import hullTatters from './group-hull-tatters.js';
+import stairsAndSlopes from './group-stairs-and-slopes.js';
+import alienGrowths from './group-alien-growths.js';
 
 // Objects with no vanilla shape, one file per family. `runs` ties them to the
 // atlas like `packed` in props.js: the first index, then the tags that follow it.
@@ -73,9 +177,26 @@ export const families={
     beds, sofas, chairs, tables, cabinets, kitchenBath,
     smallRoom, counters, arcadeGym, shopStock, filmSets, statues,
     garden, escalators, examTables, bodies, fairground, robots,
-    groundVehicles, machines, vats, ordnance, containers, beltGoods,
+    groundVehicles, machines, vats, ordnance, containers, beltGoods, ufoWebsTorn,
     wreckage, cartons, baseEquipment, alienPlants, alienTubes, ufoFittings,
-    wallLamps
+    wallLamps, parkFigures, stationShrubs, templePipework, alienRibs, railings,
+    powerFans, sewerRailings, templeDebris, trusses, conveyors, stoneLanterns,
+    slattedWalls, wallFittings, stadiumSeats, emblemDoors, factoryBelts,
+    turbinePoleStool, interrogation, constructionRailings, openRailings, robotRailings,
+    armsRailings, stairRailings, postFrames, trussInfill04, baseWallEquipment, ufoWebs,
+    benches, serviceRobots, doorPanels, portBatter, columns01020305, ufoHull57,
+    castHousings, archHulls, walls2737, senateStairs, columns040510, tubeRamps,
+    earthBanks, tubeWalls, templeColumns, studioStairs, buildingBlock25, speck,
+    tubePanels, buildingBlock15, wallRacks, baseGate, alienMound, slopes12, corphqHills,
+    alienWalls, alienGlowPosts, hoopsRails, ducts, buildingBlocks07, stadiumStairs,
+    buildingBlocks, ufoHullHide, hallStairs, stairs07, wallLadders,
+    basaltFloors, alienCorners, scaffoldFences, baseWallFittings, wallPanels,
+    wallSconces, wallUplighters, pipeFeet, trunkPipes, factoryMachines, stationTrees,
+    basaltBlocks, alienBlocks, structuralColumns, officeColumns, alienBlock,
+    baseFittings, alienFlesh, wallBraces, hydroCrops, baseWallPanels, alienWebs,
+    ufoHulls, wallWarningLights, wallPlaques, wallLitSigns, wallScoreboard,
+    wallReliefs, wallDoors, wallPosters, wallBoards, wallPictures, wallEnergyBars,
+    postsAndColumns, fittings, fleshVaults, fleshRounds, hullTatters, stairsAndSlopes, alienGrowths
 };
 export const groups=Object.values(families);
 
@@ -93,7 +214,7 @@ export const kinds=new Map([...others, ...groups.flatMap(group=>group.kinds)].ma
 // Broken pieces and the City's gate belong to no kind of prop. Rubble has no family:
 // it takes the place of what a fight destroys.
 const loose={otherProps:['debris','dimension-gate']};
-const drawn=({model, models={}, copies=[]})=>[model, ...Object.values(models), ...copies.map(copy=>copy.model)];
+const drawn=({model, models={}, also=[], copies=[]})=>[model, ...Object.values(models), ...also.map(more=>more.model), ...copies.flatMap(copy=>[copy.model, ...(copy.also ?? []).map(more=>more.model)])];
 export const shelves=Object.entries({...families, otherProps:{kinds:others}})
     .map(([family,{kinds}])=>[family,[...new Set(kinds.flatMap(drawn)),...(loose[family] ?? [])].filter(Boolean)])
     .concat([['rubble',rubble]]);

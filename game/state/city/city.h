@@ -85,6 +85,29 @@ class RuinHit
 	int power = 0;
 };
 
+// Scenery that fell as one piece from above a gap (see citycollapse.cpp)
+class FallingColumn
+{
+  public:
+	// Where its lowest part stood, and how many parts it began with
+	Vec3<int> bottom = {0, 0, 0};
+	int height = 0;
+	// Of all it began with
+	int mass = 0;
+	// The level it hits next, and how many levels it has fallen by then
+	int target = 0;
+	int levels = 1;
+	// In sixteenths of a level, and four times as many per step
+	int fallen = 0;
+	int speed = 0;
+	// What is left of it, lowest first. Not serialized: City::initCity finds them again.
+	std::vector<sp<Scenery>> parts;
+
+	bool hasArrived() const;
+	// Take a part that was in this column when the game was saved
+	bool claim(const sp<Scenery> &part);
+};
+
 class City : public StateObject<City>, public std::enable_shared_from_this<City>
 {
   public:
@@ -101,13 +124,19 @@ class City : public StateObject<City>, public std::enable_shared_from_this<City>
 	// Ordered list of building references. Buildings themselves are owned by
 	// GameState::buildings; this list tracks per-city membership.
 	std::vector<StateRef<Building>> buildings;
+	// UFO2P FUN_00070a2c: the first alien target from a random building on, or null.
+	StateRef<Building> pickAlienTarget(GameState &state) const;
 	std::vector<sp<Scenery>> scenery;
 	// The scenery parts that are collapsing or falling, the only ones Scenery::update changes.
 	// Not serialized: City::initCity rebuilds it from each part's own state.
 	std::vector<sp<Scenery>> activeScenery;
+	// The original's collapse: cells that emptied and have yet to drop what stood on them, the
+	// columns in the air, and the ticks since those last moved.
+	std::vector<Vec3<int>> collapseQueue;
+	std::vector<FallingColumn> fallingColumns;
+	unsigned int collapseTicks = 0;
 	std::list<sp<Doodad>> doodads;
 	std::vector<sp<Doodad>> portals;
-	std::list<Vec3<float>> curPortalPosList;
 
 	// In the order they were fired. Dodging, point defence and hits depend on it, so it must not
 	// follow memory addresses.
@@ -177,17 +206,23 @@ class City : public StateObject<City>, public std::enable_shared_from_this<City>
 	static const std::vector<UString> &ambientTrafficTypes();
 	void hourlyLoop(GameState &state);
 	void dailyLoop(GameState &state);
-	void weeklyLoop(GameState &state);
 
 	void generatePortals(GameState &state);
+	// UFO2P FUN_000706f8: every gate drifts, further each week, or stays if it finds no room.
+	void movePortals(GameState &state);
 	int getNearestPortalIndex(Vec3<float> position) const;
-	bool canPlacePortal(Vec3<float> position);
+	bool canPlacePortal(Vec3<int> position) const;
+	void placePortal(GameState &state, Vec3<int> position);
 	void updateInfiltration(GameState &state);
 	void repairVehicles(GameState &state);
 	void repairScenery(GameState &state, bool debugRepair = false);
 	std::set<sp<OpenApoc::Vehicle>> findConstructionVehicles(GameState &state);
 
 	void initialSceneryLinkUp();
+
+	// Break what stands in a cell by the original's rules. Returns false if it can't take more now.
+	bool breakScenery(GameState &state, const Vec3<int> &cell);
+	void updateCollapse(GameState &state, unsigned int ticks);
 
 	sp<Doodad> placeDoodad(StateRef<DoodadType> type, Vec3<float> position);
 	sp<Vehicle> createVehicle(GameState &state, StateRef<VehicleType> type,
@@ -229,13 +264,19 @@ class City : public StateObject<City>, public std::enable_shared_from_this<City>
 	               Vec3<int> targetLocation, bool useTeleporter = false);
 
 	static void accuracyAlgorithmCity(GameState &state, Vec3<float> firePosition,
-	                                  Vec3<float> &target, int accuracy, bool cloaked);
+	                                  Vec3<float> &target, int dispersion);
 
 	// Following members are not serialized, but rather are set in initCity method
 	std::list<StateRef<Building>> spaceports;
 	int populationUnemployed = 0;
 	int populationWorking = 0;
 	int averageWage = 0;
+
+  private:
+	void dropColumns(GameState &state);
+	void moveColumns(GameState &state);
+	void landColumn(GameState &state, FallingColumn &column, const Vec3<int> &target);
+	void placeRubble(GameState &state, const Vec3<int> &cell, StateRef<SceneryTileType> type);
 };
 
 }; // namespace OpenApoc

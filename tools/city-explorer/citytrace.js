@@ -20,7 +20,7 @@ uniform float night, alienMap; // 1 in the Alien Dimension: no panes, but lava a
 // Lava and crystals keep some of their glow by day, as in the viewer.
 float dark() { return max(night,.4*alienMap); }
 int lampSlots() { return textureSize(street,0).x/400; }
-struct Hit { float t; vec3 normal; vec2 uv; float plain, tube, height, kind; }; // kind: the numbers of alien/shapes.mjs
+struct Hit { float t; vec3 normal; vec2 uv; float plain, tube, height, kind; int triangle, turn; }; // kind: the numbers of alien/shapes.mjs
 bool boxMet(vec3 from, vec3 inverse, vec3 low, vec3 high, float far) {
     vec3 a=(low-from)*inverse, b=(high-from)*inverse, n=min(a,b), f=max(a,b);
     return max(max(n.x,n.y),max(n.z,0.))<=min(min(f.x,f.y),min(f.z,far));
@@ -65,7 +65,7 @@ bool follow(vec3 o, vec3 d, float reach, bool any, bool front, out Hit hit) {
             vec4 ab=rayTexel(rayPaint,2*i), c=rayTexel(rayPaint,2*i+1);
             best=t; found=true;
             vec3 n=turned(normalize(cross(u*AXES,v*AXES)),k);
-            hit=Hit(t*reach,dot(n,d)>0. ? -n : n,ab.xy+x*(ab.zw-ab.xy)+y*(c.xy-ab.xy),c.z,mesh.z,from.z+ray.z*t,c.w);
+            hit=Hit(t*reach,dot(n,d)>0. ? -n : n,ab.xy+x*(ab.zw-ab.xy)+y*(c.xy-ab.xy),c.z,mesh.z,from.z+ray.z*t,c.w,i,k);
         }
     }
     return found;
@@ -165,6 +165,28 @@ vec3 skyAt(vec3 d, bool seen) {
     return c;
 }`};
 
+// How many texels of the art one pixel covers on the surface that was hit, along
+// the wider of the two screen axes. Roads and pavements carry four texels to
+// the map unit and a wall seen at a slant more than that, so the size of a
+// pixel on the map says too little.
+export const footprintGLSL=`
+vec2 texelsAlong(vec3 across, vec3 eye, vec3 u, vec3 v, vec2 s, vec2 t) {
+    vec3 n=cross(u,v);
+    float facing=dot(n,eye);
+    // The step on the surface that one pixel across the screen covers.
+    vec3 step=across-eye*dot(n,across)/(abs(facing)<1e-6 ? 1e-6 : facing);
+    return (s*dot(cross(step,v),n)+t*dot(cross(u,step),n))/dot(n,n);
+}
+float footprint(Hit hit, vec3 eye) {
+    int i=hit.triangle, back=(4-hit.turn)&3;
+    vec3 a=rayTexel(rayTriangles,3*i).xyz, u=(rayTexel(rayTriangles,3*i+1).xyz-a)*AXES, v=(rayTexel(rayTriangles,3*i+2).xyz-a)*AXES;
+    vec4 ab=rayTexel(rayPaint,2*i), c=rayTexel(rayPaint,2*i+1);
+    vec3 right=vec3(angle.y,-angle.x,0.), up=cross(right,eye), here=turned(eye,back);
+    vec2 dx=texelsAlong(turned(right,back)*texel,here,u,v,ab.zw-ab.xy,c.xy-ab.xy);
+    vec2 dy=texelsAlong(turned(up,back)*texel,here,u,v,ab.zw-ab.xy,c.xy-ab.xy);
+    return sqrt(max(dot(dx,dx),dot(dy,dy)));
+}`;
+
 const surface=(head,balls,reconstruct)=>`${head(world)}${balls}${rays}
 uniform sampler2D image, seenNormals, sceneDepth;
 uniform highp usampler2D surfaceNumbers;
@@ -173,6 +195,7 @@ layout(location=0) out vec4 paint;
 layout(location=1) out vec4 place;
 layout(location=2) out vec4 facing;
 ${reconstruct}
+${footprintGLSL}
 float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p) {
     vec2 i=floor(p), f=fract(p);
@@ -215,8 +238,13 @@ void main() {
     vec3 c, p=at/AXES, n=hit.normal;
     if (hit.plain>0. || hit.uv.y>size.y-1.) c=texelFetch(atlas,ivec2(hit.uv),0).rgb;
     else {
-        c=textureLod(atlas,hit.uv/size,log2(max(.001,texel))).rgb;
-        if (texel<1.) c=mix(reconstruct(hit.uv),c,smoothstep(.4,1.,texel));
+        // As the viewer does it: a picture drawn smaller than its texels is averaged.
+        float wide=footprint(hit,eye);
+        if (wide<=.4) c=reconstruct(hit.uv);
+        else {
+            c=textureLod(atlas,hit.uv/size,log2(wide)-.22).rgb;
+            if (wide<1.) c=mix(reconstruct(hit.uv),c,smoothstep(.4,1.,wide));
+        }
     }
     vec4 m=textureLod(materials,hit.uv/size,0.);
     vec3 own=hit.plain>0. ? c : painted(c,m.b);
@@ -224,10 +252,20 @@ void main() {
     float glass=glassOf(c), leaf=smoothstep(.015,.12,c.g-max(c.r,c.b));
     float road=smoothstep(.68,.96,n.z)*(1.-smoothstep(20.,25.,p.z))*(1.-leaf)*(1.-glass);
     float metal=max(smoothstep(.45,.85,min(c.r,c.b)),smoothstep(.24,.52,c.r-c.b)*smoothstep(.35,.6,c.g))*(1.-road)*(1.-leaf)*(1.-glass);
+    float block=exp2(clamp(ceil(log2(max(.001,texel))),0.,3.));
+    uint mark=texelFetch(surfaceNumbers,ivec2((floor(hit.uv/block)+.5)*block),0).r;
+    // Enhanced names them, see names in materials/index.js: glass, foliage, stone, paint, chrome and gold.
+    int known=int(mark&63u);
+    if (known>0) {
+        glass=float(known==10); leaf=float(known==16);
+        road=known==11 || known==2 ? smoothstep(.68,.96,n.z)*(1.-smoothstep(20.,25.,p.z)) : 0.;
+        metal=float(known==3 || known==13);
+    }
     if (alienMap>0.) { glass=.8*float(hit.kind==4.); leaf=road=0.; metal=.15*float(hit.kind==5.); }
     float level=road*step(.96,n.z);
     float pool=level*smoothstep(.38,.72,.65*noise(p.xy*.045)+.35*noise(p.yx*.13));
-    float base=min(.9,polish*(.3*glass+.1*metal+wet*(.14*level+.42*pool)+(1.-wet)*.02*level));
+    // A dry road is rough: it mirrors nothing sharply, least of all a lamp head.
+    float base=min(.9,polish*(.3*glass+.1*metal+wet*(.14*level+.42*pool)));
     vec4 lit=litOf(c,m.a,hit,p,smoothstep(.12,.45,texel*.2),vec4(eye,texel));
     float on=min(1.,lit.w)*dark();
     if (alienMap>0.) {
@@ -250,8 +288,6 @@ void main() {
     place.w=dark()*lit.w*.75*step(.001,on);
     // The guide lights of the landing pads and their glow, as in renderer.js. They
     // blink, so they stay out of the bounced light, which is averaged over time.
-    float block=exp2(clamp(ceil(log2(max(.001,texel))),0.,3.));
-    uint mark=texelFetch(surfaceNumbers,ivec2((floor(hit.uv/block)+.5)*block),0).r;
     if (night>=.5 && (mark&63u)==17u) { paint=vec4(vec3(1.,.12,.12)*mix(.5,1.,lampOn),0.); place.w=mix(.1,1.,lampOn); }
     else if (night>=.5 && (mark&64u)!=0u) {
         float glow=.8*lampOn*lampOn*m.a*m.a;
@@ -299,6 +335,21 @@ function build(instances, tube) {
     const top=nodes.length/8;
     tree(boxes,nodes,([i])=>i,1);
     return {nodes,triangles,paint,parts,span:[top,nodes.length/8]};
+}
+
+/**
+ * The sky and the sun of the viewer's light, as linear light for the tracer.
+ * The viewer adds the two as display values. Here a surface that faces the sun
+ * under the open sky gets the same sum, so a white roof stays as neutral as it
+ * is there. The sky is traced dimmer than the viewer's by day, because bounced
+ * light fills in the rest.
+ */
+export function skyAndSun(light, alien, dim=1) {
+    const night=light.night, cloud=light.wet ? .55 : 1;
+    const sky=light.sky.map((c,i)=>(c**2.2+(alien ? night*[.12,.085,.21][i] : 0))*dim*(.62+.7*night)*(light.wet ? 1.2 : 1));
+    // The alien sky is the viewer's own invention, with no such sum to keep.
+    if (alien) return {sky,sunTint:light.sunColor.map(c=>c*dim*(3.1-2.2*night)*cloud)};
+    return {sky,sunTint:light.sunColor.map((c,i)=>Math.max(0,(light.sky[i]+c)**2.2-light.sky[i]**2.2*(.62+.7*night))*dim*cloud)};
 }
 
 export function createCityTracer(gl, state, {instances,tube,alien,fragment,lampSlots,tools}) {
@@ -353,8 +404,7 @@ export function createCityTracer(gl, state, {instances,tube,alien,fragment,lampS
             gl.disable(gl.CULL_FACE);
             const drawn=core.draw({view:{...view,center:[x,y,z]},viewport,center:[x,y,z],texel:w/(zoom*viewport[0]),lights,fields,balls:stage.balls.map(b=>({...b,at:metric(b.at)})),
                 moving:alien || lights.length>0 || fields?.length>0,stamp:[light.night,light.wet,light.sun],trees:scene.trees,screen:{image,seenNormals,sceneDepth,surfaceNumbers:surfaceNumbers ?? unnamed},polish:state.polish ?? 1,
-                sky:light.sky.map((c,i)=>(c**2.2+(alien ? night*[.12,.085,.21][i] : 0))*dim*(.62+.7*night)*(light.wet ? 1.2 : 1)),sun:light.sun,
-                sunTint:light.sunColor.map(c=>c**(alien ? 1 : 1.4)*dim*(3.1-2.2*night)*(light.wet ? .55 : 1)),
+                ...skyAndSun(light,alien,dim),sun:light.sun,
                 values:{raySpan:{ints:scene.span},night,alienMap:+!!alien,lavaTime,wet:+!!light.wet,lampOn,puffCount:{int:0},peopleCount:{int:0}}});
             gl.enable(gl.CULL_FACE);
             return drawn;

@@ -136,6 +136,7 @@ void dumpOptionsToLog()
 	dumpOption(optionAllowBuildingLootDeposit);
 	dumpOption(optionArmoredRoads);
 	dumpOption(optionVanillaCityControls);
+	dumpOption(optionOriginalCollapse);
 	dumpOption(optionCollapseRaidedBuilding);
 	dumpOption(optionScrambleOnUnintentionalHit);
 	dumpOption(optionMarketRight);
@@ -413,7 +414,7 @@ ConfigOptionBool optionGravliftLineOfFire("OpenApoc.NewFeature", "GravliftLineOf
                                           true);
 ConfigOptionBool optionFerryChecksRelationshipWhenBuying(
     "OpenApoc.NewFeature", "FerryChecksRelationshipWhenBuying",
-    tr("Transtellar checks relationship when buying items"), true);
+    tr("Transtellar checks relationship when buying items"), false);
 ConfigOptionBool optionAllowManualCityTeleporters("OpenApoc.NewFeature",
                                                   "AllowManualCityTeleporters",
                                                   tr("Allow manual use of teleporters in city"),
@@ -439,7 +440,7 @@ ConfigOptionBool optionAllowAttackingOwnedVehicles("OpenApoc.NewFeature",
                                                    tr("Allow attacking owned vehicles"), true);
 ConfigOptionBool optionCallExistingFerry("OpenApoc.NewFeature", "CallExistingFerry",
                                          tr("Call existing transport instead of spawning them"),
-                                         true);
+                                         false);
 ConfigOptionBool
     optionAlternateVehicleShieldSound("OpenApoc.NewFeature", "AlternateVehicleShieldSound",
                                       tr("Hitting vehicle shield produces alternate sound"), true);
@@ -457,7 +458,7 @@ ConfigOptionBool optionEnforceCargoLimits("OpenApoc.NewFeature", "EnforceCargoLi
 ConfigOptionBool optionAllowNearbyVehicleLootPickup("OpenApoc.NewFeature",
                                                     "AllowNearbyVehicleLootPickup",
                                                     tr("Allow nearby vehicles to pick up loot"),
-                                                    true);
+                                                    false);
 ConfigOptionBool optionAllowBuildingLootDeposit("OpenApoc.NewFeature", "AllowBuildingLootDeposit",
                                                 tr("Allow loot to be stashed in the building"),
                                                 true);
@@ -465,6 +466,9 @@ ConfigOptionBool optionArmoredRoads("OpenApoc.NewFeature", "ArmoredRoads", tr("A
                                     true);
 ConfigOptionBool optionVanillaCityControls("OpenApoc.NewFeature", "OpenApocCityControls",
                                            tr("Improved city control scheme"), true);
+ConfigOptionBool optionOriginalCollapse("OpenApoc.NewFeature", "OriginalCollapse",
+                                        tr("Structures collapse by the original game's rules"),
+                                        true);
 ConfigOptionBool optionCollapseRaidedBuilding("OpenApoc.NewFeature", "CollapseRaidedBuilding",
                                               tr("Successful raid collapses building"), false);
 ConfigOptionBool

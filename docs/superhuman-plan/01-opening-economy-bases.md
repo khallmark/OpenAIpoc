@@ -37,6 +37,7 @@ Tags: **[EXE id]** bound to the 1997 binaries, the id being a validation key (pr
 | Prices | One price per row for buying and selling. Buying from a maker whose view of X-COM is -50 or lower is refused. An unresearched alien item sells for 0 | [EXE F-M5] |
 | Cancel and demolish | Cancelling a build refunds `cost x days left / build days`. A finished facility refunds nothing | [EXE G9] |
 | Undelivered order | Refunded after 6 game hours | [ENGINE game/state/city/vehicle.h `TICKS_CARGO_TTL`] |
+| Who delivers | The maker sends a purchase on its own transport, so a hostile Transtellar does not stop it. Transtellar carries only transfers between bases | [EXE UFO2P file 0xF340C, 0xF1E98]; [ENGINE buyandsellscreen.cpp, organisation.cpp] |
 
 Facilities [ENGINE facility_types.xml]:
 
@@ -84,7 +85,7 @@ A lab or workshop produces the sum of its seated skills each hour. Skill is fixe
 
 ## 3. The spending rule
 
-**EC-1 Day-1 list.** These purchases are committed before any income is seen. The list and its arithmetic are 08 section 3. The Stormdog is priced as develop pays it; at the original's 6,000 the balance is 67,610. On a build before fix G4 the Hoverbike row is dropped (EC-5).
+**EC-1 Day-1 list.** These purchases are committed before any income is seen. The list and its arithmetic are 08 section 3. The table counts the Stormdog at 10,830; develop now pays the original's 6,000, so the balance is 67,610. On a build before fix G4 the Hoverbike row is dropped (EC-5).
 
 | Day 1 | Amount |
 | --- | --- |
@@ -124,7 +125,7 @@ From milestone **First hull sold** 08's cash grows by about 100,000 a week and i
 | Valkyrie (Lancer, Janitor array, Passenger and Cargo Modules; 8 + 4 seats) | Keep | The only flying troop carrier; squad A's |
 | Wolfhound APC (14 seats, Cargo Module, GLM array, road only) | **Keep** | The Cult-raid carrier. Selling it pays 10,250 (08); a second Valkyrie costs 75,000. It cannot start a UFO recovery [ENGINE game/state/city/vehiclemission.cpp `canRecoverVehicle`]. Road access to a temple: [MEASURE] |
 | 2 Phoenix hovercars (4 seats, Bolter, Janitor array) | Keep | 03's air arm |
-| Stormdog (road, Airguard cannon) | Sell | 6,000 by the original's rule: `(price - default equipment) x health / constitution + installed equipment` [EXE F-M7]. **Engine today (F-M7, open):** 10,830, because loaded ammunition is paid for and health is ignored [ENGINE game/ui/general/transactioncontrol.cpp] |
+| Stormdog (road, Airguard cannon) | Sell | 6,000 by the original's rule: `(price - default equipment) x health / constitution + installed equipment` [EXE F-M7]. **Engine today:** matches (`Vehicle::getResaleValue`) |
 | 500 Airguard rounds, 500 Elerium-115 | Sell: 4,000 and 10,000 | The Stormdog was the only Airguard user; every starting engine burns Fusion Powerfuel [ENGINE vehicle_equipment.xml] |
 | 150 Janitor missiles, 50 GLM, 1,000 Fusion Powerfuel, 2 spare Bolters, 2 spare Lancers; 20 each of AP, stun and smoke grenades | Keep | Air arm, Wolfhound, fuel, loadouts |
 | Psi-Gym | Demolish | 900 a week, refunds nothing. 03 may keep it only for a declared psi cadre |
@@ -157,7 +158,7 @@ When the Bio-Transport Module is done the Workshop builds two (700 and 4,000 man
 
 **Original** [EXE RR-10]: once a day, for each of the four classes, the oldest third of the listed applicants may leave and up to three arrive, whatever any organisation thinks of X-COM. Mean 1.5 arrivals a class a day. Employed plus listed are capped at 100 agents and 50 per technical class inside 180 persons [EXE RR-09]. A base refuses a seventh small lab or workshop and a fifth large one [EXE F-M12].
 
-**Engine today (RR-09 + RR-10 + F-M12, open, softer).** Each organisation rolls for new applicants with chance `25 + relation` percent (half of `50 + relation` when negative), a hostile organisation supplies nobody, a third of the unhired leave each day, and there are no caps [ENGINE game/state/shared/organisation.cpp `updateHirableAgents`]. At start relations that is 2.29 soldiers and 2.57 per technical class a day [DERIVED 08 section 2.1]. 08's late case multiplies supply by 0.6, which is the original's 1.5. The harness keeps inside the original's caps itself; 08's peak of 45 soldiers and 40 technicians is well inside them.
+The engine does the same [ENGINE game/state/gamestate.cpp `updateApplicants`; game/state/city/base.cpp `canBuildFacility`]. 08's peak of 45 soldiers and 40 technicians is well inside the caps. Its section 2.1 still counts with the engine's earlier supply of 2.29 soldiers and 2.57 per technical class a day; its late case multiplies that by 0.6, which is the original's 1.5.
 
 ### 5.2 Rules
 
@@ -181,9 +182,9 @@ When the Bio-Transport Module is done the Workshop builds two (700 and 4,000 man
 | Beds, Stores, labs and containment are per base. Lab staff must be homed and present at the lab's base | [ENGINE game/state/city/base.cpp, research.cpp] |
 | Loot goes to whichever owned base the craft lands at. Live aliens stay aboard at a base without containment | [ENGINE game/state/city/vehicle.cpp `cargoDeliverableAtCurrentBuilding`] |
 | People move between bases by road taxi, or air taxi where no road connects; not at all if Transtellar is hostile | [ENGINE game/state/city/building.cpp `taxiFor`] |
-| A finished non-craft job halts if the unit would overflow Stores. A finished craft appears at the workshop's base and needs no Stores | [ENGINE research.cpp `Lab::update`] |
-| A base is destroyed when an attack arrives and nobody stands in the building. Any employee counts; people aboard a parked craft do not, and healthy soldiers stay aboard after landing, so disembark them | [EXE BD17]; [ENGINE vehiclemission.cpp, organisation.cpp `currentAgents.empty()`; vehicle.cpp] |
-| A defence that is lost or abandoned removes the base; the game is lost when the last one goes. The original re-homes the people to the next base [EXE BD14a]. **Engine today (BD14a + BD16, open, harsher):** everyone and every craft inside dies | [ENGINE base.cpp `Base::die`] |
+| A finished item always goes into Stores, and the job halts if the next one would not fit. A finished craft appears at the workshop's base and needs no Stores | [ENGINE research.cpp `Lab::update`] |
+| A base is destroyed when an attack arrives and nobody stands in the building. Any employee in the building counts, and so do soldiers aboard a craft docked there | [EXE BD17]; [ENGINE base.cpp `Base::getDefenders`] |
+| A defence that is lost or abandoned removes the base; the game is lost when the last one goes. The original re-homes the people to the next base [EXE BD14a]. The engine matches | [ENGINE base.cpp `Base::die`] |
 | When three or more aliens move in one hour they may go to one of the first 15 intact buildings within 14 tiles. Entering a base's building exposes the base with chance 5% a mover; it starts no defence | [EXE BD06]; [ENGINE building.cpp `alienMovement`] |
 
 ### 6.2 The eight sites
@@ -241,11 +242,11 @@ Order the Workshop first: nine midnights is the longest wait on the path. The Ad
 
 [DERIVED `floor(s x 28 / (s + t))` when `s + t > 28`]. A third station cuts the budget to 24: at 30 technicians the soldiers needed rise from 17 to 22.
 
-**Engine today (BD04 + TD10 + TD8 + TD9, open).** Develop drafts soldiers first, then staff by home base, to 36, with no dilution and no slots charged for stations. Turrets are an invented laser type, 580 health after scaling, armour 0 [ENGINE game/state/rules/battle/battlemap.cpp; data/common_patch agent_types.xml]. Size garrisons by the table, not by engine results. BD03 (open) is 03's: a UFO-landed defence fields the building's whole alien crew, to 36.
+**Engine today.** The roster and the turrets match (BD04, TD8, TD9, TD10): 580 health and armour 57 after scaling, with a Megapol Plasma Gun or a Disruptor Gun [ENGINE game/state/rules/battle/battlemap.cpp; data/common_patch agent_types.xml]. BD03 (open) is 03's: a UFO-landed defence fields the building's whole alien crew, to 36.
 
 **EC-15 Never empty, never abandoned.** No dispatch may leave a base below its garrison. A base defence is fought to the end: retreat removes the base.
 
-**Raids by hostile organisations.** Original [EXE BD08 to BD12]: once a day each organisation at -50 or lower toward X-COM may trigger an incident against a random live X-COM building; a bought base is a target from the hour of purchase. A Cult trigger is a Raid 25% of the time; the share of those that fall on a base is [UNBOUND]. Triggers per day are [MEASURE]. **Engine today (BD08, open, softer):** the target list is built when the city loads, before X-COM owns a base, so a continuous campaign never sees these raids and a reloaded save does [ENGINE organisation.cpp `pickRandomBuilding`; city.cpp `initCity`; code reading]. Keep the garrison either way.
+**Raids by hostile organisations.** Original [EXE BD08 to BD12]: once a day each organisation at -50 or lower toward X-COM may trigger an incident against a random live X-COM building; a bought base is a target from the hour of purchase. A Cult trigger is a Raid 25% of the time; the share of those that fall on a base is [UNBOUND]. Triggers per day are [MEASURE]. **Engine today:** matches (BD08) [ENGINE organisation.cpp `setRaidMissions`]. Keep the garrison either way.
 
 ## 7. Pillar: Cult of Sirius raids
 
@@ -450,9 +451,9 @@ In order.
 2. One Cult raid: loot spots, sale proceeds, killed, clips, tactical score gained, aliens present, guns recovered, and whether the Wolfhound reached the temple by road.
 3. Monday stock of the gun, armour and clip rows for three weeks.
 4. Applicants a day by class for two weeks.
-5. A base purchase: price charged, visitors held in the building, and whether a hostile organisation's raid reaches it without a reload.
+5. A base purchase: price charged, visitors held in the building, and how often a hostile organisation raids it.
 6. One hull built and sold: man-hours an hour with ten engineers, the day it appears, the craft price the Monday after.
 7. Whether the displayed market stock is the stock the Monday pass reads; EC-28 depends on it.
 8. Tactical score added by one alert sweep and one recovery, to place the EC-17 cap in the calendar.
 
-**Unbound in the original:** the base purchase price and refusal rule; loot recovery and the cargo requirement (F-M14); turret ammunition and count beyond three stations (TD11, BD20); guard equipment rows at tier 9 and above (TD6); pay growth with experience (G14); where a finished craft is placed.
+**Unbound in the original:** the base purchase price and refusal rule; loot recovery and the cargo requirement (F-M14); turret count beyond three stations (TD11, BD20); guard equipment rows at tier 9 and above (TD6); pay growth with experience (G14); where a finished craft is placed.

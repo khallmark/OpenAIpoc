@@ -11,12 +11,6 @@
 namespace OpenApoc
 {
 
-// In vanilla, 5 buildings were checked every 5 minutes.
-// This meant on different difficulty levels it took different time to check every building.
-// We round this to nearest 5 and make it decoupled from the amount of buildings
-static const unsigned int TICKS_PER_DETECTION_ATTEMPT[5] = {
-    70 * TICKS_PER_MINUTE, 80 * TICKS_PER_MINUTE, 85 * TICKS_PER_MINUTE, 95 * TICKS_PER_MINUTE,
-    110 * TICKS_PER_MINUTE};
 static const unsigned int TICKS_DETECTION_TIMEOUT = 6 * TICKS_PER_HOUR;
 constexpr int ALIEN_INCIDENT_SCORE = -30;
 // How frequently building attack events are emitted
@@ -52,7 +46,6 @@ class BuildingFunction : public StateObject<BuildingFunction>
 	int prestige = 0;
 	int infiltrationSpeed = 0;
 	int detectionWeight = 0;
-	bool spawnsUfos = false;
 	// Score credited to X-COM when a raid destroys an alien building of this function: the
 	// "Alien Buildings Destroyed" category. UFO2P reads it from a table indexed by the building's
 	// function (UFO2P non-4 file 0x191B7C, read at file 0x1159D8); data/common_patch carries them.
@@ -91,7 +84,6 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 
 	uint64_t timeOfLastAttackEvent = 0;
 	unsigned ticksDetectionTimeOut = 0;
-	unsigned ticksDetectionAttemptAccumulated = 0;
 	bool detected = false;
 	int pendingInvestigatorCount = 0;
 	// Unlocks when successful at raiding this
@@ -106,12 +98,16 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	// may fire a 'commence investigation' event
 	void decreasePendingInvestigatorCount(GameState &state);
 	bool hasAliens() const;
-	void updateDetection(GameState &state, unsigned int ticks);
+	// Also moves the building between the two organisations' lists of buildings.
+	void changeOwner(GameState &state, StateRef<Organisation> newOwner);
+	void updateDetectionTimeOut(unsigned int ticks);
 	bool canFerryTo(const Building &target, const VehicleType &type) const;
 	StateRef<VehicleType> taxiFor(GameState &state, const Agent &passenger);
 	void updateCargo(GameState &state);
-	void detect(GameState &state, bool forced = false);
+	// Whether it found any
+	bool detect(GameState &state, bool forced = false);
 	void alienGrowth(GameState &state);
+	void depositAliens(GameState &state, const std::map<StateRef<AgentType>, int> &crew);
 	void alienMovement(GameState &state);
 	void relocateAliens(GameState &state);
 	static Vec2<int> boundsCenter(const Rect<int> &bounds);
@@ -122,7 +118,7 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	static StateRef<Building> pickNearbyIntact(GameState &state, City &city, Vec2<int> origin);
 	void initBuilding(GameState &state);
 	unsigned countActiveTiles() const;
-	void updateWorkforce();
+	void updateWorkforce(const GameState &state);
 	int calculateIncome() const;
 
 	void underAttack(GameState &state, StateRef<Organisation> attacker);
@@ -133,6 +129,8 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	bool isAlive() const;
 	// Less than a tenth of the starting value stands. The Aliens leave such a building alone.
 	bool isRuined() const;
+	// The Aliens neither attack nor subvert an ally, a taken-over organisation or a ruin.
+	bool isAlienTarget(GameState &state) const;
 	bool occupied() const;
 
 	// Following members are not serialized, but rather are set in City::initCity method

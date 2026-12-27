@@ -38,18 +38,21 @@ set (GAMESTATE_SOURCE_FILES
 	city/base.cpp
 	city/building.cpp
 	city/city.cpp
+	city/citycollapse.cpp
 	city/economyinfo.cpp
 	city/facility.cpp
 	city/research.cpp
 	city/scenery.cpp
 	city/startingbaselayout.cpp
 	city/vehicle.cpp
+	city/rampage.cpp
 	city/vehiclemission.cpp
 	city/vequipment.cpp
 
 	rules/battle/battlemap.cpp
 	rules/battle/battlemapsector.cpp
 	rules/battle/battlemapparttype.cpp
+	rules/battle/battlesupport.cpp
 	rules/battle/battleunitanimationpack.cpp
 	rules/battle/battleunitimagepack.cpp
 	rules/battle/battlemaptileset.cpp
@@ -143,6 +146,7 @@ set (GAMESTATE_HEADER_FILES
 	rules/battle/battlemap.h
 	rules/battle/battlemapsector.h
 	rules/battle/battlemapparttype.h
+	rules/battle/battlesupport.h
 	rules/battle/battleunitanimationpack.h
 	rules/battle/battleunitimagepack.h
 	rules/battle/battlemaptileset.h

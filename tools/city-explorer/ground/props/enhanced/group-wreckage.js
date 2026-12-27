@@ -2,6 +2,8 @@
 // ruined_masonry.py, ruined_pier.py, ruined_bathtub.py and burnt_scrap.py in
 // models/source. A third number of 0 in `at` starts a piece at the bottom of its
 // storey, so that a run of girders or piers has no gaps between floors.
+import {wreckage} from '../../remains.js';
+
 const one=(tag,model,place)=>({cells:{[tag]:[0,0,0]},model,...place});
 const all=models=>Object.entries(models).flatMap(([model,tags])=>tags.split(' ').map(tag=>one(tag,model)));
 
@@ -60,19 +62,26 @@ const scrap={
 };
 
 export default {
+    breaks:'frame',
     runs:{
         6:'381:06F193 382:06F195',
         8:'169:08F5 170:08F9-10',
         28:'242:28F1-5 247:28F7-12 253:28F14-18 366:28F169-170 414:28F223-232',
         37:'446:37F213-225',
-        51:'185:51F110 186:51F115-116 188:51F118',
-        52:'145:52F109 146:52F111 147:51F115 148:52F116-117',
-        55:'168:52F109 169:55F110 170:52F111 171:55F113 172:52F116-117 174:55F116',
-        57:'164:52F116',
-        58:'201:58F93 214:52F109 215:55F110 216:52F111',
+        51:'171:51F94-101 185:51F110 186:51F115-116 188:51F118',
+        52:'130:51F94-101 145:52F109 146:52F111 147:51F115 148:52F116-117',
+        53:'157:51F94-101',
+        54:'176:51F94-101',
+        55:'153:51F94-101 168:52F109 169:55F110 170:52F111 171:55F113 172:52F116-117 174:55F116',
+        56:'147:51F94-101',
+        57:'150:51F94-101 164:52F116',
+        58:'200:51F94 201:58F93 202:51F96-101 214:52F109 215:55F110 216:52F111',
     },
     kinds:[
         girder,post,pier,masonry,scrap,
+        // The pieces of a gate fill their storey. Their flat sides must stay inside its edges.
+        {name:'Wreck of a fight',placed:1495,copies:wreckage.map(([tag,model,yaw])=>
+            one(tag,model,{...(yaw && {yaw}),...(model.startsWith('gate-') && {scale:.998})}))},
         {name:'Ruined bathtub',placed:21,model:'ruined-bathtub',copies:[{cells:{'28F169':[0,0,0],'28F170':[1,0,0]},at:[24,12,1]}]},
         {name:'Brown mound',placed:6,model:'brown-mound',copies:[{cells:{'28F5':[0,0,0]}}]},
     ],

@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
-#include <set>
 #include <tuple>
 
 namespace OpenApoc
@@ -85,7 +84,8 @@ struct Patch
 
 // The interior of each tile is reusable. Its boundary depends on the actual neighbouring tile.
 std::vector<Patch> patches(const CityMesh::Tile &tile, int direction,
-                           const CityMesh::Tile *neighbor)
+                           const CityMesh::Tile *neighbor,
+                           const std::bitset<1024> &kept = std::bitset<1024>().set())
 {
 	const int axis = direction / 2, sign = direction % 2 ? -1 : 1;
 	const int depth = axis == 2 ? 16 : 32, rows = axis == 2 ? 32 : 16;
@@ -102,7 +102,7 @@ std::vector<Patch> patches(const CityMesh::Tile &tile, int direction,
 		{
 			const int at = stride * plane + (i % 32) * (axis == 0 ? 32 : 1) +
 			               (i / 32) * (axis == 2 ? 32 : 1024);
-			mask[i] = tile.solid[at] && !other[at + jump];
+			mask[i] = kept[i] && tile.solid[at] && !other[at + jump];
 		}
 		for (int i = 0; i < rows * 32; i++)
 		{
@@ -148,6 +148,14 @@ double CityCamera::depth(Vec3<double> point) const
 	const Projection p(yaw, pitch);
 	const auto d = point - center;
 	return (d.x * p.a + d.y * p.b) * p.c + d.z * p.t;
+}
+
+double CityCamera::effectDepth(Vec3<double> point) const
+{
+	// Keep Classic's 3.5-level lift, but at low pitch give it a minimum in camera depth.
+	// A falling craft's blast can be 0.3 tile away on each axis. Even at the worst angle
+	// that costs at most sqrt(2 * 9.6^2 * 2/3 + 4.8^2) < 13 depth units.
+	return depth(point) + std::max(13.0, 56 * std::sin(pitch * radians));
 }
 
 Vec3<double> CityCamera::toward() const
@@ -263,10 +271,11 @@ void CityMesh::build()
 			const int offsets[] = {1, -1, 100, -100, 10000};
 			int n = neighbors[dir];
 			bool replaced = scene.parts[p] != City3D::Part::Original;
-			bool reveal =
-			    !replaced && n &&
-			    ((n >= 72 && n <= 93) || n == 31 || n == 32 || n == 34 || (n >= 39 && n <= 41) ||
-			     n == 54 || n == 55 || scene.parts[p + offsets[dir]] == City3D::Part::Rebuilt);
+			bool reveal = !replaced && n &&
+			              ((n >= 72 && n <= 93) || (n >= 31 && n <= 51) || n == 54 || n == 55 ||
+			               n == 58 || n == 59 || (n >= 947 && n <= 951) ||
+			               scene.parts[p + offsets[dir]] == City3D::Part::Rebuilt);
+			const auto *side = groundSide(id, dir);
 			// A replacement narrower than its hit box exposes another boundary.
 			// Keep the unmodified boundary for Projection and Voxels.
 			const int adjacent[] = {-1, n, 0};
@@ -284,8 +293,17 @@ void CityMesh::build()
 					int layer = reveal && other == 0                  ? 32
 					            : replaced || (reveal && other != -1) ? 16
 					                                                  : 0;
-					faces.push_back(
-					    {{x, y, z}, id, dir, r.plane, r.u, r.v, r.width, r.height, rear, layer});
+					faces.push_back({{x, y, z},
+					                 id,
+					                 dir,
+					                 r.plane,
+					                 r.u,
+					                 r.v,
+					                 r.width,
+					                 r.height,
+					                 rear,
+					                 layer,
+					                 side});
 				}
 			}
 		}
@@ -303,6 +321,14 @@ void CityMesh::build()
 	for (int i = 0; i < 256; i++)
 		scene.atlas[(City3D::atlasHeight - 1) * City3D::atlasWidth + i] = i;
 	scene.skyline(*this);
+}
+
+const City3D::Quad *CityMesh::groundSide(int tile, int direction)
+{
+	auto [it, inserted] = grounds.try_emplace(tile);
+	if (inserted)
+		it->second = City3D::groundPart(tile);
+	return it->second ? &it->second->quads[direction] : nullptr;
 }
 
 double CityMesh::pickHeight(const CityCamera &camera, Vec2<double> cursor, Style style) const
@@ -365,49 +391,24 @@ void City3D::Instance::visit(std::vector<int> &cells) const
 	cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
 }
 
-void CityMesh::expose(int cell, int direction, int neighbour)
+void CityMesh::expose(int cell, int direction, int neighbour, const City3D::Scene::Cut &cut,
+                      const std::bitset<1024> &kept)
 {
-	const int id = layout[cell];
+	const auto &tile = tiles[layout[cell]];
 	for (int d = 0; d < 5; d++)
 	{
 		if (neighbour >= 0 && d != direction)
 			continue;
-		for (const auto &r : patches(tiles[id], d, neighbour < 0 ? nullptr : &tiles[neighbour]))
-			// Sides that the sprite never showed repeat those opposite.
+		for (const auto &r : patches(tile, d, neighbour < 0 ? nullptr : &tiles[neighbour], kept))
 			faces.push_back({{cell % 100, cell / 100 % 100, cell / 10000},
-			                 id,
+			                 4096 * cut.material + cut.left,
 			                 d,
 			                 r.plane,
 			                 r.u,
 			                 r.v,
 			                 r.width,
 			                 r.height,
-			                 d % 2 ? id + 1024 * 31 : id});
+			                 cut.top});
 	}
-}
-
-void CityMesh::unroll(const std::vector<Colour> &palette)
-{
-	const int rows = int(tiles.size()) / 32 * 64;
-	std::vector<uint32_t> sheet(size_t(rows) * City3D::atlasWidth);
-	for (size_t i = 1; i < tiles.size(); i++)
-	{
-		paintTile(tiles[i], tiles[0], tiles[0]);
-		for (int y = 0; y < 64; y++)
-			for (int x = 0; x < 80; x++)
-			{
-				const auto c =
-				    palette[tiles[i].paint[clamp(y - 8, 0, 48) * 65 + clamp(x - 8, 0, 64)]];
-				const uint32_t rgb = (c.r + 8) / 17 << 8 | (c.g + 8) / 17 << 4 | (c.b + 8) / 17;
-				sheet[(i / 32 * 64 + y) * City3D::atlasWidth + i % 32 * 80 + x] = rgb << 12 | rgb;
-			}
-	}
-	scene.swatches.insert(scene.swatches.begin(), sheet.begin(), sheet.end());
-	std::set<City3D::Model *> moved;
-	for (const auto &item : scene.instances)
-		if (moved.insert(item.model.get()).second)
-			for (auto &quad : item.model->quads)
-				for (auto &uv : quad.uv)
-					uv.y += rows;
 }
 } // namespace OpenApoc
