@@ -317,25 +317,19 @@ void podium(Model &m, const Rows &rows)
 void furnaceBank(Model &m, const Rows &rows)
 {
 	int depth = int(rows[0].size()) / 3, end = 16 * depth;
-	m = *authored("furnace-spine");
-	for (auto &q : m.quads)
-		for (auto &p : q.points)
-			p.y *= (end - 12) / 52.;
-	auto hall =
-	    authored("furnace-hall", {{"tile", [](double u, double v) { return tileUV(672, u, v); }}});
 	for (int j = 0; j < depth; j++)
 	{
 		int t = rows[2][3 * j + 1];
 		if (t != 698 && t != 673)
 			continue;
 		Point offset{0, 16 + 32 * j - end, 0};
-		append(m, hall, offset);
-		append(m, authored(rows[3][3 * j + 1] == 675 ? "furnace-stack-70" : "furnace-stack-64"),
-		       offset);
-		if (j + 3 == depth)
-			append(m, authored("furnace-entry"), offset);
+		const char *hall = depth == 4       ? "kiln-single"
+		                   : j == 1         ? "kiln-first"
+		                   : j + 3 == depth ? "kiln-last"
+		                                    : "kiln-middle";
+		append(m, authored(hall), offset);
 		if (j + 3 < depth)
-			append(m, authored("furnace-pipe"), offset);
+			append(m, authored("kiln-link"), offset);
 	}
 }
 

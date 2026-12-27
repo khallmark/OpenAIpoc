@@ -1369,7 +1369,7 @@ def red_bays():
     return m
 
 
-def plant_wing(s, plain=False):
+def plant_shell(s, plain=False):
     # Both ends use the seven-row composite. The entire end moves as a
     # unit when there are additional links between the two buildings.
     m = Landmark("plant-front" if s > 0 else "plant-back")
@@ -1474,6 +1474,11 @@ def plant_wing(s, plain=False):
     y = origin+s*32
     m.course(0, y, 13, 44, 0, y, 13, 49, [146, 87, 146, 87], 146)
     m.course(0, y, 12, 49, 0, y, 12, 56, [147, 86, 195, 87], lid)
+    return m
+
+
+def plant_wing(s, plain=False):
+    m = plant_shell(s, plain)
     profile = [(44, 1.18), (48, 1), (55, .87), (62, .87), (68, .97), (70, 1), (70, .88), (65, .83), (47, .75)]
     stack = -5.9+s*41
 
