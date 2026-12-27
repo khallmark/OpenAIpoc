@@ -299,7 +299,8 @@ struct CityGL::State : ExplorerGL
 		const auto has = [&](float x, float y, float z)
 		{
 			return std::any_of(v, v + count,
-			                   [&](const Vertex &p) {
+			                   [&](const Vertex &p)
+			                   {
 				                   return std::abs(p[0] - x) < .02f && std::abs(p[1] - y) < .02f &&
 				                          std::abs(p[2] - z) < .02f;
 			                   });
