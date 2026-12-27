@@ -21,6 +21,7 @@
 #include "game/state/shared/doodad.h"
 #include "game/state/shared/organisation.h"
 #include "game/state/shared/projectile.h"
+#include "game/state/tilemap/tilemap.h"
 #include "game/state/tilemap/tileobject_battlemappart.h"
 #include "game/state/tilemap/tileobject_battleunit.h"
 #include "game/state/tilemap/tileobject_doodad.h"
@@ -33,6 +34,7 @@
 #include <cmath>
 #include <cstring>
 #include <glm/glm.hpp>
+#include <iterator>
 
 namespace OpenApoc
 {
@@ -57,6 +59,33 @@ void attitude(OASceneObject &object, VehicleType::Banking banking, Vec3<float> v
 	object.pitch = banking == Banking::Ascending    ? .24f
 	               : banking == Banking::Descending ? -.24f
 	                                                : 0;
+}
+
+// GotoPortal puts a GotoLocation in front of itself. The craft vanishes on arrival,
+// so estimate the time left from its speed while it is still flying to that gate.
+void approachGate(OASceneObject &object, const Vehicle &v, float speed)
+{
+	using Mission = VehicleMission::MissionType;
+	if (speed <= 0 || v.missions.size() < 2 || object.road)
+		return;
+	const auto &flight = v.missions.front(), &next = *std::next(v.missions.begin());
+	if (flight.type != Mission::GotoLocation || next.type != Mission::GotoPortal ||
+	    flight.cancelled || next.cancelled || flight.targetLocation != next.targetLocation ||
+	    !v.hasDimensionShifter())
+		return;
+	for (const auto &gate : v.city->portals)
+	{
+		if (Vec3<int>(gate->getPosition()) != next.targetLocation)
+			continue;
+		const auto delta = (gate->getPosition() - v.getPosition()) * VELOCITY_SCALE_CITY;
+		const float left = glm::length(delta) * TICK_SCALE / (speed * TICKS_PER_SECOND);
+		if (left < .6f && glm::dot(delta, v.velocity) > 0)
+		{
+			object.crossing = -1;
+			object.crossed = left;
+		}
+		return;
+	}
 }
 
 UString toldFailure;
@@ -471,53 +500,6 @@ Vec3<float> TilePlugin::glow(const OASprite &sprite)
 	return color;
 }
 
-void TilePlugin::watchGates(const GameState &state)
-{
-	const auto ticks = state.gameTime.getTicks();
-	const auto &city = *state.current_city;
-	// Frames far apart, a loaded game or another city say nothing about when a craft crossed.
-	if (watched != state.current_city.id || ticks < watchedAt ||
-	    ticks - watchedAt > 2 * TICKS_PER_SECOND)
-	{
-		crossings.clear();
-		aloft.clear();
-		away.clear();
-	}
-	const auto cross = [&](Vec3<float> position, int way)
-	{
-		// Some UFOs arrive elsewhere over the city.
-		constexpr float reach = 8;
-		const int gate = city.getNearestPortalIndex(position);
-		if (gate >= 0 && glm::length(city.portals[gate]->getPosition() - position) < reach)
-			crossings.push_back({gate, way, ticks});
-	};
-	std::map<UString, Vec3<float>> here;
-	std::set<UString> gone;
-	for (const auto &[id, v] : state.vehicles)
-	{
-		if (v->type->isGround())
-			continue;
-		if (v->betweenDimensions)
-			gone.insert(id);
-		if (v->tileObject && v->city == state.current_city)
-		{
-			here[id] = v->getPosition();
-			if (away.count(id))
-				cross(v->getPosition(), 1);
-		}
-		else if (auto last = aloft.find(id); last != aloft.end())
-		{
-			// The game has already moved it away. Go by where it was last seen.
-			if (v->betweenDimensions || v->city != state.current_city)
-				cross(last->second, -1);
-		}
-	}
-	aloft = std::move(here);
-	away = std::move(gone);
-	watched = state.current_city.id;
-	watchedAt = ticks;
-}
-
 bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
                        const CityCamera &camera, const Palette &palette, const SceneLook &look,
                        SceneCount &count)
@@ -691,6 +673,13 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			continue;
 		}
 		hulls.emplace(id, objects.size() - 1);
+		if (v->gateExit && ticks - *v->gateExit < .6f * TICKS_PER_SECOND)
+		{
+			object->crossing = 1;
+			object->crossed = float(ticks - *v->gateExit) / TICKS_PER_SECOND;
+		}
+		else
+			approachGate(*object, *v, speed);
 		if (v->owner != state.getPlayer())
 			continue;
 		// The player's own craft fade in the last moments before the cloak counts.
@@ -803,22 +792,20 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			fall(part);
 	for (const auto &doodad : city.doodads)
 		effect(doodad);
-	watchGates(state);
-	for (size_t i = 0; i < city.portals.size(); i++)
+	for (const auto &portal : city.portals)
 	{
 		const auto before = objects.size();
-		effect(city.portals[i]);
+		effect(portal);
 		if (objects.size() == before)
 			continue;
 		auto &gate = objects.back();
 		gate.type = "DOODAD_6_DIMENSION_GATE";
 		gate.mountCount = -1;
-		for (const auto &crossing : crossings)
-			if (crossing.gate == int(i))
-			{
-				gate.crossing = crossing.way;
-				gate.crossed = float(ticks - crossing.ticks) / TICKS_PER_SECOND;
-			}
+		if (portal->crossing && ticks - portal->crossedAt < 2.8f * TICKS_PER_SECOND)
+		{
+			gate.crossing = portal->crossing;
+			gate.crossed = float(ticks - portal->crossedAt) / TICKS_PER_SECOND;
+		}
 	}
 	for (const auto &shot : city.projectiles)
 	{

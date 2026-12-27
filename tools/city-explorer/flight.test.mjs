@@ -119,6 +119,17 @@ test('a pilot below the land when Toronto arrives can still climb out, but not d
  assert(!space(point(8,120,19.5),point(2,120,20),5));
 });
 
+test('only closed outer towers lose the curtain, preserving wall instance IDs',()=>{
+ const emitters=Function('turnXY',source('curtain.js').split('const drawCurtain=')[0]+'\nreturn curtainEmitters')(
+  (x,y,k)=>[[x,y],[-y,x],[-x,-y],[y,-x]][k]);
+ const caps=[2,3,1,0].map((k,i)=>({x:16+32*(i%2),y:i<2?16:48,z:80,k,shape:{wall:'outer'}}));
+ const inner=caps.map(cap=>({...cap,x:cap.x+128,shape:{wall:'bent'}}));
+ const ids=()=>emitters([...caps,...inner]).map(cap=>cap.id).sort();
+ assert.deepEqual(ids(),[4,5,6,7]);
+ caps[0].z-=16;
+ assert.deepEqual(ids(),[0,1,2,3,4,5,6,7]);
+});
+
 test('the energy dome stands on the outer walls, clears an inner one and leaves no cracks',()=>{
  const domeMesh=Function(source('curtain.js').split('const drawCurtain=')[0]+'\nreturn domeMesh')();
  // A walled square with a step in height, and a free wall in the middle.

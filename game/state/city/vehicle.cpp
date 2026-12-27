@@ -1459,6 +1459,9 @@ void Vehicle::leaveDimensionGate(GameState &state)
 	}
 	if (state.current_city == city)
 	{
+		portal->crossing = 1;
+		portal->crossedAt = state.gameTime.getTicks();
+		gateExit = portal->crossedAt;
 		fw().soundBackend->playSample(state.city_common_sample_list->dimensionShiftOut, position);
 		if (owner == state.getAliens())
 		{
@@ -1482,6 +1485,17 @@ void Vehicle::enterDimensionGate(GameState &state)
 	if (carriedVehicle)
 	{
 		dropCarriedVehicle(state);
+	}
+	gateExit.reset();
+	// Invaders can be launched from elsewhere in their city, without entering a gate.
+	if (tileObject && state.current_city == city)
+	{
+		const int index = city->getNearestPortalIndex(position);
+		if (index >= 0 && glm::length(city->portals[index]->getPosition() - position) < 8)
+		{
+			city->portals[index]->crossing = -1;
+			city->portals[index]->crossedAt = state.gameTime.getTicks();
+		}
 	}
 	removeFromMap(state);
 	if (state.current_city == city)

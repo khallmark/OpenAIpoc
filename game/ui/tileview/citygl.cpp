@@ -1690,7 +1690,7 @@ void main(){
 			}
 		// The shield stands 64 units high on the wall, see Fleet::drawCurtain().
 		for (const auto &item : mesh.scene.instances)
-			if (item.model->wall != City3D::Model::Wall::None)
+			if (item.emitsCurtain(mesh.layout))
 			{
 				auto &top = tops[int(item.center.y / 32) * 100 + int(item.center.x / 32)];
 				top = uint8_t(std::clamp(int(item.center.z) + 14 + 64, int(top), 255));

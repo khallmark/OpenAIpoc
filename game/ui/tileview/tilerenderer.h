@@ -137,9 +137,8 @@ extern "C"
 		int32_t cell;      // where a falling part of the city stood, one more than its index in
 		                   // the layout; zero for everything else. A part that still stands but
 		                   // is about to fall has no sprite.
-		int32_t crossing;  // of a dimension gate, whose type is DOODAD_6_DIMENSION_GATE: 1 when a
-		                   // craft last came out of it, -1 when one went in, 0 for neither
-		float crossed;     // seconds since then
+		int32_t crossing;  // 1 out of a dimension gate, -1 into it, 0 for neither
+		float crossed;     // gate: seconds since transit; craft: seconds since exit or until entry
 		const OAWalker *walker; // null for ordinary craft
 		float drawCenter[3];    // centre of the placed hull, in scene voxels, returned with drawn
 	} OASceneObject;

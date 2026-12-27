@@ -654,7 +654,8 @@ static bool wallEnds()
 			{
 				const auto name = "wall-" + shape + "-" + side + "-" + level;
 				double first = 0, second = 0;
-				const auto model = City3D::authored(name);
+				const auto model = City3D::authored(
+				    name, {{"steel", [](double u, double v) { return City3D::UV(u, v); }}});
 				for (const auto &q : model->quads)
 				{
 					const auto &p = q.points;
@@ -671,7 +672,15 @@ static bool wallEnds()
 				}
 				// 32 wide and 16 high, less the slanted corners and a groove of 2.5 by .5. The
 				// foot, 28 wide, reaches .1 into the storey below.
-				const double outline = (level == "top" ? 495.25 : 496.5) + 2.8;
+				double outline = (level == "top" ? 495.25 : 496.5) + 2.8;
+				if (shape == "bent" && side == "outer")
+				{
+					// Tower quarters have a .75-deep recess between projecting rims, a
+					// 30-wide foot and a raised roof with a narrower red groove.
+					outline = 32 * 16 - 8 - .75 * 13 + 30 * .1;
+					if (level == "top")
+						outline += 30 * 1.35 - 1.6 * .35;
+				}
 				for (double area : {first, second})
 					TEST_REQUIRE(area > outline - 4 && area < outline - 1,
 					             "The ends of " + name + " do not fit its outline");
@@ -855,6 +864,26 @@ static bool everyPart(std::istream &web)
 	return true;
 }
 
+static bool wallCurtains()
+{
+	using namespace City3D;
+	CityMesh mesh;
+	mesh.tiles.resize(960);
+	for (int i = 0; i < 4; i++)
+	{
+		int p = 10101 + i % 2 + 100 * (i / 2);
+		mesh.layout[p] = 114 + i;
+		mesh.layout[p + 4] = 110 + i;
+	}
+	mesh.layout[10109] = 114;
+	Builder builder(mesh);
+	TEST_REQUIRE(mesh.scene.instances.size() == 9, "Expected nine wall caps");
+	for (const auto &item : mesh.scene.instances)
+		TEST_REQUIRE(item.emitsCurtain(mesh.layout) == (item.center.x > 96),
+		             "Only the closed outer tower should be bare");
+	return true;
+}
+
 static bool fortressParts()
 {
 	using namespace City3D;
@@ -976,6 +1005,7 @@ int main(int argc, char **argv)
 #endif
 	                     {"Reconstructed road and raw collision geometry", rebuiltRamp},
 	                     {"Closed ends of the city wall", wallEnds},
+	                     {"City wall curtain emitters", wallCurtains},
 	                     {"Joins of the people tubes", tubeRims},
 	                     {"Towers and wings of the Space Port", portTowers},
 	                     {"Street lamps carry their light", streetLamps},

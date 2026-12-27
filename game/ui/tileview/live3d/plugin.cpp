@@ -274,7 +274,7 @@ struct View
 				               mesh.layout = layout;
 				               mesh.build();
 				               for (const auto &item : mesh.scene.instances)
-					               if (item.model->wall != City3D::Model::Wall::None)
+					               if (item.emitsCurtain(untouched))
 						               next->walls.push_back(item);
 				               cover(mesh);
 				               next->owner = owners(mesh);
@@ -351,6 +351,8 @@ struct View
 			all.insert(all.end(), object.tint, object.tint + 4);
 			name(object.id); // breaks depth ties between vehicles
 			name(object.type);
+			all.push_back(object.crossing);
+			all.push_back(object.crossed);
 			all.push_back(object.road); // stands on the ground and follows its slope
 			all.push_back(object.mountCount);
 			for (int k = 0; k < object.mountCount; k++)
