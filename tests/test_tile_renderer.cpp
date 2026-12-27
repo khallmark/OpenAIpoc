@@ -954,7 +954,8 @@ static bool checkScene(const char *path)
 
 // A green floor and a red square that lies flat, 20 library units above the feet of a unit. From
 // afar the square is blue, with an error of .6 units.
-static void writeBattle(const std::filesystem::path &directory, bool damaged = false)
+static void writeBattle(const std::filesystem::path &directory, bool damaged = false,
+                        uint32_t ground = 0xff28a028)
 {
 	std::filesystem::create_directories(directory / "battle");
 	auto write = [](std::ofstream &out, const auto &data)
@@ -997,7 +998,7 @@ static void writeBattle(const std::filesystem::path &directory, bool damaged = f
 	}
 	// The second picture is red: ground 3 is the floor in that colour, and feature 4 a lift.
 	// The third is blue on every other texel, as the game paints glass: feature 5 is the pane.
-	std::vector<uint32_t> atlas(2048 * 80, 0xff28a028);
+	std::vector<uint32_t> atlas(2048 * 80, ground);
 	for (size_t i = 0; i < atlas.size(); i++)
 		if (i % 2048 / 64 == 1)
 			atlas[i] = 0xff2020c8;
@@ -1235,7 +1236,7 @@ static void writeBattle(const std::filesystem::path &directory, bool damaged = f
 
 // Drivers finish compiling a shader when it first draws, so only a drawn battle proves that its
 // shaders work.
-static bool checkBattle(const char *path)
+static bool checkBattle(const char *path, const std::filesystem::path &fixture)
 {
 	std::unique_ptr<void, decltype(&SDL_UnloadObject)> library(SDL_LoadObject(path),
 	                                                           SDL_UnloadObject);
@@ -1282,6 +1283,50 @@ static bool checkBattle(const char *path)
 	frame.width = 160;
 	frame.height = 120;
 	OATileImage image{};
+	// PTANG 174 and 188 with the tactical palette, as sent by BattlePlugin::hue.
+	// Keep the light on in both pictures so illuminating a floor alone cannot pass.
+	const OACloud hits[] = {
+	    {OA_STUN, {96, 96, 10}, 4.54f, {.3508f, .5245f, 1}, .6562f, 4.f / 11, 0},
+	    {OA_ENZYME, {96, 96, 10}, 4.56f, {.1574f, 1, .4849f}, .5114f, 2.f / 6, 0}};
+	for (uint32_t ground : {0xffeeeeeeu, 0xff282828u})
+	{
+		const Folder room;
+		writeBattle(room.path, false, ground);
+		std::filesystem::copy_file(fixture / "battle-hits.dat", room.path / "battle/models.dat",
+		                           std::filesystem::copy_options::overwrite_existing);
+		std::unique_ptr<void, decltype(api->destroy)> view(api->create(room.path.string().c_str()),
+		                                                   api->destroy);
+		auto trial = frame;
+		trial.scale = std::sqrt(2.);
+		trial.unitCount = 0;
+		for (const auto &hit : hits)
+		{
+			OALight light{{96, 96, 10}, {}, {}, 12 + hit.radius * 2};
+			for (int i = 0; i < 3; i++)
+				light.color[i] = hit.color[i] * hit.alpha * (1 - hit.age);
+			trial.lights = &light;
+			trial.lightCount = 1;
+			trial.clouds = &hit;
+			trial.cloudCount = 0;
+			TEST_REQUIRE(view && api->scene(view.get(), &trial, &image), "hit floor failed");
+			const std::vector<uint8_t> before(image.rgba,
+			                                  image.rgba + 4 * image.width * image.height);
+			trial.cloudCount = 1;
+			TEST_REQUIRE(api->scene(view.get(), &trial, &image), "hit failed");
+			int changed = 0;
+			const int channel = hit.kind == OA_STUN ? 2 : 1;
+			for (size_t i = 0; i < before.size(); i += 4)
+			{
+				const int red = image.rgba[i] - before[i];
+				const int peak = image.rgba[i + channel] - before[i + channel];
+				if (peak - red >= 48 && (peak >= 32 || red <= -32))
+					changed++;
+			}
+			// At zoom one the old meshes cover only about 9 and 29 pixel centres.
+			TEST_REQUIRE(changed >= 60, "hit {0} on {1} changed only {2} pixels", hit.kind, ground,
+			             changed);
+		}
+	}
 	const Folder owned;
 	const auto &folder = owned.path;
 	writeBattle(folder);
@@ -2128,7 +2173,7 @@ int main(int argc, char **argv)
 	// The framework's own options follow the modules.
 	const bool scene = argc > 3 && std::strncmp(argv[3], "--", 2);
 	return argc >= 3 && checkModule(argv[1], argv[2]) &&
-	               (!scene || (checkScene(argv[3]) && checkBattle(argv[3])))
+	               (!scene || (checkScene(argv[3]) && checkBattle(argv[3], argv[2])))
 	           ? EXIT_SUCCESS
 	           : EXIT_FAILURE;
 }

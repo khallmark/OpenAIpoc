@@ -1303,7 +1303,7 @@ bool People::impact(const OACloud &hit, const GroundCamera &camera, bool draw)
 	if (found == models.end() || found->second.broken)
 		return false;
 	auto &model = found->second;
-	const float radius = hit.radius * (hit.kind == OA_DEVASTATOR ? .55f : 1.f);
+	const float radius = impactScale(hit);
 	const int level = chooseLevel(model.errors, radius * camera.zoom * std::sqrt(2.));
 	if (std::none_of(model.parts.begin(), model.parts.end(), [&](const Part &p)
 	                 { return p.level == level && p.name == part && p.count > 0; }))
@@ -1313,9 +1313,17 @@ bool People::impact(const OACloud &hit, const GroundCamera &camera, bool draw)
 	model.level = level;
 	const auto place =
 	    glm::rotate(stand(hit.position, camera.yaw), -float(camera.pitch), glm::vec3(1, 0, 0));
+	auto tint = glm::make_vec3(hit.color);
+	float opacity = hit.alpha;
+	if (hit.kind == OA_STUN || hit.kind == OA_ENZYME)
+	{
+		// The palette is in display space. The model shader adds emission in linear
+		// space, then encodes it again. Keep the core saturated against a lit floor.
+		tint = glm::pow(tint, glm::vec3(2.2f));
+		opacity = std::sqrt(opacity);
+	}
 	render(model, pose(model, {}, 0, nullptr), glm::scale(place, glm::vec3(radius)),
-	       hit.alpha * std::min(1.f, (1 - hit.age) * 8), part, nullptr, 0,
-	       glm::make_vec3(hit.color));
+	       opacity * std::min(1.f, (1 - hit.age) * 8), part, nullptr, 0, tint);
 	return true;
 }
 

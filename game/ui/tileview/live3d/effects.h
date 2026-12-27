@@ -21,6 +21,7 @@ glm::vec3 releasedPosition(const OABattleFrame &frame, const OARelease &release,
 
 // The named mesh of a hit, drawn alongside the actors.
 const char *impactShape(int kind);
+float impactScale(const OACloud &hit);
 
 // Clouds and lights precede the actors. Shots use their posed muzzles.
 // Defer drawing until the entire posed model fits in discovered space.
