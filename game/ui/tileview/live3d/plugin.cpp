@@ -274,7 +274,7 @@ struct View
 				               mesh.layout = layout;
 				               mesh.build();
 				               for (const auto &item : mesh.scene.instances)
-					               if (item.model->wall != City3D::Model::Wall::None)
+					               if (item.emitsCurtain(untouched))
 						               next->walls.push_back(item);
 				               cover(mesh);
 				               next->owner = owners(mesh);

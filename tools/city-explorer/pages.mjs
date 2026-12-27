@@ -77,7 +77,7 @@ for(let i=1;i<=5;i++){
    if(v.length<48*quads.length)continue;
    if(quads.every(({corners},q)=>corners.every((point,k)=>point.every((x,j)=>
     Math.round(x*128)===128*v[48*q+[0,8,16,40][k]+j])))){
-    tags[id]=v.length>48*quads.length?'vent':name.split('-')[1];
+    tags[id]=v.length>48*quads.length?'vent':name==='wall-bent-outer-top'?'outer':name.split('-')[1];
     break;
    }
   }
