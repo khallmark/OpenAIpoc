@@ -119,6 +119,7 @@ class TileView : public Stage, public TileTransform
 	// The player's own map module, or null. While its image is on screen its camera answers
 	// for every position below. Otherwise the game's own view does.
 	up<MapRenderer> mapRenderer;
+	Vec3<float> shownMapCenter{};
 	MapScene mapScene;
 	std::optional<Vec2<float>> pointer;
 	// Draws the map on the bound surface. False leaves it to the game's own view.
@@ -135,7 +136,8 @@ class TileView : public Stage, public TileTransform
 	std::optional<Vec2<float>> projectMap(Vec3<float> c) const;
 	// Where the pointer meets this height, and what it passes on the way down through the map.
 	std::optional<Vec3<float>> pointerTile(Vec2<float> screen, float z) const;
-	std::optional<std::pair<Vec3<float>, Vec3<float>>> pointerRay(Vec2<float> screen) const;
+	std::optional<std::pair<Vec3<float>, Vec3<float>>>
+	pointerRay(Vec2<float> screen, Vec3<float> cameraShift = {}) const;
 	// How far the view moves over the map with this many pixels.
 	Vec3<float> scrolled(Vec2<float> pixels) const;
 

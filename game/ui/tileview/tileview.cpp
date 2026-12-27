@@ -137,6 +137,7 @@ bool TileView::drawMap(Renderer &r, uint64_t ticks, int floorFrom, int floorTo,
 	}
 	if (image)
 	{
+		shownMapCenter = centerPos;
 		r.flush();
 		r.drawFrame(image);
 	}
@@ -180,13 +181,16 @@ std::optional<Vec3<float>> TileView::pointerTile(Vec2<float> screen, float z) co
 	return at;
 }
 
-std::optional<std::pair<Vec3<float>, Vec3<float>>> TileView::pointerRay(Vec2<float> screen) const
+std::optional<std::pair<Vec3<float>, Vec3<float>>>
+TileView::pointerRay(Vec2<float> screen, Vec3<float> cameraShift) const
 {
 	if (!mapShown())
 		return clickRay(screen);
-	const auto ray = mapRenderer->ray(screen);
+	auto ray = mapRenderer->ray(screen);
 	if (!ray)
 		return {};
+	ray->first += cameraShift;
+	ray->second += cameraShift;
 	// Keep the stretch inside the map.
 	const auto along = ray->second - ray->first;
 	const Vec3<float> limit{map.size.x, map.size.y, 12.99f};
