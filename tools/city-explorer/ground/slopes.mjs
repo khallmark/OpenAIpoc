@@ -111,6 +111,7 @@ export function repairSlopes(raw, {set,views,vertices,atlas}) {
     if (face!==undefined) for (const way of ['x+','y+','y-']) faces[way]=add(out=>slope(out,'51F105',null,`2${way}`));
 
     const meta=JSON.parse(raw.subarray(raw.length-raw.readUInt32LE(12)));
+    meta.borrowed=[...borrowed].map(([sprite,id])=>[id,sprite]);
     // Slopes no longer reach the top of the walls beside them.
     meta.tops=meta.tops.filter(sprite=>!/F/.test(tags.get(sprite) ?? ''));
     for (const [index,view] of views.entries()) {

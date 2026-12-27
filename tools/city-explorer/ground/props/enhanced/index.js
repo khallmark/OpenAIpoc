@@ -173,6 +173,8 @@ import stairsAndSlopes from './group-stairs-and-slopes.js';
 import alienGrowths from './group-alien-growths.js';
 import bracedPanels from './group-braced-panels.js';
 import cornerPosts from './group-corner-posts.js';
+import carpetRamps from './group-carpet-ramps.js';
+import portRamps from './group-port-ramps.js';
 
 // Objects with no vanilla shape, one file per family. `runs` ties them to the
 // atlas like `packed` in props.js: the first index, then the tags that follow it.
@@ -200,7 +202,7 @@ export const families={
     ufoHulls, wallWarningLights, wallPlaques, wallLitSigns, wallScoreboard,
     wallReliefs, wallDoors, wallPosters, wallBoards, wallPictures, wallEnergyBars,
     postsAndColumns, fittings, fleshVaults, fleshRounds, hullTatters, stairsAndSlopes, alienGrowths,
-    strutPanels, bracedPanels, cornerPosts
+    strutPanels, bracedPanels, cornerPosts, carpetRamps, portRamps
 };
 export const groups=Object.values(families);
 

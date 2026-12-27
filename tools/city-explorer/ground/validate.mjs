@@ -230,7 +230,7 @@ for (const {id, count} of sets) {
     assert.deepEqual(windowSprites[id] ?? [], windows, `window art: ${id}`);
     const linings = Object.values(pack.parts).filter(part=>lined.test(part[3])).map(part=>part[0]);
     assert.deepEqual(liningSprites[id] ?? [], linings, `lining art: ${id}`);
-    const {vertices, atlas, rotor, finishes, tops} = prepare(pack, palette);
+    const {vertices, atlas, rotor, finishes, tops, borrowed} = prepare(pack, palette);
     const swapped=propModels({set:{id},vertices,atlas});
     const sprites=new Map(Object.values(pack.parts).filter(p=>propTags.has(p[3])).map(p=>[p[0],p[3]]));
     assert.deepEqual(bindings(id.slice(0,2)),[...sprites].sort((a,b)=>a[0]-b[0]),`prop bindings: ${id}`);
@@ -248,7 +248,8 @@ for (const {id, count} of sets) {
         own.set(sprite,tag);
     }
     if (own.size) {
-        const rich=propModels({set:{id},vertices,atlas},'enhanced'), fixed=lampSprites(id);
+        const rich=propModels({set:{id},vertices,atlas,borrowed},'enhanced'), fixed=lampSprites(id);
+        for (const [index,sprite] of borrowed) if (own.has(sprite)) own.set(index,own.get(sprite));
         // Every slot of a large object, with whether it is drawn as a new model.
         const drawnNew=(map,shown)=>new Map(shown.batches.flatMap(b=>Array.from({length:b.copies},(_,n)=>b.offset/8+n)
             .filter(s=>(map.instances[4*s+3]&3)===3 && own.has(map.instances[4*s+3]>>3)).map(s=>[s,b.start*8>=vertices.length])));

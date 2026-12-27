@@ -332,12 +332,14 @@ export function wholes({size:[w,h],instances}, tags) {
 }
 
 // Only the GPU sees the extra geometry, once per sprite regardless of room size.
-export function propModels({set,vertices,atlas,views}, style='vanilla') {
+export function propModels({set,vertices,atlas,views,borrowed=[]}, style='vanilla') {
     if (pieceSet!==set.id) {
         pieces.clear();
         pieceSet=set.id;
     }
     const wrecks=wrecked(set,style), list=[...bindings(set.id.slice(0,2),style),...wrecks], tags=new Map([...list,...lent(set.id.slice(0,2),style)]);
+    // Slopes with borrowed paint are drawn with another sprite than their own.
+    for (const [index,sprite] of borrowed) if (tags.has(sprite)) tags.set(index,tags.get(sprite));
     if (!list.length) return {vertices,scene:map=>map};
     const models=new Map(), meshes=new Map(), chunks=[];
     const coats=arrange(style==='enhanced' ? [...new Set([...modelsOf(set.id),...wreckModels(wrecks)])].filter(id=>modelOf(id)?.coat) : []), places=[];
