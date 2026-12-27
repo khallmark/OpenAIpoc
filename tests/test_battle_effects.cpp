@@ -91,6 +91,7 @@ class Screen : public Renderer
 	void setPalette(sp<Palette>) override {}
 	sp<Palette> getPalette() override { return nullptr; }
 	void draw(const sp<Image> &, Vec2<float>) override { drawn++; }
+	void drawFrame(const uint8_t *) override {}
 	void drawRotated(const sp<Image> &, Vec2<float>, Vec2<float>, float) override {}
 	void drawScaled(const sp<Image> &, Vec2<float>, Vec2<float>, Scaler) override {}
 	void drawTinted(const sp<Image> &, Vec2<float>, Colour) override {}
