@@ -1317,7 +1317,7 @@ static bool checkBattle(const char *path)
 		trial.lights = &light;
 		const auto pixels = [&]()
 		{ return std::vector<uint8_t>(image.rgba, image.rgba + 4 * image.width * image.height); };
-		const OAScorch mark{{108, 108, 3}, 18};
+		const OAScorch mark{{108, 108, 3}, 38};
 		trial.scorches = &mark;
 		for (int level : {2, 1})
 		{
@@ -1328,11 +1328,24 @@ static bool checkBattle(const char *path)
 			const auto before = pixels();
 			if (level == 1)
 			{
-				const OACloud arc{OA_STUN, {108, 108, 10}, 10, {0, 0, 1}, 1, .25f, 0};
+				OACloud arc{OA_STUN, {108, 108, 10}, 10, {0, 0, 1}, 1, .25f, 0};
 				trial.clouds = &arc;
 				trial.cloudCount = 1;
 				TEST_REQUIRE(api->scene(view.get(), &trial, &image) && before != pixels(),
 				             "stun mesh missing");
+				const auto mesh = pixels();
+				arc.kind = OA_IMPACT;
+				TEST_REQUIRE(api->scene(view.get(), &trial, &image) && before != pixels() &&
+				                 mesh != pixels(),
+				             "stun mesh must differ from the tinted sprite");
+				const auto sprite = pixels();
+				// This pack has no drops in battle-hits and no effects model at all.
+				for (int kind : {OA_ENZYME, OA_DEVASTATOR})
+				{
+					arc.kind = kind;
+					TEST_REQUIRE(api->scene(view.get(), &trial, &image) && sprite == pixels(),
+					             "missing mesh lost the tinted hit for {0}", kind);
+				}
 				trial.cloudCount = 0;
 				trial.clouds = nullptr;
 				// Compare the missile with its trail alone, starting at the same exhaust.

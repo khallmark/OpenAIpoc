@@ -40,6 +40,8 @@ class People
 	bool draw(OABattleFrame &frame, const GroundCamera &camera, Vec2<int> size,
 	          const GroundStage &stage, GroundFx &fx, bool later = false);
 	static bool twice(const OABattleFrame &frame);
+	// Check for a named part before suppressing its sprite. Draw it only in the actor pass.
+	bool impact(const OACloud &hit, const GroundCamera &camera, bool draw);
 
   private:
 	struct Track
@@ -162,9 +164,9 @@ class People
 	const std::vector<Edge> &edges(const Model &arm);
 	// Call `visit` with every corner of the full model in a pose, or of its one part `only`.
 	void corners(const Model &model, const Pose &pose, const char *only, const Model *wearer,
-	             const std::function<void(const glm::vec3 &)> &visit);
+	             const std::function<void(const glm::vec3 &)> &visit, int level = 0);
 	const Relief &relief(const OABattleUnit &unit, const Outfit &outfit);
-	const Box &box(const Model &model, const Pose &pose, const char *only);
+	const Box &box(const Model &model, const Pose &pose, const char *only, int level = 0);
 	void render(Model &model, const Pose &pose, const glm::mat4 &place, float opacity,
 	            const char *only = nullptr, const Model *wearer = nullptr, GLuint city = 0,
 	            glm::vec3 tint = glm::vec3(1));

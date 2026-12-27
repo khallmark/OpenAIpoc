@@ -164,6 +164,42 @@ bool isGas(const UString &id)
 {
 	return id == "DOODAD_18_SMOKE" || id == "DOODAD_19_ALIEN_GAS" || id == "DOODAD_20_STUN_GAS";
 }
+
+// Explosive payloads share a centre picture. Only infer a weapon when both the
+// explosion on this tile and its equipment definition are unambiguous.
+OABlastLook blastLook(const GameState &state, const Battle &battle, const Doodad &centre)
+{
+	const auto &spread = *centre.explosionSpread;
+	if (isGas(spread))
+		return OA_GAS;
+	const BattleExplosion *match = nullptr;
+	for (const auto &e : battle.explosions)
+		if (e->position == Vec3<int>(centre.position) &&
+		    e->damageType->explosionDoodad.id == spread)
+		{
+			if (match)
+				return OA_LAUNCHER;
+			match = e.get();
+		}
+	if (!match)
+		return OA_LAUNCHER;
+	if (match->damageType->effectType == DamageType::EffectType::Fire)
+		return OA_INCENDIARY;
+	const UString *payload = nullptr;
+	for (const auto &[id, item] : state.agent_equipment)
+		if (item->damage_type.id == match->damageType.id && item->damage == match->power &&
+		    item->explosion_depletion_rate == match->depletionRate)
+		{
+			if (payload)
+				return OA_LAUNCHER;
+			payload = &id;
+		}
+	if (payload && *payload == "AEQUIPMENTTYPE_VORTEX_MINE")
+		return OA_VORTEX;
+	if (payload && *payload == "AEQUIPMENTTYPE_DIMENSION_MISSILE")
+		return OA_DIMENSION;
+	return OA_LAUNCHER;
+}
 } // namespace
 
 up<BattlePlugin> BattlePlugin::load()
@@ -672,23 +708,7 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		{
 			OABlast blast{};
 			blast.id = nextBlast++;
-			blast.look = isGas(*spread)                 ? OA_GAS
-			             : id == "DOODAD_25_DEVASTATOR" ? OA_VORTEX
-			             : id == "DOODAD_24_DISRUPTOR"  ? OA_DIMENSION
-			                                            : OA_LAUNCHER;
-			// Fire and ordinary payloads share a picture. Only infer fire if unambiguous.
-			if (blast.look == OA_LAUNCHER)
-				for (const auto &e : battle.explosions)
-					if (e->position == Vec3<int>(d->position) &&
-					    e->damageType->explosionDoodad.id == *spread)
-					{
-						if (e->damageType->effectType != DamageType::EffectType::Fire)
-						{
-							blast.look = OA_LAUNCHER;
-							break;
-						}
-						blast.look = OA_INCENDIARY;
-					}
+			blast.look = blastLook(state, battle, *d);
 			put(blast.position, (d->position + .5f) * TEXELS);
 			blast.radius = blast.look == OA_DIMENSION ? 84 : blast.look == OA_VORTEX ? 72 : 62;
 			put(blast.color, blast.look == OA_DIMENSION ? Vec3<float>{.85f, .35f, 1} : flame);
@@ -883,10 +903,10 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		auto &firstPart = shots[shots.size() - parts];
 		// Unguided launcher ammunition also uses the beam simulation.
 		const auto &payload = shot->firingPayload;
-		if (payload.size() >= 8 && payload.compare(payload.size() - 8, 8, "_MISSILE") == 0)
+		// Map reveal omits the discovery mask, so keep just the glow and trail there.
+		if (!look.reveal && payload.size() >= 8 &&
+		    payload.compare(payload.size() - 8, 8, "_MISSILE") == 0)
 			firstPart.missile = payload.c_str();
-		else if (shot->type == Projectile::Type::Missile && payload.empty())
-			firstPart.missile = "AEQUIPMENTTYPE_HEAVY_LAUNCHER_HE_MISSILE";
 		if (!clipped)
 		{
 			// Give adjoining stretches the same displacement at their shared endpoint.
@@ -961,13 +981,12 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	frame.cloudCount = int(clouds.size());
 	frame.shots = shots.data();
 	frame.shotCount = int(shots.size());
-	// The module displaces shots from posed muzzles and rolls clouds away from
-	// their centres. Give it the same discovery check for those paths.
+	// Missile bodies, displaced shots and drifting clouds can reach beyond their samples.
 	std::vector<uint8_t> discovered;
 	if (!look.reveal && known &&
 	    (!blasts.empty() || !clouds.empty() ||
-	     std::any_of(shots.begin(), shots.end(),
-	                 [](const OAShot &s) { return s.release.firer || s.release.tipKnown; })))
+	     std::any_of(shots.begin(), shots.end(), [](const OAShot &s)
+	                 { return s.missile || s.release.firer || s.release.tipKnown; })))
 	{
 		discovered.assign(known->begin(), known->end());
 		discovered.resize(size_t(map.x) * map.y * map.z);

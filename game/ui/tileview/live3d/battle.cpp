@@ -104,7 +104,8 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 	const auto cost = low && *low == '2'   ? EffectCost::Low
 	                  : low && *low == '1' ? EffectCost::LessSmoke
 	                                       : EffectCost::Full;
-	auto fx = battleEffects(frame, camera, cost);
+	auto fx = battleEffects(frame, camera, cost,
+	                        [&](const OACloud &hit) { return people->impact(hit, camera, false); });
 	camera.effects = &fx;
 	bool drawn = false;
 	const std::function<void(const GroundStage &)> actors = [&](const GroundStage &stage)

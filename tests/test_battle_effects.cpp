@@ -15,6 +15,7 @@
 #include "game/state/battle/battlescanner.h"
 #include "game/state/battle/battleunit.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/aequipmenttype.h"
 #include "game/state/rules/battle/battlemapparttype.h"
 #include "game/state/rules/battle/damage.h"
 #include "game/state/rules/doodadtype.h"
@@ -46,7 +47,7 @@ struct Tape
 	std::vector<OACloud> clouds;
 	std::vector<OAShot> shots;
 	std::vector<OALight> lights;
-	std::vector<uint8_t> pixels;
+	std::vector<uint8_t> pixels, discovered;
 	int frames = 0;
 };
 Tape tape;
@@ -55,6 +56,11 @@ void *create(const char *) { return &tape; }
 void destroy(void *) {}
 int scene(void *, OABattleFrame *frame, OATileImage *image)
 {
+	tape.discovered.clear();
+	if (frame->discovered)
+		tape.discovered.assign(frame->discovered, frame->discovered + frame->size[0] *
+		                                                                  frame->size[1] *
+		                                                                  frame->size[2]);
 	tape.breaks.assign(frame->breaks, frame->breaks + frame->breakCount);
 	tape.scorches.assign(frame->scorches, frame->scorches + frame->scorchCount);
 	tape.blasts.assign(frame->blasts, frame->blasts + frame->blastCount);
@@ -672,6 +678,10 @@ bool test_missile_ends_with_its_pictures()
 	const auto points = row({3.5f, 1.5f, .5f}, 21);
 	auto missile = field.shoot(points, std::list<sp<Image>>(5, picture({255, 140, 0, 255})),
 	                           Projectile::Type::Missile);
+	field.state->damage_types["DAMAGETYPE_EXPLOSIVE"] = mksp<DamageType>();
+	missile->damageType = {field.state.get(), "DAMAGETYPE_EXPLOSIVE"};
+	missile->damage = 110;
+	missile->depletionRate = 14;
 	missile->firingPayload = "AEQUIPMENTTYPE_DIMENSION_MISSILE";
 	if (!field.record())
 		return false;
@@ -683,17 +693,28 @@ bool test_missile_ends_with_its_pictures()
 	GroundCamera camera{};
 	camera.level = 1;
 	GroundFx fx;
-	bool drawn = false;
+	bool requested = false;
 	battleShots(frame, camera, fx,
 	            [&](const char *name, glm::vec3 head, glm::vec3 way)
 	            {
-		            drawn = name == missile->firingPayload && head.x == 84 && way.x > 0;
-		            return .25f;
+		            requested = name == missile->firingPayload && head.x == 84 && way.x > 0;
+		            return Missile{};
 	            });
-	TEST_REQUIRE(drawn && fx.beams.size() == 12 &&
-	                 fx.beams[0] == 84 + .25f * (tape.shots.front().from[0] - 84) &&
-	                 fx.beams[4] == tape.shots.front().from[0],
-	             "missing missile or its exhaust");
+	TEST_REQUIRE(requested && fx.sprites.size() == 22 && fx.beams.size() == 12 &&
+	                 fx.beams[0] == 84 && fx.beams[4] == tape.shots.front().from[0] &&
+	                 fx.sprites[0] == 84,
+	             "a missing missile model must keep the head glow and trail");
+	// The save keeps the guided shot and its pictures but omits firingPayload.
+	missile->firingPayload.clear();
+	if (!field.record())
+		return false;
+	TEST_REQUIRE(tape.shots.size() == 1 && !tape.shots.front().missile, "guessed a saved missile");
+	frame.shots = tape.shots.data();
+	GroundFx saved;
+	battleShots(frame, camera, saved);
+	TEST_REQUIRE(saved.sprites.size() == 22 && saved.sprites[0] == 84 && saved.beams.size() == 12 &&
+	                 saved.beams[0] == 84 && saved.beams[4] == tape.shots.front().from[0],
+	             "unknown missile lost its glow or trail");
 	// The same as a beam runs to the end of its points.
 	Field beam;
 	beam.shoot(points, std::list<sp<Image>>(5, picture({255, 140, 0, 255})));
@@ -768,6 +789,80 @@ OACloud cloud(int kind, float x, float radius = 10, float age = .5f)
 	return c;
 }
 
+bool test_missile_exhaust()
+{
+	Field field;
+	field.know({0, 1, 0}, false);
+	auto missile = field.shoot({{24.5f / TILE, 1.5f, .5f}, {23.5f / TILE, 1.5f, .5f}}, tracer(),
+	                           Projectile::Type::Missile);
+	missile->position.x = 25.25f / TILE;
+	missile->firingPayload = "AEQUIPMENTTYPE_HEAVY_LAUNCHER_HE_MISSILE";
+	if (!field.record())
+		return false;
+	TEST_REQUIRE(tape.shots.size() == 1 && tape.shots[0].missile && !tape.discovered.empty(),
+	             "clipped missile has no discovery map");
+	OABattleFrame frame{};
+	frame.size[0] = MAP.x;
+	frame.size[1] = MAP.y;
+	frame.size[2] = MAP.z;
+	frame.discovered = tape.discovered.data();
+	frame.shots = tape.shots.data();
+	frame.shotCount = 1;
+	GroundCamera camera{};
+	camera.level = 1;
+	GroundFx fx;
+	// Heavy Launcher HE bounds, in texels.
+	bool drawn = false;
+	const auto prepare = [&](const char *, glm::vec3 head, glm::vec3)
+	{
+		const glm::vec3 half(.744f, 2.7324f, .744f);
+		glm::mat4 place{{0, -1, 0, 0}, {1, 0, 0, 0}, {0, 0, -1 / 1.633f, 0}, {head, 1}};
+		return Missile{place, {-half, half}, [&] { drawn = true; }};
+	};
+	battleShots(frame, camera, fx, prepare);
+	TEST_REQUIRE(!drawn && fx.beams.size() == BEAM && fx.beams[0] == 25.25f &&
+	                 fx.sprites.size() == SPRITE && fx.sprites[0] == 25.25f,
+	             "missile extended into the hidden tile");
+	if (!field.record(MAP.z, true))
+		return false;
+	TEST_REQUIRE(!tape.shots.empty() && !tape.shots[0].missile, "map reveal bypassed model bounds");
+
+	// Pictures one texel apart. The first two colours both end inside the missile.
+	missile->position.x = 1.5f;
+	missile->spritePositions.clear();
+	missile->projectile_sprites = {picture({255, 255, 255, 255}), picture({255, 255, 0, 255})};
+	missile->projectile_sprites.insert(missile->projectile_sprites.end(), 5,
+	                                   picture({255, 0, 0, 255}));
+	for (int x = 36; x >= 30; x--)
+		missile->spritePositions.push_back({x / TILE, 1.5f, .5f});
+	if (!field.record())
+		return false;
+	TEST_REQUIRE(tape.shots.size() == 3 && !tape.discovered.empty(),
+	             "expected three visible colours");
+	frame.discovered = tape.discovered.data();
+	frame.shots = tape.shots.data();
+	frame.shotCount = int(tape.shots.size());
+	GroundFx visible;
+	battleShots(frame, camera, visible, prepare);
+	TEST_REQUIRE(drawn && visible.beams.size() == BEAM && visible.beams[0] == 36 - 2.7324f &&
+	                 visible.sprites.size() == SPRITE && visible.sprites[0] == visible.beams[0] &&
+	                 visible.beams[4] == 30 && visible.beams[9] == 0,
+	             "trail did not start at the exhaust in the third colour");
+	// Even when the entire trail is known, the nose can cross the next tile boundary.
+	drawn = false;
+	for (auto &part : tape.shots)
+	{
+		part.to[0] += 11;
+		part.from[0] += 11;
+	}
+	tape.discovered[MAP.x + 2] = 0;
+	GroundFx nose;
+	battleShots(frame, camera, nose, prepare);
+	TEST_REQUIRE(!drawn && nose.beams.size() == 3 * BEAM && nose.beams[0] == 47,
+	             "missile nose crossed the discovery boundary");
+	return true;
+}
+
 bool test_hit_shapes()
 {
 	for (auto [kind, mesh] :
@@ -775,8 +870,20 @@ bool test_hit_shapes()
 	{
 		TEST_REQUIRE(impactShape(kind) && std::string(impactShape(kind)) == mesh,
 		             "wrong mesh for {0}", int(kind));
-		const auto fx = effects({cloud(kind, 50)});
+		const auto hit = cloud(kind, 50);
+		OABattleFrame frame{};
+		frame.clouds = &hit;
+		frame.cloudCount = 1;
+		GroundCamera camera{};
+		camera.level = 1;
+		const auto fallback = effects({cloud(OA_IMPACT, 50)});
+		TEST_REQUIRE(!fallback.sprites.empty() &&
+		                 battleEffects(frame, camera).sprites == fallback.sprites,
+		             "missing mesh lost the tinted impact for {0}", int(kind));
+		const auto fx =
+		    battleEffects(frame, camera, EffectCost::Full, [](const OACloud &) { return true; });
 		TEST_REQUIRE(sprites(fx, FIRE).empty() &&
+		                 fx.sprites.size() == (kind == OA_DEVASTATOR ? SPRITE : 0) &&
 		                 sprites(fx, 5).size() == size_t(kind == OA_DEVASTATOR),
 		             "wrong burst for {0}", int(kind));
 	}
@@ -797,24 +904,46 @@ bool test_blast_layers()
 	}
 	Field field;
 	auto &state = *field.state;
-	state.damage_types["DAMAGETYPE_TEST"] = mksp<DamageType>();
-	for (int x : {2, KNOWN})
-		for (int type : {3, 4})
-			field.battle->addExplosion(state, {x, 1, 0}, {&state, IMPACTS[type]},
-			                           {&state, "DAMAGETYPE_TEST"}, 40, 10,
-			                           field.battle->currentPlayer, {});
+	state.damage_types["DAMAGETYPE_EXPLOSIVE"] = mksp<DamageType>();
+	state.damage_types["DAMAGETYPE_EXPLOSIVE"]->explosive = true;
+	// Extracted equipment and damage type both leave the explosion graphic empty.
+	auto payload = [&](const char *id, int power, int depletion)
+	{
+		auto item = mksp<AEquipmentType>();
+		item->damage_type = {&state, "DAMAGETYPE_EXPLOSIVE"};
+		item->damage = power;
+		item->explosion_depletion_rate = depletion;
+		state.agent_equipment[id] = item;
+		return item;
+	};
+	auto he = payload("AEQUIPMENTTYPE_HEAVY_LAUNCHER_HE_MISSILE", 90, 11);
+	auto dimension = payload("AEQUIPMENTTYPE_DIMENSION_MISSILE", 110, 14);
+	auto vortex = payload("AEQUIPMENTTYPE_VORTEX_MINE", 150, 19);
+	auto detonate = [&](int x, const sp<AEquipmentType> &item)
+	{
+		field.battle->addExplosion(state, {x, 1, 0}, item->explosion_graphic, item->damage_type,
+		                           item->damage, item->explosion_depletion_rate,
+		                           field.battle->currentPlayer, {});
+	};
+	detonate(0, he);
+	detonate(1, dimension);
+	detonate(2, vortex);
+	detonate(KNOWN, dimension);
 	field.battle->placeDoodad({&state, FIREBALL.front()}, {3.5f, 1.5f, .5f});
 	if (!field.record())
 		return false;
-	TEST_REQUIRE(tape.blasts.size() == 2 && tape.blasts[0].look == OA_DIMENSION &&
-	                 tape.blasts[1].look == OA_VORTEX && tape.blasts[0].id != tape.blasts[1].id &&
-	                 at(tape.blasts[1].position, {2.5f, 1.5f, .5f}) && tape.clouds.size() == 1,
-	             "visible centres and spreading tiles must stay separate");
+	TEST_REQUIRE(tape.blasts.size() == 3 && tape.blasts[0].look == OA_LAUNCHER &&
+	                 tape.blasts[0].radius == 62 && tape.blasts[1].look == OA_DIMENSION &&
+	                 tape.blasts[1].radius == 84 && tape.blasts[1].color[2] == 1 &&
+	                 tape.blasts[2].look == OA_VORTEX && tape.blasts[2].radius == 72 &&
+	                 tape.blasts[1].id != tape.blasts[2].id &&
+	                 at(tape.blasts[2].position, {2.5f, 1.5f, .5f}) && tape.clouds.size() == 1,
+	             "wrong blast for empty payload graphics");
 	auto b = tape.blasts.back();
 	field.battle->explosions.clear();
 	if (!field.record())
 		return false;
-	TEST_REQUIRE(tape.blasts.size() == 2 && tape.blasts.back().id == b.id,
+	TEST_REQUIRE(tape.blasts.size() == 3 && tape.blasts.back().id == b.id,
 	             "repeated frame replaced the blast");
 	state.gameTime.addTicks(TICKS_PER_SECOND / 4);
 	if (!field.record())
@@ -827,7 +956,8 @@ bool test_blast_layers()
 	                                {.5f, .5f, 0},
 	                                Vec3<int>{2, 1, 0},
 	                                false});
-	field.know({2, 1, 0}, false);
+	for (int x : {0, 1, 2})
+		field.know({x, 1, 0}, false);
 	if (!field.record())
 		return false;
 	TEST_REQUIRE(tape.breaks.size() == 1 && !tape.breaks.front().blasted &&
@@ -837,6 +967,20 @@ bool test_blast_layers()
 	if (!field.record(MAP.z, true))
 		return false;
 	TEST_REQUIRE(tape.blasts.empty(), "undiscovered centre sent with map reveal");
+	// A mod can duplicate a signature. Two different blasts can also share a tile.
+	while (!field.battle->doodads.empty())
+		field.battle->doodads.front()->remove(state);
+	payload("AEQUIPMENTTYPE_OTHER", 110, 14);
+	detonate(3, dimension);
+	field.know({2, 1, 0}, true);
+	detonate(2, vortex);
+	detonate(2, he);
+	if (!field.record())
+		return false;
+	TEST_REQUIRE(tape.blasts.size() == 3 &&
+	                 std::all_of(tape.blasts.begin(), tape.blasts.end(),
+	                             [](const OABlast &blast) { return blast.look == OA_LAUNCHER; }),
+	             "ambiguous blasts must stay ordinary");
 	OABattleFrame frame{};
 	frame.blasts = &b;
 	frame.blastCount = 1;
@@ -868,32 +1012,43 @@ bool test_scorches()
 	settle(field, GAS[0], {.5f, 1.5f, .5f});
 	auto fire = settle(field, GAS[1], {2.5f, 1.5f, .5f});
 	state.hazard_types[fire->hazardType.id]->fire = true;
+	// Spread on (1,3) and (2,3). Only the even tile should leave soot.
+	for (float x : {1.5f, 2.5f})
+		field.battle->placeDoodad({&state, "DOODAD_BATTLE_EXPLOSION_12"}, {x, 3.5f, .5f});
 	if (!field.record() || !field.record())
 		return false;
-	TEST_REQUIRE(tape.scorches.size() == 2,
-	             "expected one mark each for fire and blast, none for gas");
-	TEST_REQUIRE(tape.scorches[0].radius > 24 && tape.scorches[1].radius > 24,
-	             "soot of neighbouring tiles must run together");
+	auto marked = [](float x, float y, float radius)
+	{
+		return std::any_of(tape.scorches.begin(), tape.scorches.end(),
+		                   [&](const OAScorch &m) {
+			                   return m.position[0] == x && m.position[1] == y &&
+			                          m.position[2] == 3 && m.radius == radius;
+		                   });
+	};
+	TEST_REQUIRE(tape.scorches.size() == 3 && marked(36, 36, 38) && marked(60, 36, 28) &&
+	                 marked(36, 84, 38),
+	             "wrong centre, fire or alternating spread marks");
 	field.battle->hazards.clear();
-	field.battle->doodads.clear();
+	while (!field.battle->doodads.empty())
+		field.battle->doodads.front()->remove(state);
 	state.gameTime.addTicks(6 * TICKS_PER_SECOND);
 	if (!field.record())
 		return false;
-	TEST_REQUIRE(tape.blasts.empty() && tape.clouds.empty() && tape.scorches.size() == 2,
+	TEST_REQUIRE(tape.blasts.empty() && tape.clouds.empty() && tape.scorches.size() == 3,
 	             "soot did not outlast its source");
 	OABattleFrame frame{};
 	frame.scorches = tape.scorches.data();
-	frame.scorchCount = 2;
+	frame.scorchCount = int(tape.scorches.size());
 	GroundCamera camera{};
 	camera.level = 1;
 	const auto fx = battleEffects(frame, camera);
-	TEST_REQUIRE(fx.scorch.size() == 8 && fx.scorch[2] == 3 && fx.burn.size() == 4 &&
+	TEST_REQUIRE(fx.scorch.size() == 12 && fx.scorch[2] == 3 && fx.burn.size() == 6 &&
 	                 fx.burn[0] > 0 && fx.burn[1] == 0 && fx.sprites.empty() && fx.lights.empty(),
 	             "cold soot on the floor only");
 	field.know({1, 1, 0}, false);
 	if (!field.record())
 		return false;
-	TEST_REQUIRE(tape.scorches.size() == 1 && tape.scorches[0].position[0] == 60,
+	TEST_REQUIRE(tape.scorches.size() == 2 && marked(60, 36, 28) && marked(36, 84, 38),
 	             "mark revealed hidden blast");
 	return true;
 }
@@ -1259,6 +1414,7 @@ int main(int argc, char **argv)
 	applyDeterministicTestConfig();
 	Framework fw("OpenApoc", false);
 	return runTestSuite({
+	    {"missile_exhaust", test_missile_exhaust},
 	    {"hit_shapes", test_hit_shapes},
 	    {"blast_room_and_cost", test_blast_room_and_cost},
 	    {"scorches", test_scorches},

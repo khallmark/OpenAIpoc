@@ -145,7 +145,8 @@ const char *impactShape(int kind)
 	}
 }
 
-GroundFx battleEffects(const OABattleFrame &frame, const GroundCamera &camera, EffectCost cost)
+GroundFx battleEffects(const OABattleFrame &frame, const GroundCamera &camera, EffectCost cost,
+                       const std::function<bool(const OACloud &)> &hasImpact)
 {
 	GroundFx fx;
 	std::vector<float> added;
@@ -252,7 +253,8 @@ GroundFx battleEffects(const OABattleFrame &frame, const GroundCamera &camera, E
 		smoke = 0;
 		// A cloud fills its tile, so spread a few puffs that drift with the game's clock.
 		const float t = float(std::fmod(frame.seconds, 600.));
-		if (impactShape(c.kind))
+		const bool shaped = impactShape(c.kind);
+		if (shaped && hasImpact && hasImpact(c))
 		{
 			// A widening shock front around the Devastator's dense core.
 			if (c.kind == OA_DEVASTATOR && c.radius > 0)
@@ -268,7 +270,7 @@ GroundFx battleEffects(const OABattleFrame &frame, const GroundCamera &camera, E
 				       .6f * (1 - c.age), Smoke, c.seed * 90 + n);
 			continue;
 		}
-		if (c.kind == OA_IMPACT)
+		if (c.kind == OA_IMPACT || shaped)
 		{
 			// Like a blast, the picture itself supplies the brightness until the last instant.
 			if (c.radius > 0)
@@ -423,7 +425,7 @@ glm::vec3 releasedPosition(const OABattleFrame &frame, const OARelease &release,
 // Run once after actors, before the ground renderer consumes the overlay. Each muzzle is
 // now in the exact pose used for this frame, including the support hand and uneven footing.
 void battleShots(const OABattleFrame &frame, const GroundCamera &camera, GroundFx &fx,
-                 const DrawMissile &draw)
+                 const PrepareMissile &prepare)
 {
 	// One storey above the view too, see battleplugin.cpp.
 	auto shown = [&](float z)
@@ -441,12 +443,35 @@ void battleShots(const OABattleFrame &frame, const GroundCamera &camera, GroundF
 		       cell.z < size[2] &&
 		       frame.discovered[(size_t(cell.z) * size[1] + cell.y) * size[0] + cell.x];
 	};
+	// Enclose the rotated nose, exhaust and fins in map space, then check every tile they touch.
+	auto fits = [&](const Missile &m)
+	{
+		glm::vec3 low(m.place[3]), high(low);
+		for (int axis = 0; axis < 3; axis++)
+		{
+			const auto a = glm::vec3(m.place[axis]) * m.bounds[0][axis];
+			const auto b = glm::vec3(m.place[axis]) * m.bounds[1][axis];
+			low += glm::min(a, b);
+			high += glm::max(a, b);
+		}
+		const glm::ivec3 first(glm::floor(low / tile)), last(glm::floor(high / tile));
+		for (int z = first.z; z <= last.z; z++)
+			for (int y = first.y; y <= last.y; y++)
+				for (int x = first.x; x <= last.x; x++)
+					if (!seen(glm::vec3(x, y, z)))
+						return false;
+		return true;
+	};
+	glm::vec3 exhaust{}, backward{};
 	bool clipped = false;
 	for (int i = 0; i < frame.shotCount; i++)
 	{
 		const auto &s = frame.shots[i];
 		if (s.width > 0)
+		{
 			clipped = false;
+			backward = {};
+		}
 		if (clipped || !shown(s.to[2]))
 			continue;
 		auto sprite = [&](glm::vec3 p, float size, float alpha, Shape shape)
@@ -491,9 +516,32 @@ void battleShots(const OABattleFrame &frame, const GroundCamera &camera, GroundF
 		auto start = head;
 		if (s.missile && s.width > 0)
 		{
-			if (draw)
-				start += (tail - head) * std::clamp(draw(s.missile, head, head - tail), 0.f, .75f);
+			if (prepare)
+			{
+				const auto m = prepare(s.missile, head, head - tail);
+				if (m.draw && fits(m))
+				{
+					m.draw();
+					// The nose points along local Y. The rear can span several colours.
+					backward = tail - head;
+					exhaust = head + glm::vec3(m.place[1]) * m.bounds[0].y;
+					start = exhaust;
+				}
+			}
 			sprite(start, s.width * 3, .8f, Glow);
+		}
+		if (backward != glm::vec3{})
+		{
+			if (glm::dot(tail - exhaust, backward) <= 0)
+				continue;
+			start = exhaust;
+			backward = {};
+			// A bend can put the new connection across an unknown corner.
+			if (!clearShot(start / tile, tail / tile, seen))
+			{
+				clipped = true;
+				continue;
+			}
 		}
 		const bool leads = i + 1 < frame.shotCount && frame.shots[i + 1].width < 0;
 		// The tracer shader tapers away from its first endpoint.

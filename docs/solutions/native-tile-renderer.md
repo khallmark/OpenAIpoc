@@ -257,16 +257,25 @@ that battle, because whatever is missing from the picture could still shoot or b
 
 The centre of an explosion has to be discovered even when a spreading tile is in view.
 Only the centre gets the full burst. Gas keeps its puff. The burst carries no shooter or
-firing direction. Up to 48 patches of soot can remain after a blast or fire. Like debris,
-these marks belong to the view and are left out of saves.
+firing direction. The Dimension Missile and Vortex Mine share the launcher's centre
+picture. A unique match by damage type, power and depletion selects the special blast.
+Ambiguous blasts keep the ordinary look.
 
-Rebake the battle model pack for the stun arc, enzyme drops and Devastator core. A pack
-from before v4 lacks those shapes. For fewer smoke sprites, set `LIVE3D_LOW_FX=1`.
+The view keeps up to 48 soot marks. Saves omit them. Blast centres and spread tiles with
+even `x + y` leave marks with a radius of 38 texels. Stationary fires use 28 texels.
+
+Rebake the battle model pack for the stun arc, enzyme drops and Devastator core.
+If the pack lacks a model or its named mesh, the hit keeps its tinted sprite.
+For fewer smoke sprites, set `LIVE3D_LOW_FX=1`.
 Set `LIVE3D_LOW_FX=2` to also cut the light limit from eight to four. Leave it unset
 for full effects. All settings use the same game clock and keep the flash.
 
 Shots also show one storey above the view, as in Classic. A Megaspawn or Queenspawn fires from
-there, so its shots would otherwise start in mid-air.
+there, so its shots would otherwise start in mid-air. A missile needs a known payload
+and room for its entire model in discovered space. The trail starts at the exhaust,
+even across colour changes. Without a model the glow and trail start at the head.
+This also applies after loading a save, which omits the payload identity, and during
+map reveal, which omits the discovery mask.
 
 A tile nobody discovered is left out, where Classic paints it black. A click takes the
 first map part on the way through the game's own voxels, never through a mesh, and skips
