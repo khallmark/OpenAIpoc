@@ -71,7 +71,8 @@ struct Room
 	{
 		// The sides that face the camera. Open sides hide nothing.
 		const bool facing[] = {cos(yaw) > 0, sin(yaw) > 0, true};
-		auto limit = [&](double v, bool high) {
+		auto limit = [&](double v, bool high)
+		{
 			buffer.push_back(std::isfinite(v) ? v : high ? 1e6 : -1e6);
 		};
 		for (int axis = 0; axis < 3; axis++)

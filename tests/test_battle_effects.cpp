@@ -1020,7 +1020,8 @@ bool test_scorches()
 	auto marked = [](float x, float y, float radius)
 	{
 		return std::any_of(tape.scorches.begin(), tape.scorches.end(),
-		                   [&](const OAScorch &m) {
+		                   [&](const OAScorch &m)
+		                   {
 			                   return m.position[0] == x && m.position[1] == y &&
 			                          m.position[2] == 3 && m.radius == radius;
 		                   });
