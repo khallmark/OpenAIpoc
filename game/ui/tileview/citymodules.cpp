@@ -4,6 +4,20 @@
 
 namespace OpenApoc::City3D
 {
+bool Instance::emitsCurtain(const std::vector<int> &layout) const
+{
+	if (model->wall != Model::Wall::Bent)
+		return model->wall != Model::Wall::None;
+	// Four outer bends around one corner form a closed tower, not a run of wall.
+	const auto corner = world({-16, -16, 0});
+	const int x = int(corner.x / 32), y = int(corner.y / 32);
+	if (x <= 0 || y <= 0 || x >= 100 || y >= 100)
+		return true;
+	const int p = int(corner.z / 16) * 10000 + y * 100 + x;
+	return layout[p - 101] != 114 || layout[p - 100] != 115 || layout[p - 1] != 116 ||
+	       layout[p] != 117;
+}
+
 void Builder::modules()
 {
 	// The city wall is smooth steel, not mottled like the stone in the same greys. Read

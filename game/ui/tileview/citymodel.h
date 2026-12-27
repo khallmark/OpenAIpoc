@@ -138,6 +138,7 @@ struct Instance
 	// tile that it stands for, or zero when it spans several tiles.
 	int levels = 0;
 	Point world(Point p) const { return Vec3<float>(center + rotate(p.x, p.y, p.z, rotation)); }
+	bool emitsCurtain(const std::vector<int> &layout) const;
 	// List the cells that its surfaces pass through, in order.
 	void visit(std::vector<int> &cells) const;
 };

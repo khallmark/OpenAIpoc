@@ -864,6 +864,26 @@ static bool everyPart(std::istream &web)
 	return true;
 }
 
+static bool wallCurtains()
+{
+	using namespace City3D;
+	CityMesh mesh;
+	mesh.tiles.resize(960);
+	for (int i = 0; i < 4; i++)
+	{
+		int p = 10101 + i % 2 + 100 * (i / 2);
+		mesh.layout[p] = 114 + i;
+		mesh.layout[p + 4] = 110 + i;
+	}
+	mesh.layout[10109] = 114;
+	Builder builder(mesh);
+	TEST_REQUIRE(mesh.scene.instances.size() == 9, "Expected nine wall caps");
+	for (const auto &item : mesh.scene.instances)
+		TEST_REQUIRE(item.emitsCurtain(mesh.layout) == (item.center.x > 96),
+		             "Only the closed outer tower should be bare");
+	return true;
+}
+
 static bool fortressParts()
 {
 	using namespace City3D;
@@ -985,6 +1005,7 @@ int main(int argc, char **argv)
 #endif
 	                     {"Reconstructed road and raw collision geometry", rebuiltRamp},
 	                     {"Closed ends of the city wall", wallEnds},
+	                     {"City wall curtain emitters", wallCurtains},
 	                     {"Joins of the people tubes", tubeRims},
 	                     {"Towers and wings of the Space Port", portTowers},
 	                     {"Street lamps carry their light", streetLamps},

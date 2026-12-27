@@ -204,7 +204,7 @@ for(let p=10000;p<layout.length;p++){
  const k=bend?[2,3,1,0][(t-110)%4]:[2,3,1,0][t-118];
  const key=4*Number(bend)+2*Number(inside)+Number(top);
  if(!walls.has(key))walls.set(key,clad(steel(authored(`wall-${bend?'bent':'straight'}-${inside?'inner':'outer'}-${top?'top':'lower'}`,{steel:steelSheet}))));
- if(top)walls.get(key).wall=bend?'bent':'straight';
+ if(top)walls.get(key).wall=!bend?'straight':inside?'bent':'outer';
  place(walls.get(key),p,k);
 }
 

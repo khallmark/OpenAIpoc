@@ -45,6 +45,22 @@ void main(){
 }`];
 }
 
+// Four outer bends meeting at one corner form a tower, not a run of wall.
+function curtainEmitters(instances){
+ const corners=new Map(),walls=[];
+ instances.forEach(({shape:{wall},x,y,z,k},id)=>{
+  if(!wall)return;
+  const cap={id,x,y,z,k,bend:wall==='bent'||wall==='outer',vent:wall==='vent'};
+  if(wall==='outer'){
+   const [dx,dy]=turnXY(-16,-16,k),key=`${x+dx},${y+dy},${z}`;
+   if(!corners.has(key))corners.set(key,[]);
+   corners.get(key).push(cap);
+  }else walls.push(cap);
+ });
+ for(const group of corners.values())if(group.length!==4)walls.push(...group);
+ return walls;
+}
+
 // Also used by the offline, single-file City, which has no module loader.
 async function loadCurtain(){
  if(new URLSearchParams(location.search).get('energy')==='dome')return energyDome();
@@ -65,6 +81,7 @@ async function loadCurtain(){
  bitmap.close();gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);
  const shader=link(...curtainShaders(sunlight+projection));
  const loc=name=>gl.getUniformLocation(shader,name);
+ const emitters=curtainEmitters(instances);
  const groups=file.meshes.map(({name,primitives:[{attributes,indices}]})=>{
   const vao=gl.createVertexArray(),buffer=gl.createBuffer();
   gl.bindVertexArray(vao);
@@ -80,9 +97,8 @@ async function loadCurtain(){
   }
   gl.bindVertexArray(null);
   const walls=[];
-  instances.forEach(({shape:{wall},x,y,z,k},id)=>{
-   if(wall&&(wall==='bent')===(name==='bend'))walls.push({id,x,y,z:z+14,k:k+(wall==='vent'?4:0)});
-  });
+  for(const {id,x,y,z,k,bend,vent} of emitters)
+   if(bend===(name==='bend'))walls.push({id,x,y,z:z+14,k:k+(vent?4:0)});
   return {walls,vao,buffer,index:file.accessors[indices],rows:new Float32Array(walls.length*7)};
  });
  return (basis,scale,crafts)=>{
@@ -115,10 +131,9 @@ async function loadCurtain(){
 // squared height so the field rises steeply at the rim and rounds at the top.
 function domeMesh(instances,outside){
  const stride=102,wall=new Map(),lift=new Float32Array(stride*stride),cells=[];
- for(const {x,y,z,k,shape} of instances){
-  if(!shape.wall)continue;
+ for(const {x,y,z,k,bend} of curtainEmitters(instances)){
   const i=(y-16)/32*stride+(x-16)/32+stride+1;
-  if(!wall.has(i)||z+14>wall.get(i).z)wall.set(i,{k,z:z+14,bend:shape.wall==='bent'});
+  if(!wall.has(i)||z+14>wall.get(i).z)wall.set(i,{k,z:z+14,bend});
  }
  // The ground mask alone includes roads beyond the city. Diffuse its sign
  // between fixed wall tiles, so a road cannot pull the roof into the ruins.
