@@ -725,8 +725,7 @@ void CityTileView::render()
 			{
 				Vec3<float> size = obj->type->size.at(obj->type->getVoxelMapFacing(obj->facing));
 				size /= 2;
-				const auto at =
-				    scene3d ? obj->getDrawPosition(map.stepFraction) : obj->getPosition();
+				const auto at = vehicleAnchor(*obj);
 				// Around the box from any angle.
 				Vec2<float> low{INFINITY, INFINITY}, high = -low;
 				for (int i = 0; i < 8; i++)
@@ -900,8 +899,9 @@ void CityTileView::render()
 				{
 					if (m.type == AgentMission::MissionType::GotoBuilding)
 					{
-						targetLocationsToDraw.emplace_back(m.targetBuilding->crewQuarters,
-						                                   a.second->position, true, false);
+						targetLocationsToDraw.emplace_back(
+						    Vec3<float>(m.targetBuilding->crewQuarters) + .5f, a.second->position,
+						    true, false);
 						break;
 					}
 				}
@@ -941,16 +941,18 @@ void CityTileView::render()
 							if (!m.targetVehicle)
 								break;
 							vehiclesUnderAttack.insert(m.targetVehicle);
-							targetLocationsToDraw.emplace_back(m.targetVehicle->position,
-							                                   v.second->position, false, true);
+							targetLocationsToDraw.emplace_back(vehicleAnchor(*m.targetVehicle),
+							                                   vehicleAnchor(*v.second), false,
+							                                   true);
 							break;
 						}
 						case VehicleMission::MissionType::FollowVehicle:
 						{
 							if (!m.targetVehicle)
 								break;
-							targetLocationsToDraw.emplace_back(m.targetVehicle->position,
-							                                   v.second->position, false, false);
+							targetLocationsToDraw.emplace_back(vehicleAnchor(*m.targetVehicle),
+							                                   vehicleAnchor(*v.second), false,
+							                                   false);
 							break;
 						}
 						case VehicleMission::MissionType::AttackBuilding:
@@ -970,7 +972,7 @@ void CityTileView::render()
 								targetLocationsToDraw.emplace_back(
 								    (Vec3<float>)m.currentPlannedPath.back() +
 								        Vec3<float>{0.5f, 0.5f, 0.0f},
-								    v.second->position, true, false);
+								    vehicleAnchor(*v.second), true, false);
 							}
 							break;
 						}
@@ -981,9 +983,9 @@ void CityTileView::render()
 						case VehicleMission::MissionType::Teleport:
 						case VehicleMission::MissionType::DepartToSpace:
 						{
-							targetLocationsToDraw.emplace_back((Vec3<float>)m.targetLocation +
-							                                       Vec3<float>{0.5f, 0.5f, 0.0f},
-							                                   v.second->position, true, false);
+							targetLocationsToDraw.emplace_back(
+							    (Vec3<float>)m.targetLocation + Vec3<float>{0.5f, 0.5f, 0.0f},
+							    vehicleAnchor(*v.second), true, false);
 							break;
 						}
 						case VehicleMission::MissionType::Snooze:
@@ -1002,20 +1004,19 @@ void CityTileView::render()
 			// Draw lines to target
 			for (auto &obj : targetLocationsToDraw)
 			{
-				static const auto offsetStrat = Vec2<float>{-4.0f, -4.0f};
 				static const auto lineColorFriend = Colour(150, 250, 20, 255);
 				static const auto lineColorEnemy = Colour(255, 0, 0, 255);
 
 				bool targetDrawn = std::get<2>(obj);
 				// Draw line from unit to target tile
-				r.drawLine(tileToOffsetScreenCoords(std::get<0>(obj)),
-				           tileToOffsetScreenCoords(std::get<1>(obj)),
-				           std::get<3>(obj) ? lineColorEnemy : lineColorFriend);
+				drawLink(r, std::get<0>(obj), std::get<1>(obj),
+				         std::get<3>(obj) ? lineColorEnemy : lineColorFriend);
 				// Draw location image at target tile
 				if (targetDrawn && selectionFrameTicksAccumulated / SELECTION_FRAME_ANIMATION_DELAY)
 				{
 					r.draw(targetTacticalThisLevel,
-					       tileToOffsetScreenCoords(std::get<0>(obj)) + offsetStrat);
+					       tileToOffsetScreenCoords(std::get<0>(obj)) -
+					           Vec2<float>(targetTacticalThisLevel->size) / 2.f);
 				}
 			}
 			// Draw agent icons
@@ -1058,8 +1059,7 @@ void CityTileView::render()
 			for (auto &obj : vehiclesToDraw)
 			{
 				auto vehicle = std::get<0>(obj);
-				Vec2<float> pos =
-				    tileToOffsetScreenCoords(vehicle->getDrawPosition(map.stepFraction));
+				Vec2<float> pos = tileToOffsetScreenCoords(vehicleAnchor(*vehicle));
 				if (vehicle->tileObject)
 				{
 					vehiclesDrawn++;

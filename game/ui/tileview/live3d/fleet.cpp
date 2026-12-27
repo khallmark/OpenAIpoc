@@ -1113,6 +1113,13 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 		               assemble(object, frame.scale, ground, pieces, floor, fire, shadowOnly)))
 		{
 			object.drawn = shadowOnly ? OA_DRAWN_SPRITE : OA_DRAWN_MODEL;
+			if (!shadowOnly && !figure)
+			{
+				const auto &hull = pieces[first];
+				const auto middle = (hull.model->low + hull.model->high) * .5f;
+				const auto at = hull.place * glm::vec4(middle, 1);
+				std::copy_n(glm::value_ptr(at), 3, object.drawCenter);
+			}
 			if (object.shadow < 0 && !object.road)
 				floor.z = NAN;
 			const auto tint =

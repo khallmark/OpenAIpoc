@@ -34,7 +34,6 @@ function draw() {
     frame = requestAnimationFrame(now => {
         const time = window.sceneTime(now);
         frame = null;
-        range?.refresh();
         // The shot's own light, then that of fires, gas and devices.
         if (range?.active && camera.fx) camera.fx.nearby = [...range.lights, ...camera.fx.lights.filter(l => l.act)
             .map(({at, color, power, radius, size}) => ({position: at, color, intensity: power, radius, size}))].slice(0, 8);
@@ -57,6 +56,7 @@ function draw() {
         const shake = !reducedMotion.matches && camera.mode === 'model' && !camera.pass && !camera.eye && camera.fx?.shake;
         const t = fight.time*90;
         const view = shake ? {...camera, x: camera.x+shake*6*Math.sin(t*1.7), y: camera.y+shake*5*Math.cos(t*2.3)} : camera;
+        range?.refresh(view);
         const moving = gpu.draw(view, reducedMotion.matches ? null : time);
         if (!fight.timeline && units) {
             const lead = camera.mode === 'model' ? units.lead : '';

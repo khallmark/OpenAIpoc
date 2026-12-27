@@ -1235,6 +1235,14 @@ bool People::person(OABattleUnit &u, const GroundCamera &camera, double seconds,
 	const auto pose = this->pose(*body, motion, raised ? std::clamp(u.aim, -.6f, .6f) : 0, left,
 	                             under, share(u, low), worn[2] != body ? worn[2] : nullptr,
 	                             left ? &edges(worn[2] ? *worn[2] : *body) : nullptr);
+	// The chest follows the walking cycle, crouch and the adjustment for uneven footing.
+	for (size_t i = 0; i < body->nodes.size(); i++)
+		if (names.at(body->nodes[i].name) == "chest")
+		{
+			const auto at = place * pose[i][3];
+			std::copy_n(glm::value_ptr(at), 3, u.drawCenter);
+			break;
+		}
 	const auto hold = [&]
 	{
 		if (weapon && body->humanoid)

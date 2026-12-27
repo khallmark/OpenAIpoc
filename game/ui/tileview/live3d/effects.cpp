@@ -498,8 +498,10 @@ void battleShots(const OABattleFrame &frame, const GroundCamera &camera, GroundF
 			           float(i), 1});
 		};
 		// The round leaves once. Only its flash should follow the recoiling gun.
-		const auto head = releasedPosition(frame, s.release, glm::make_vec3(s.to), 48);
-		auto tail = releasedPosition(frame, s.release, glm::make_vec3(s.from), 48);
+		// At close range the muzzle correction must end at the aim point too.
+		const float reach = s.aimDistance > 0 ? std::min(48.f, s.aimDistance) : 48.f;
+		const auto head = releasedPosition(frame, s.release, glm::make_vec3(s.to), reach);
+		auto tail = releasedPosition(frame, s.release, glm::make_vec3(s.from), reach);
 		if (s.width > 0 && s.seconds < .07f && s.release.firer > 0 &&
 		    s.release.firer <= frame.unitCount)
 		{

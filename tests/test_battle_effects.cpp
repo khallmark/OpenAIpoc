@@ -14,6 +14,7 @@
 #include "game/state/battle/battlemappart.h"
 #include "game/state/battle/battlescanner.h"
 #include "game/state/battle/battleunit.h"
+#include "game/state/city/vehicle.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/aequipmenttype.h"
 #include "game/state/rules/battle/battlemapparttype.h"
@@ -29,6 +30,8 @@
 #include "game/ui/tileview/live3d/effects.h"
 #include "game/ui/tileview/tileview.h"
 #include "tests/test_helpers.h"
+#include <glm/geometric.hpp>
+#include <glm/trigonometric.hpp>
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -93,7 +96,12 @@ class Screen : public Renderer
 	void drawTinted(const sp<Image> &, Vec2<float>, Colour) override {}
 	void drawFilledRect(Vec2<float>, Vec2<float>, Colour) override {}
 	void drawRect(Vec2<float>, Vec2<float>, Colour, float) override {}
-	void drawLine(Vec2<float>, Vec2<float>, Colour, float) override {}
+	Vec2<float> start{}, end{};
+	void drawLine(Vec2<float> a, Vec2<float> b, Colour, float) override
+	{
+		start = a;
+		end = b;
+	}
 	void flush() override {}
 	UString getName() override { return "test"; }
 	sp<Surface> getDefaultSurface() override { return nullptr; }
@@ -1390,6 +1398,7 @@ bool test_round_from_muzzle()
 	shot->firingPayload = "AEQUIPMENTTYPE_AUTO_CANNON_AP_CLIP";
 	shot->firingWeapon = "AEQUIPMENTTYPE_AUTO_CANNON";
 	shot->launchPosition = shot->spritePositions.back();
+	shot->targetPosition = {4.f, 1.5f, .5f};
 	shot->launch.tipKnown = true;
 	shot->launch.tip = shot->launchPosition + Vec3<float>{0, .5f, 0};
 	if (!field.record())
@@ -1442,6 +1451,109 @@ bool test_smoke_is_no_fire()
 	return true;
 }
 
+bool test_short_beam()
+{
+	Field field;
+	const Vec3<float> hit{2.5f, 1.5f, .5f};
+	auto shot = field.shoot(row(hit, 13), tracer());
+	shot->firingWeapon = "AEQUIPMENTTYPE_LASER";
+	shot->targetPosition = hit;
+	shot->launchPosition = shot->spritePositions.back();
+	shot->launch.tipKnown = true;
+	shot->launch.tip = shot->launchPosition + Vec3<float>{0, .25f, 0};
+	if (!field.record())
+		return false;
+	const auto fx = effects({}, tape.shots);
+	TEST_REQUIRE(!fx.beams.empty(), "no beam");
+	const auto &b = fx.beams;
+	TEST_REQUIRE(std::abs(b[0] - 60) < .001f && std::abs(b[1] - 36) < .001f &&
+	                 std::abs(b[b.size() - BEAM + 5] - 42) < .001f,
+	             "beam should run from the barrel at y=42 to the hit at y=36, got {0}", b[1]);
+	return true;
+}
+
+bool test_targeting()
+{
+	struct View : TileView
+	{
+		using TileView::dpySize;
+		using TileView::drawLink;
+		using TileView::orbit;
+		using TileView::pathAnchor;
+		using TileView::pathIconPosition;
+		using TileView::scene3d;
+		using TileView::sceneTile;
+		using TileView::TileView;
+		using TileView::vehicleAnchor;
+		void render() override {}
+	};
+	Field field;
+	auto &map = *field.battle->map;
+	View view(map, {48, 24, 40}, {8, 8}, TileViewMode::Strategy);
+	view.dpySize = {960, 540};
+	view.centerPos = {3, 2, 1};
+	Screen screen;
+	const Vec3<int> tile{5, 2, 1};
+	map.getTile(tile)->height = .25f;
+	map.getTile(4, 1, 1)->height = .75f;
+	const Vec3<float> soldier{1.875f, 1.125f, .875f};
+	const auto floor = view.pathAnchor(tile, false);
+	view.drawLink(screen, floor, soldier, {255, 255, 0});
+	TEST_REQUIRE(screen.start == Vec2<float>(500, 274) && screen.end == Vec2<float>(471, 263),
+	             "map line at {0} to {1}", screen.start, screen.end);
+	TEST_REQUIRE(view.pathAnchor(tile, true) == Vec3<float>(5, 2, 1.75f),
+	             "wrong large unit footprint");
+	Vehicle craft;
+	craft.hasStepStart = true;
+	craft.stepStartPosition = {1, 1, 1};
+	craft.position = {2, 1.5f, 1.5f};
+	map.stepFraction = .25f;
+	const auto hull = view.vehicleAnchor(craft);
+	view.drawLink(screen, hull, floor, {150, 250, 20});
+	TEST_REQUIRE(screen.start == Vec2<float>(466, 263), "craft at {0}", screen.start);
+	view.setViewMode(TileViewMode::Isometric);
+	const Vec2<float> ring{24, 48};
+	TEST_REQUIRE(view.pathIconPosition(tile, false) + ring == Vec2<float>(528, 296),
+	             "Classic ring misses the stair");
+	view.scene3d = true;
+	for (const auto camera : {Vec3<double>{45, 30, 1}, {117, 18, 3}, {238, 71, .75}})
+	{
+		view.orbit.yaw = camera.x;
+		view.orbit.pitch = camera.y;
+		view.orbit.scale = camera.z * std::sqrt(2.);
+		const double yaw = glm::radians(camera.x), pitch = glm::radians(camera.y);
+		for (bool battle : {false, true})
+		{
+			// Independent shader math. A battle floor is 20 map texels, not 40.
+			view.sceneTile = battle ? Vec3<double>{24, 24, 40} : Vec3<double>{32, 32, 16};
+			auto project = [&](Vec3<double> at)
+			{
+				auto d = at - Vec3<double>(view.centerPos);
+				d *= battle ? Vec3<double>{24, 24, 20} : Vec3<double>{32, 32, 16};
+				const double up = battle ? 2.30940108 : std::sqrt(2. / 3.);
+				const double xy = battle ? 1.41421356 : 1.;
+				const double zoom = battle ? camera.z : camera.z * std::sqrt(2.);
+				return Vec2<float>{480 + zoom * xy * (d.x * std::sin(yaw) - d.y * std::cos(yaw)),
+				                   270 + zoom * (xy * (d.x * std::cos(yaw) + d.y * std::sin(yaw)) *
+				                                     std::sin(pitch) -
+				                                 up * d.z * std::cos(pitch))};
+			};
+			view.drawLink(screen, battle ? soldier : hull, floor, {255, 0, 0});
+			const auto source = project(battle ? soldier : Vec3<float>{1.25f, 1.125f, 1.125f});
+			const auto target = project({5.5, 2.5, 1.25});
+			TEST_REQUIRE(glm::distance(screen.start, source) < .001f &&
+			                 glm::distance(screen.end, target) < .001f,
+			             "yaw {0} got {1} -> {2}, expected {3} -> {4}", camera.x, screen.start,
+			             screen.end, source, target);
+			if (battle)
+				TEST_REQUIRE(glm::distance(view.pathIconPosition(tile, false) + ring, target) <
+				                 .001f,
+				             "yaw {0} ring misses the stair", camera.x);
+		}
+	}
+	return true;
+}
+
 bool test_strategy_stops_orbit()
 {
 	struct View : TileView
@@ -1491,6 +1603,8 @@ int main(int argc, char **argv)
 	    {"scorch_height", test_scorch_height},
 	    {"scorch_limit", test_scorch_limit},
 	    {"blast_layers", test_blast_layers},
+	    {"targeting", test_targeting},
+	    {"short_beam", test_short_beam},
 	    {"strategy_stops_orbit", test_strategy_stops_orbit},
 	    {"uploaded_coats", test_uploaded_coats},
 	    {"impacts_arrive_as_their_kind", test_impacts_arrive_as_their_kind},

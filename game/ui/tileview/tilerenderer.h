@@ -141,6 +141,7 @@ extern "C"
 		                   // craft last came out of it, -1 when one went in, 0 for neither
 		float crossed;     // seconds since then
 		const OAWalker *walker; // null for ordinary craft
+		float drawCenter[3];    // centre of the placed hull, in scene voxels, returned with drawn
 	} OASceneObject;
 
 	// A shot, a blast or the full flame of an engine. Its light falls on what is around it.

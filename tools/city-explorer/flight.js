@@ -312,6 +312,18 @@ function working(v){
  const strikes=battle.pulses.filter(p=>p.target===v&&p.end-battle.ticks<14).map(p=>({way:bearing(v,[p.from.x,p.from.y,p.from.z]),age:0,power:1-(p.end-battle.ticks)/14}));
  return {throttle:v.throttle,burner:v.burner,shot:(battle.ticks-(v.fired??-Infinity))/144,strikes};
 }
+// Keep the launch pose and original aim even when either craft turns or dodges.
+function pulseTriangle(pulse,t){
+ const {source,from,to}=pulse;
+ if(!pulse.muzzle){
+  const {weapon,muzzles}=fittings(source.model)[0];
+  const tip=remastered?.models.get(fleet[source.model])?.muzzle(weapon.id,0)??muzzles[0];
+  pulse.muzzle=mount(from,tip);
+ }
+ const [x,y,z]=pulse.muzzle;
+ const at=(u,dz)=>[x+(to.x-x)*u,y+(to.y-y)*u,z+(to.z-z)*u+dz];
+ return [at(t,-.45),at(t,.45),at(Math.max(0,t-.1),0)];
+}
 function drawPatrol(focal){
  const horizon=Math.round(innerHeight/2-focal*Math.tan(tilt)),dusk=$('dusk').getAttribute('aria-pressed')==='true';
  // The fog of the Alien Dimension ends in the same violet as its horizon.
@@ -337,11 +349,10 @@ function drawPatrol(focal){
   fleet.place(fleet[v.model],[v.x,v.y,v.z,v.angle+Math.PI/2],v.bank,v.pitch,1,v);
  }
  activeProgram=scene;gl.useProgram(scene);
- for(const {from,to,source,end} of battle.pulses){
-  const t=1-(end-battle.ticks)/72;
-  const at=(u,z)=>[from.x+(to.x-from.x)*u,from.y+(to.y-from.y)*u,from.z+(to.z-from.z)*u+z];
-  if(source===rider&&t<.2)continue;
-  tri(at(t,-.45),at(t,.45),at(Math.max(.1,t-.1),0),source===battle.scout?[1,.22,.54]:[.32,1,1]);
+ for(const pulse of battle.pulses){
+  const t=1-(pulse.end-battle.ticks)/72;
+  if(pulse.source===rider&&t<.2)continue;
+  tri(...pulseTriangle(pulse,t),pulse.source===battle.scout?[1,.22,.54]:[.32,1,1]);
  }
  if(!vertices.length)return;
  gl.bindVertexArray(patrolVAO);gl.bindBuffer(gl.ARRAY_BUFFER,patrolBuffer);

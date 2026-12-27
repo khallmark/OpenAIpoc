@@ -477,6 +477,7 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	const Vec3<float> flame{1, .5f, .16f};
 
 	std::vector<OABattleUnit> units;
+	std::vector<const BattleUnit *> shownUnits;
 	std::map<UString, int> firers;
 	// Units without an inventory hold no item, so their newest shot tells the weapon.
 	std::map<UString, sp<Projectile>> attacks;
@@ -524,6 +525,8 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 			o.leftHand = left && left->type.id == weapon;
 		}
 		put(o.position, u.position * TEXELS);
+		put(o.drawCenter, u.tileObject->getVoxelCentrePosition() * TEXELS);
+		shownUnits.push_back(&u);
 		o.facing = std::atan2(float(u.facing.x), float(-u.facing.y));
 		o.body = int(u.current_body_state);
 		o.nextBody = int(u.target_body_state);
@@ -790,6 +793,8 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		{
 			release(o.release, shot->firerUnit.id, shot->firingWeapon, shot->launchPosition,
 			        shot->launch.tip, shot->launch.tipKnown);
+			if (o.release.firer || o.release.tipKnown)
+				o.aimDistance = glm::length((shot->targetPosition - shot->launchPosition) * TEXELS);
 			// Projectile age is distance in velocity units, not game ticks.
 			if (const float speed = glm::length(shot->velocity); speed > 0)
 				o.seconds = shot->age / speed * TICK_SCALE / TICKS_PER_SECOND;
@@ -1056,6 +1061,12 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 			tip = Vec3<float>{unit.muzzle[0], unit.muzzle[1], unit.muzzle[2]} / TEXELS;
 			knownTip = true;
 		}
+	}
+	centers.clear();
+	for (size_t i = 0; i < units.size(); i++)
+	{
+		const auto *p = units[i].drawCenter;
+		centers.emplace(shownUnits[i], Vec3<float>{p[0], p[1], p[2]} / TEXELS);
 	}
 	count.models = int(units.size());
 	auto image = mksp<RGBImage>(Vec2<unsigned>(size));

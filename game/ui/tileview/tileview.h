@@ -20,6 +20,7 @@ class TileMap;
 class Image;
 class Palette;
 class TilePlugin;
+class Vehicle;
 
 class TileView : public Stage, public TileTransform
 {
@@ -102,6 +103,11 @@ class TileView : public Stage, public TileTransform
 	void followTour();
 	// The camera in voxels, centered on the middle of the screen at this height.
 	CityCamera sceneCamera(float z) const;
+	Vec3<float> vehicleAnchor(const Vehicle &vehicle) const;
+	Vec3<float> pathAnchor(Vec3<int> tile, bool large) const;
+	Vec2<float> pathIconPosition(Vec3<int> tile, bool large) const;
+	void drawLink(Renderer &r, Vec3<float> from, Vec3<float> to, Colour colour,
+	              float thickness = 1) const;
 	void drawIsometric(Renderer &renderer, TileObject &object, Vec2<float> position, bool visible,
 	                   int level = 0, bool friendly = false, bool hostile = false);
 

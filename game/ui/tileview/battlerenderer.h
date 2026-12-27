@@ -83,6 +83,7 @@ extern "C"
 		float muzzle[3];                        // written with the posed weapon, in map texels
 		int32_t hasMuzzle;
 		int32_t itemPiece; // of `item`, as OABattleItem::piece
+		float drawCenter[3]; // body centre in map texels, refined by the posed skeleton
 	} OABattleUnit;
 
 	// A visible shot keeps its original socket after the shooter moves or changes weapons.
@@ -136,6 +137,7 @@ extern "C"
 		float seconds;
 		float tracer;        // maximum length of a solid round's tracer; zero for energy trails
 		const char *missile; // payload model on the head only, or null
+		float aimDistance;   // in map texels; zero when unknown
 	} OAShot;
 
 	// A map part that broke lately, for its pieces.

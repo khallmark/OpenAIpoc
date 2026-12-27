@@ -431,7 +431,9 @@ void main(){
  float w=max(head.w,tail.w/ppu);
  q=c*2.-1.;
  vec4 p=mix(pa,pb,c.x);
- p.xy+=(dir*q.x+vec2(-dir.y,dir.x)*q.y)*w*scale;
+ // A streak already spans its two endpoints. Only expand across it.
+ vec2 offset=streak?vec2(-dir.y,dir.x)*q.y:q;
+ p.xy+=offset*w*scale;
  col=tint;meta=info;
  // Beside the pilot's eye a spark or a puff would fill the view.
  if(flight)col.a*=smoothstep(head.w*.5+2.,head.w*2.+14.,min(pa.w,pb.w));
@@ -901,7 +903,9 @@ function drawParticles(a,b,tilt,c,w,h,width,height,zoom){
   gl.uniform1i(uniform('flight'),flying);gl.uniform3f(uniform('center'),X,Y,Z);
   gl.uniform4f(uniform('angle'),a,b,tilt,c);gl.uniform2f(uniform('scale'),zoom*2/w,zoom*2/h);
   gl.uniform2f(uniform('viewport'),width/2,height/2);
-  const l=Math.hypot(a*c,b*c,tilt);gl.uniform3f(uniform('toward'),a*c/l,b*c/l,tilt/l);
+  // Match project(): pulling a flash forward must leave its screen centre fixed.
+ const z=tilt*(flying?Math.sqrt(1.5):1),l=Math.hypot(a*c,b*c,z);
+ gl.uniform3f(uniform('toward'),a*c/l,b*c/l,z/l);
   particles.data.set(alphaBuffer.subarray(0,alphaCount*16));
   particles.data.set(glowBuffer.subarray(0,addCount*16),alphaCount*16);
   gl.bindBuffer(gl.ARRAY_BUFFER,particles.buffer);

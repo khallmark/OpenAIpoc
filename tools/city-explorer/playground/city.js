@@ -67,7 +67,7 @@ const SAYS = {'Small Disruption Shield':'Two hits absorbed','Large Disruption Sh
 const LIFTS = {'Cargo Module':[1,.62,.16],'Passenger Module':[.45,.75,1],'Bio-Transport Module':[.25,1,.35]};
 const ramp = (t,from,to) => Math.max(0,Math.min(1,(t-from)/.5,(to-t)/.5));
 
-export function mountCity(host) {
+export function mountCity(host, panelFactory=controls) {
     const {canvas, instances, worldVertices, fittings, view, show} = host;
     // The first contact with the city, or with the ruins around it and their land.
     function surface(a,b) {
@@ -131,6 +131,7 @@ export function mountCity(host) {
             impact=3.07;
         }
         if (/Weapons Control/.test(name)) {
+            to=aim;
             const wide={Light:9,Medium:13,Heavy:18}[name.split(' ')[0]], tint=[1,.16,.06];
             scene.draw=(t,sprite,streak)=>{
                 const on=ramp(t,.9,end), k=Math.min(1,Math.max(0,(t-.9)/.8)), r=wide*(1+2.4*(1-k)**2), lock=k===1?.75+.25*Math.sin(t*16):.8;
@@ -138,13 +139,13 @@ export function mountCity(host) {
                 // Brackets close on the target from all sides, then blink.
                 const side=[-away[1],away[0],0], up=[0,0,1];
                 for (const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1]]) {
-                    const point=(u,v)=>aim.map((c,i)=>c-away[i]*8+side[i]*u*r+up[i]*v*r);
+                    const point=(u,v)=>aim.map((c,i)=>c+side[i]*u*r+up[i]*v*r);
                     streak(point(x,y),point(x*.45,y),1,4,tint,on*lock,.9);
                     streak(point(x,y),point(x,y*.45),1,4,tint,on*lock,.9);
                 }
                 if (k===1) {
-                    sprite(true,aim.map((c,i)=>c-away[i]*8),2.2,7,tint,on*lock,0);
-                    streak(aim.map((c,i)=>c-away[i]*8),at.map((c,i)=>c+away[i]*radius),.4,2,tint,on*lock*.7,.6);
+                    sprite(true,aim,2.2,7,tint,on*lock,0);
+                    streak(aim,at,.4,2,tint,on*lock*.7,.6);
                 }
             };
         }
@@ -205,7 +206,7 @@ export function mountCity(host) {
         scene.trial=(t,last)=>({shot:last,throttle:.25,burner:0,active:/Teleporter|Shifter/.test(name)?+(t>.3 && t<3.8):ramp(t,start,end)});
         return {rounds,impact,duration:name==='Teleporter'||name==='Dimension Shifter'?4.4:end+.8,to,says:SAYS[name]??'Working'};
     }
-    const panel = controls({canvas, enter:host.enter, reset:()=>host.ruins()?.restore(), exit:()=>{host.lend();show(null,0)},
+    const panel = panelFactory({canvas, enter:host.enter, reset:()=>host.ruins()?.restore(), exit:()=>{host.lend();show(null,0)},
         shooters:Object.fromEntries(Object.entries(CRAFT).map(([key,{name}])=>[key,name])),
         weapons:model => [['weapons','Weapons'],['engines','Engines'],['devices','Equipment']]
             .flatMap(([list,label]) => CRAFT[model][list].map(name => [name,name,label])),

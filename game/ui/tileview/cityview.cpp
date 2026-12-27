@@ -2085,17 +2085,18 @@ void CityView::renderCityScene()
 					continue;
 				}
 				auto &path = v->missions.front().currentPlannedPath;
-				Vec3<float> prevPos = vTile->getPosition();
-				for (auto &pos : path)
+				auto prevPos = vehicleAnchor(*v);
+				const bool ground = v->type->isGround();
+				for (const auto &pos : path)
 				{
-					Vec3<float> posf = pos;
-					posf += Vec3<float>{0.5f, 0.5f, 0.5f};
-					Vec2<float> screenPosA = this->tileToOffsetScreenCoords(prevPos);
-					Vec2<float> screenPosB = this->tileToOffsetScreenCoords(posf);
-
-					fw().renderer->drawLine(screenPosA, screenPosB,
-					                        v->type->isGround() ? groundColor : flyingColor);
-
+					auto posf = Vec3<float>(pos) + .5f;
+					if (map.tileIsValid(pos))
+					{
+						auto tile = map.getTile(pos);
+						if (ground || tile->presentScenery)
+							posf = tile->getRestingPosition(false, !ground);
+					}
+					drawLink(*fw().renderer, prevPos, posf, ground ? groundColor : flyingColor);
 					prevPos = posf;
 				}
 			}
@@ -2110,16 +2111,12 @@ void CityView::renderCityScene()
 				StateRef<Vehicle> targetVehicle = v->missions.front().targetVehicle;
 				if (targetVehicle)
 				{
-					auto &targetPos = targetVehicle->position;
-					auto &attackerPos = v->position;
-					Vec2<float> targetScreenPos = this->tileToOffsetScreenCoords(targetPos);
-					Vec2<float> attackerScreenPos = this->tileToOffsetScreenCoords(attackerPos);
-
-					fw().renderer->drawLine(attackerScreenPos, targetScreenPos,
-					                        targetVehicle->missions.front().targetVehicle == v
-					                            ? targetMutualColor
-					                        : v->owner == state->getPlayer() ? targetXCOMColor
-					                                                         : targetOtherColor);
+					const bool mutual = !targetVehicle->missions.empty() &&
+					                    targetVehicle->missions.front().targetVehicle == v;
+					drawLink(*fw().renderer, vehicleAnchor(*v), vehicleAnchor(*targetVehicle),
+					         mutual                           ? targetMutualColor
+					         : v->owner == state->getPlayer() ? targetXCOMColor
+					                                          : targetOtherColor);
 				}
 			}
 		}

@@ -5,6 +5,13 @@ import {player,readSounds} from './sound.js';
 const coordinates = name => `<div><button id="${name}" aria-pressed="false">${name}</button>${['X','Y','Z'].map(axis=>
     `<input type="number" step="any" required aria-label="${name} ${axis}" title="${axis} · world units">`).join('')}</div>`;
 
+export function guidePoints(adapter,view,at,aim,shot,{left,top,width,height}) {
+    return [at,aim,shot.to,shot.previewFrom ?? shot.from].map(p=>{
+        const [x,y]=adapter.screen(p,view);
+        return [left+width/2+x,top+height/2+y];
+    });
+}
+
 export function controls(adapter) {
     const {canvas}=adapter;
     const host=document.createElement('div');
@@ -100,13 +107,10 @@ export function controls(adapter) {
         }
         disc.value='';
     };
-    function refresh() {
+    function refresh(view) {
         if (!active || !shot) return;
         const {left,top,width,height}=canvas.getBoundingClientRect();
-        const points=[at,aim,shot.to,shot.from].map(p=>{
-            const [x,y]=adapter.screen(p);
-            return [left+width/2+x,top+height/2+y];
-        });
+        const points=guidePoints(adapter,view,at,aim,shot,{left,top,width,height});
         markers.forEach((m,i)=>m.setAttribute('transform',`translate(${points[i]})`));
         svg.querySelector('path').setAttribute('d',`M${points[3]}L${points[2]}`);
         svg.style.clipPath=`inset(${top}px 0 ${innerHeight-top-height}px 0)`;

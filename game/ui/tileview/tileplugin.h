@@ -11,11 +11,13 @@
 #include <set>
 #include <string>
 #include <tuple>
+#include <unordered_map>
 #include <vector>
 
 namespace OpenApoc
 {
 class CityCamera;
+class Vehicle;
 class Image;
 class Renderer;
 class RGBImage;
@@ -55,6 +57,7 @@ class TilePlugin
 		uint64_t ticks;
 	};
 	std::map<UString, Heading> headings;
+	std::unordered_map<const Vehicle *, Vec3<float>> centers;
 	// The game keeps only the strength of a shield. A blow is seen as a drop of it.
 	struct Shield
 	{
@@ -108,6 +111,11 @@ class TilePlugin
 	bool city(const GameState &state, Vec2<int> size, Vec2<int> origin, const Palette &palette);
 	void drawLayer(Renderer &r, int z) const;
 	bool drawObject(Renderer &r, const TileObject &object, Vec2<float> pos);
+	Vec3<float> vehicleCenter(const Vehicle &vehicle, Vec3<float> fallback) const
+	{
+		const auto found = centers.find(&vehicle);
+		return found == centers.end() ? fallback : found->second;
+	}
 	bool hasScene() const { return api2 != nullptr; }
 	// Draw the live city through this camera, or return false and draw nothing.
 	bool scene(Renderer &r, const GameState &state, Vec2<int> size, const CityCamera &camera,

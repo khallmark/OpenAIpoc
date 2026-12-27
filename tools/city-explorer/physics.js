@@ -395,7 +395,7 @@ function encounter(height,downtown,random=Math.random,space){
      v.nextPulse=ticks+144;
      if(distance(v,v.target)<v.range&&visible(v,v.target)){
       const point=({x,y,z})=>({x,y,z});
-      pulses.push({from:point(v),to:point(v.target),target:v.target,source:v,end:ticks+72});
+      pulses.push({from:{...point(v),angle:v.angle,bank:v.bank,pitch:v.pitch},to:point(v.target),target:v.target,source:v,end:ticks+72});
      }
     }
    }
