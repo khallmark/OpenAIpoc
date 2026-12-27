@@ -30,10 +30,10 @@
 #include "game/ui/tileview/live3d/effects.h"
 #include "game/ui/tileview/tileview.h"
 #include "tests/test_helpers.h"
-#include <glm/geometric.hpp>
-#include <glm/trigonometric.hpp>
 #include <algorithm>
 #include <cmath>
+#include <glm/geometric.hpp>
+#include <glm/trigonometric.hpp>
 #include <vector>
 
 using namespace OpenApoc;

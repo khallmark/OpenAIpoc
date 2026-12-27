@@ -82,7 +82,7 @@ extern "C"
 		int32_t drawn;                          // written by the renderer: OADrawn
 		float muzzle[3];                        // written with the posed weapon, in map texels
 		int32_t hasMuzzle;
-		int32_t itemPiece; // of `item`, as OABattleItem::piece
+		int32_t itemPiece;   // of `item`, as OABattleItem::piece
 		float drawCenter[3]; // body centre in map texels, refined by the posed skeleton
 	} OABattleUnit;
 
