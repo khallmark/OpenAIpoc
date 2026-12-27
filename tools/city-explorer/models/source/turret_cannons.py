@@ -10,6 +10,7 @@ from equipment_parts import *
 
 USES = ["equipment_parts.py"]
 U = 0.0163  # city units per blueprint pixel, on a plate enlarged four times
+MISSILE_HEIGHT = 13 * U
 AXIS = Vector((0, -75 * U, 180 * U))  # trunnion, seen from the mount
 along = lambda rows: [(-f * U, r * U, *mat) for f, r, *mat in rows]
 
@@ -133,19 +134,19 @@ def glm_gun(M):
     for s in (-1, 1):
         # Prongs that hold the missile.
         m.prism([(-f * U, z * U) for f, z in ((455, 30), (545, 24), (560, 14), (520, -2), (455, 2))], *sorted((s * 27 * U, s * 35 * U)), M.bronze, bevel=0.02)
-    m.lathe(along(((658, 0), (650, 7), (630, 15), (600, 23), (566, 27), (400, 27))), M.blue, at=(0, 0, 13 * U), sides=20, caps=False)
-    m.lathe(along(((560, 27), (560, 29), (548, 29), (548, 27))), M.chrome, at=(0, 0, 13 * U), sides=20, caps=False)
+    m.lathe(along(((658, 0), (650, 7), (630, 15), (600, 23), (566, 27), (400, 27))), M.blue, at=(0, 0, MISSILE_HEIGHT), sides=20, caps=False)
+    m.lathe(along(((560, 27), (560, 29), (548, 29), (548, 27))), M.chrome, at=(0, 0, MISSILE_HEIGHT), sides=20, caps=False)
     return m.object()
 
 
-def turret(p, skin, hub, gun, muzzle, *names):
+def turret(p, skin, hub, gun, muzzle, *names, height=0):
     def make():
         M = coat(p, "gunmetal", "black", "chrome", "bronze", "umber", *(n for n in names if n not in ("bronze", "umber")))
         base, barrel = cradle(M, getattr(M, skin), hub), gun(M)
         barrel.matrix_world = Matrix.Translation(AXIS)
         bake([base, barrel], 512, occlusion=1.0)
         socket("mount", (0, 0, 0), None, aim=(0, -1, 0))
-        socket("muzzle", (0, -muzzle * U, 0), None, aim=(0, -1, 0)).parent = barrel
+        socket("muzzle", (0, -muzzle * U, height), None, aim=(0, -1, 0)).parent = barrel
     return make
 
 
@@ -153,5 +154,5 @@ HIDDEN = ["rear and foot of the cradle, known from line drawings only"]
 MODELS = {
     "rumble-cannon": (turret("rumble-cannon", "bronze", gear, rumble_gun, 521, "red"), pod([4, 4], "weapon", "RUMBLE_CANNON", inferred=["breech", *HIDDEN])),
     "plasma-turret-cannon": (turret("plasma-turret-cannon", "red", collar("red"), plasma_gun, 654, "red", "graphite", "plasma"), pod([4, 4], "weapon", "PLASMA_TURRET_CANNON", inferred=HIDDEN)),
-    "glm-air-defense": (turret("glm-air-defense", "gunmetal", collar("bronze"), glm_gun, 658, "blue"), pod([4, 4], "weapon", "GLM_AIR_DEFENSE", inferred=["back of the housing", *HIDDEN])),
+    "glm-air-defense": (turret("glm-air-defense", "gunmetal", collar("bronze"), glm_gun, 658, "blue", height=MISSILE_HEIGHT), pod([4, 4], "weapon", "GLM_AIR_DEFENSE", inferred=["back of the housing", *HIDDEN])),
 }
