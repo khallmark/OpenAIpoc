@@ -64,8 +64,8 @@ function twinPlant(rows){
  }
  // Slide the wings apart. Only the connecting span and its projection grow.
  const shape=model();
- addLandmark(shape,authored('plant-front',{view}),0,extra);
- addLandmark(shape,authored('plant-back',{view}),0,-extra);
+ addLandmark(shape,authored('kiln-front',{view}),0,extra);
+ addLandmark(shape,authored('kiln-back',{view}),0,-extra);
  const link=authored('plant-link',{
   wall:(u,v)=>view(u+(u>370?extra:-extra),v),
   roof:(u,v)=>u>370?view(u+extra,v-extra/2):view(u-extra,v+extra/2)
@@ -193,18 +193,16 @@ function lantern(rows){
 // carries the arch and buttresses, a green one carries a lower lantern.
 function gardenStrip([[t]]){return authored('garden-'+t)}
 function furnaceBank(rows){
+ // The short bank lacks the rust finish's donor. Keep its atlas cell as in CityMesh::build.
+ ids.add(672);
  const depth=rows[0].length/3,end=16*depth;
- const shape=authored('furnace-spine'),hall=authored('furnace-hall',{tile:landmarkTile(672)});
- for(let i=1;i<shape.vertices.length;i+=8)shape.vertices[i]*=(end-12)/52;
+ const shape=model();
  for(let j=0;j<depth;j++){
   if(rows[2][3*j+1]!==698&&rows[2][3*j+1]!==673)continue;
   const y=16+32*j-end;
-  addLandmark(shape,hall,0,y);
-  const stack=model();
-  addLandmark(stack,authored(rows[3][3*j+1]===675?'furnace-stack-70':'furnace-stack-64'),0,y);
-  addLandmark(shape,stack);
-  if(j+3===depth)addLandmark(shape,authored('furnace-entry'),0,y);
-  if(j+3<depth)addLandmark(shape,authored('furnace-pipe'),0,y);
+  const hall=depth===4?'kiln-single':j===1?'kiln-first':j+3===depth?'kiln-last':'kiln-middle';
+  addLandmark(shape,authored(hall),0,y);
+  if(j+3<depth)addLandmark(shape,authored('kiln-link'),0,y);
  }
  return shape;
 }

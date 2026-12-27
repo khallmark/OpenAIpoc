@@ -225,7 +225,8 @@ export function metalOf(set) {
 export const breaksOf=set=>new Map(groups.filter(g=>g.breaks && g.breaks!=='metal').flatMap(g=>unpack(g.runs[Number(set.slice(0,2))]).map(([sprite])=>[sprite,g.breaks])));
 // An object's library model, moved to its place on the maps. `scale` is the map
 // units for one unit of the model. Where the maps repeat a part of a larger model,
-// `tile` is the low corner of that part and `size` the tiles of the whole. `exchange`
+// `tile` is the low corner of that part and `size` the tiles of the whole. The part may
+// reach `over` units past its sides, like its kind. `exchange`
 // names two plain materials that trade places on the model's front half. `mirrored`
 // swaps across and down, which turns a heap at a left wall into one at a right wall.
 // `error` is how far a level of detail strays from the full model, in map units.
@@ -241,8 +242,9 @@ export function bodyOf({model,family,span,tile,mirrored,...copy}, level=0) {
         if (face.spin) return face.spin.pivot.every((v,axis)=>v>=0 && v<span[axis]*(axis===2 ? 20 : 24)) ? [face] : [];
         let poly=face.corners.map(({at,normal,uv})=>[...at,...normal,...uv]);
         for (let axis=0;axis<3 && poly.length;axis++) {
-            poly=clip(poly,axis,0,1);
-            if (poly.length) poly=clip(poly,axis,axis===2 ? 20*(span[2]+(copy.rises ?? 0)) : 24*span[axis],-1);
+            const past=axis===2 ? 0 : copy.over ?? 0;
+            poly=clip(poly,axis,-past,1);
+            if (poly.length) poly=clip(poly,axis,axis===2 ? 20*(span[2]+(copy.rises ?? 0)) : past+24*span[axis],-1);
         }
         const corners=poly.map(p=>({at:p.slice(0,3),normal:p.slice(3,6),uv:p.slice(6)}));
         return corners.slice(2).map((_,n)=>({...face,corners:[corners[0],corners[n+1],corners[n+2]]}));
@@ -330,12 +332,14 @@ export function wholes({size:[w,h],instances}, tags) {
 }
 
 // Only the GPU sees the extra geometry, once per sprite regardless of room size.
-export function propModels({set,vertices,atlas,views}, style='vanilla') {
+export function propModels({set,vertices,atlas,views,borrowed=[]}, style='vanilla') {
     if (pieceSet!==set.id) {
         pieces.clear();
         pieceSet=set.id;
     }
     const wrecks=wrecked(set,style), list=[...bindings(set.id.slice(0,2),style),...wrecks], tags=new Map([...list,...lent(set.id.slice(0,2),style)]);
+    // Slopes with borrowed paint are drawn with another sprite than their own.
+    for (const [index,sprite] of borrowed) if (tags.has(sprite)) tags.set(index,tags.get(sprite));
     if (!list.length) return {vertices,scene:map=>map};
     const models=new Map(), meshes=new Map(), chunks=[];
     const coats=arrange(style==='enhanced' ? [...new Set([...modelsOf(set.id),...wreckModels(wrecks)])].filter(id=>modelOf(id)?.coat) : []), places=[];

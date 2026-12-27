@@ -201,10 +201,11 @@ class Model:
         self.points, self.uvs, self.quads = [], [], []
         self.count = 0
 
-    def patch(self, points, spot, turned=None):
+    def patch(self, points, spot, turned=None, reverse=False):
         """A grid of points over a patch of the sheet, one cell per quad. Rows
         climb and columns turn from map y to map x, seen from outside. turned
-        marks the quads that fold along their other diagonal."""
+        marks the quads that fold along their other diagonal, and reverse turns
+        the fronts of all of them round."""
         rows, cols = points.shape[:2]
         u = spot[0] + CELL * np.arange(cols)
         v = spot[1] + CELL * np.arange(rows)
@@ -214,7 +215,8 @@ class Model:
         quads = np.stack([i[:-1, :-1], i[1:, :-1], i[1:, 1:], i[:-1, 1:]], -1)
         if turned is not None:
             quads = np.where(turned[..., None], np.roll(quads, -1, -1), quads)
-        self.quads.append(quads.reshape(-1, 4))
+        quads = quads.reshape(-1, 4)
+        self.quads.append(quads[:, [0, 3, 2, 1]] if reverse else quads)
         self.count += rows * cols
 
     def object(self, material):
@@ -357,7 +359,7 @@ def incubator(spot):
     base[:, -1], points[:, -1] = base[:, 0], points[:, 0]
     middle = lambda q: ((q[:-1, :-1] + q[1:, :-1] + q[1:, 1:] + q[:-1, 1:]) / 4)[::-1]
     turned = folds(points, surface(middle(a), middle(z))[1])
-    m.patch(points, spot, turned)
+    m.patch(points, spot, turned, reverse=True)
     p, q = between(points, turned), between(base, turned)
     d, wide, who, other, bare = vein(q)
     own = dice(np.stack([who] * 3, -1), 9)
@@ -425,7 +427,7 @@ def spawning(spot, lens, root, fork):
     points = place(a, z, cut * (1 - top))
     points[..., 2] -= .5 * top
     points[-1, :, :2] = limit.middle
-    m.patch(points[::-1], spot)
+    m.patch(points[::-1], spot, reverse=True)
     p = between(points[::-1])
     turn, high = between(g[::-1])[..., 0], between(g[::-1])[..., 1]
     cut, near = relief(turn, high, p)
@@ -461,7 +463,7 @@ def spawning(spot, lens, root, fork):
             r = np.minimum(hold, (hold if s > 1.2 else sheet(x, y)) - sink)
             c = limit.axis(zz)
             rings.append(np.stack([c[..., 0] + r * np.cos(np.radians(aa)), c[..., 1] + r * np.sin(np.radians(aa)), zz], -1))
-        m.patch(np.array(rings)[:, ::-1], lens)
+        m.patch(np.array(rings)[:, ::-1], lens, reverse=True)
     s = between(np.broadcast_to(np.array([q[0] for q in profile])[:, None, None], (len(profile), sides + 1, 1)))[..., 0]
     t = between(np.broadcast_to(turn[::-1][None, :, None], (len(profile), sides + 1, 1)))[..., 0]
     flat = np.stack([s * np.cos(t) * 5, s * np.sin(t) * 8.6, np.zeros_like(s)], -1)

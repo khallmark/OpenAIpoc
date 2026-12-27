@@ -47,7 +47,7 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 	// Slide the wings apart. Only the connecting span and its projection grow.
 	for (int s : {1, -1})
 	{
-		auto wing = authored(s > 0 ? "plant-front" : "plant-back", {{"view", view}});
+		auto wing = authored(s > 0 ? "kiln-front" : "kiln-back", {{"view", view}});
 		for (auto &q : wing->quads)
 		{
 			for (auto &p : q.points)

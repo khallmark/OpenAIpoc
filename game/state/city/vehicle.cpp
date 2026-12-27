@@ -1741,6 +1741,8 @@ void Vehicle::dropCarriedVehicle(GameState &state)
 
 void Vehicle::provideService(GameState &state, bool otherOrg)
 {
+	if (ambientTraffic)
+		return;
 	if (!currentBuilding)
 	{
 		LogError("Called provideService when not in building, wtf?");

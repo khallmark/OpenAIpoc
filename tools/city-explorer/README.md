@@ -30,7 +30,7 @@ Layout, heights and colors come from the game's map. The organisms, crystals, fl
 
 ## Old Toronto
 
-The land outside the walls is downtown Toronto in ruins, as in the game's Live3D view: the shore of Lake Ontario, the stadium, the CN Tower, the Union Station rail corridor, the Gardiner Expressway and dead trees, at their real places. It loads after the city, about 16 MB for the first map and 3 MB for each one after it. If it cannot load, the city stands alone as before. Sprites, Mesh, the lighting passes, the path tracer, the Alien Dimension and the offline page leave it out.
+The land outside the walls is downtown Toronto in ruins, as in the game's Live3D view: the shore of Lake Ontario, the stadium, the CN Tower, the Union Station rail corridor and its train shed, the Gardiner Expressway and dead trees, at their real places. It loads after the city, about 16 MB for the first map and 3 MB for each one after it. If it cannot load, the city stands alone as before. Sprites, Mesh, the lighting passes, the path tracer, the Alien Dimension and the offline page leave it out.
 
 `toronto.js` draws it and [`wasteland.js`](wasteland.js) paints it. `models/toronto/shared.glb` holds the ruins that all five maps draw and a picture of the ground. `map-1.glb` to `map-5.glb` hold what stands near each map's own walls. `toronto-bake.mjs` makes them from the game's own scenery, and its first lines say how. It lets a surface move about 3 units near the city and 8 far away, where a floor is 5 units high.
 

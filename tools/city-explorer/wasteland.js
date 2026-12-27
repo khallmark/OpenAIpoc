@@ -283,6 +283,15 @@ vec3 ruin(vec3 n,float pixel){
  vec3 rust=mix(vec3(.27,.145,.085),vec3(.16,.095,.065),grit);
  if(up>15.)return vec3(.085,.075,.065)+.05*rust;
  vec3 body;
+ if(paint>9.5){
+  // The train shed's roof of concrete slabs, stained by a century of smoke, and its steel.
+  if(paint>10.5)return mix(vec3(.20,.225,.20)*(.75+.4*grit),rust,smoothstep(.35,.6,rot));
+  vec3 slab=mix(vec3(.47,.455,.415),vec3(.21,.20,.185),smoothstep(.35,.85,drift(world.xy/vec2(26.,7.)+13.)))*(.72+.4*grit);
+  if(up>11.)return mix(slab*.7,rust,.5*smoothstep(.4,.7,rot));
+  slab*=1.-.4*sharp*step(min(fract(at/5.),fract(up/4.)*.8),.07);
+  slab=mix(slab,rust*.8,.75*smoothstep(.66,.74,drift(world.xy/11.+31.)));
+  return mix(slab,vec3(.17,.185,.085)*(.7+.6*grit),.5*smoothstep(.68,.85,drift(world.xy/23.+7.)));
+ }
  if(paint>3.5){
   // What was left on the streets: burnt out, white, grey, red, blue or yellow. Glass above 4.
   if(paint<4.5)return mix(vec3(.10,.085,.075),rust,.35+.65*smoothstep(.35,.7,rot))*(.8+.4*grit);

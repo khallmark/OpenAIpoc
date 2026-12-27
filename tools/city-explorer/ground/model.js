@@ -349,7 +349,8 @@ export function prepare(pack, palette) {
         sector.records = new Uint32Array(bytes(sector.records).buffer);
     }
     const behind=backs(pack,shapes,art,pack.palette ?? palette,cars.images);
-    return {set: pack.set, ...finishes(pack,art,vertices), vertices: new Float32Array(vertices), atlas: paint(art, palette, cars.images, pack.palette, ...behind), rotor};
+    const borrowed=Object.values(pack.parts).flatMap(([sprite,model])=>pack.meshes[model].texture?.height===130 ? [[pack.meshes[model].texture.sprite,sprite]] : []);
+    return {set: pack.set, borrowed, ...finishes(pack,art,vertices), vertices: new Float32Array(vertices), atlas: paint(art, palette, cars.images, pack.palette, ...behind), rotor};
 }
 
 export function choices(pack) {

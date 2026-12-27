@@ -131,14 +131,14 @@ def multi():
     y = lambda px: -2.92 + (px - 173) * A
     m = Mesh("bomb")
     turned = lambda rows, mat, **k: m.lathe([(y(a), b * R) for a, b in rows], mat, **{"sides": 16, "caps": False, **k})
-    turned([(232, 0), (232, 20), (212, 25), (208, 31), (220, 34), (250, 31), (288, 33)], M.green_hide, flow=1)
-    turned([(287, 34.5), (301, 34.5)], M.black)
-    turned([(300, 33), (340, 32), (400, 34), (470, 32), (540, 34), (610, 33), (634, 34), (640, 26)], M.green_hide)
-    turned([(636, 24), (650, 24), (650, 18), (640, 16), (640, 0)], M.black, sides=12)
+    turned([(232, 0), (232, 20), (212, 25), (208, 31), (220, 34), (250, 31), (287, 33)], M.green_hide, flow=1)
+    turned([(287, 33), (287, 34.5), (301, 34.5), (301, 33)], M.black)
+    turned([(301, 33), (340, 32), (400, 34), (470, 32), (540, 34), (610, 33), (634, 34), (640, 26)], M.green_hide)
+    turned([(640, 26), (642, 24), (650, 24), (650, 18), (640, 16), (640, 0)], M.black)
     for i in range(4):
         # Beak-like claws.
         m.xf = Matrix.Rotation((i + 0.5) * TAU / 4, 4, "Y")
-        m.tube([(0, y(222), 28 * R), (0, y(196), 36 * R), (0, y(180), 27 * R), (0, y(173), 12 * R)], lambda t: 0.085 * (1 - t) + 0.008, M.web_hide, sides=6, caps=False)
+        m.tube([(0, y(222), 28 * R), (0, y(196), 36 * R), (0, y(180), 27 * R), (0, y(173), 12 * R)], lambda t: 0.085 * (1 - t) + 0.008, M.web_hide, sides=6)
         m.xf = Matrix()
     veins(m, M.vein, y(262), 31 * R, y(368), 32 * R, 6, turn=0.5, r=0.024, lift=0.05)
     for s in (-1, 1):

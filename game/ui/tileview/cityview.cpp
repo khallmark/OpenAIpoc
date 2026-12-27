@@ -2370,6 +2370,17 @@ void CityView::registerCityViewIntrospection()
 			                  count, withSoldier, mission, ids.empty() ? UString("-") : ids,
 			                  building);
 		    }
+		    // A map module projects against its last image. Centring queries need the point
+		    // *after* the pan, before another frame has been drawn. Move the point and the
+		    // picking ray in opposite directions, leaving real clicks on the displayed frame.
+		    Vec3<float> cameraShift{};
+		    const auto centreOn = [&](Vec3<float> at)
+		    {
+			    view->setScreenCenterTile(at);
+			    if (view->mapShown() && !view->mapShot)
+				    cameraShift = view->centerPos - view->shownMapCenter;
+			    return view->tileToOffsetScreenCoords(at - cameraShift);
+		    };
 		    // Follow whatever craft the driver currently has selected, so the view tracks the
 		    // action instead of staying wherever it was last pointed.
 		    if (gameState && q == "centre_on_selected")
@@ -2380,8 +2391,7 @@ void CityView::registerCityViewIntrospection()
 				    {
 					    continue;
 				    }
-				    view->setScreenCenterTile(v->getPosition());
-				    const auto screen = view->tileToOffsetScreenCoords<float>(v->getPosition());
+				    const auto screen = centreOn(v->getPosition());
 				    return format("centred=1 at={0},{1},0", (int)screen.x, (int)screen.y);
 			    }
 			    return UString("centred=0");
@@ -2395,8 +2405,7 @@ void CityView::registerCityViewIntrospection()
 			    }
 			    const auto &b = base->building->bounds;
 			    const Vec3<float> mid{(b.p0.x + b.p1.x) / 2.0f, (b.p0.y + b.p1.y) / 2.0f, 2.0f};
-			    view->setScreenCenterTile(mid);
-			    const auto screen = view->tileToOffsetScreenCoords<float>(mid);
+			    const auto screen = centreOn(mid);
 			    return format("centred=1 at={0},{1},0", (int)screen.x, (int)screen.y);
 		    }
 		    // Centre on a wreck that can be recovered without a battle: a craft type with no
@@ -2457,8 +2466,7 @@ void CityView::registerCityViewIntrospection()
 			    }
 			    const auto &bb = best->bounds;
 			    const Vec3<float> mid{(bb.p0.x + bb.p1.x) / 2.0f, (bb.p0.y + bb.p1.y) / 2.0f, 2.0f};
-			    view->setScreenCenterTile(mid);
-			    const auto screen = view->tileToOffsetScreenCoords<float>(mid);
+			    const auto screen = centreOn(mid);
 			    return format("centred=1 building={0} price={1} balance={2} affordable={3} "
 			                  "bases={4} at={5},{6},0",
 			                  bestId, bestPrice, gameState->getPlayer()->balance,
@@ -2541,8 +2549,7 @@ void CityView::registerCityViewIntrospection()
 				    const auto &bb = bld->bounds;
 				    const Vec3<float> mid{(bb.p0.x + bb.p1.x) / 2.0f, (bb.p0.y + bb.p1.y) / 2.0f,
 				                          2.0f};
-				    view->setScreenCenterTile(mid);
-				    const auto centre = view->tileToOffsetScreenCoords<float>(mid);
+				    const auto centre = centreOn(mid);
 				    // The middle of the footprint can be a courtyard, or behind a taller
 				    // neighbour. Report the nearest point where a click means this building.
 				    static const std::set<TileObject::Type> clickable = {TileObject::Type::Scenery,
@@ -2561,8 +2568,11 @@ void CityView::registerCityViewIntrospection()
 								    continue;
 							    }
 							    const Vec2<float> point{centre.x + i * 8, centre.y + j * 8};
-							    const auto [top, bottom] = view->clickRay(point);
-							    const auto hit = view->findClicked(top, bottom, clickable);
+							    const auto ray = view->pointerRay(point, cameraShift);
+							    if (!ray)
+								    continue;
+							    const auto hit =
+							        view->findClicked(ray->first, ray->second, clickable);
 							    if (hit && hit.obj->getType() == TileObject::Type::Scenery &&
 							        std::static_pointer_cast<TileObjectScenery>(hit.obj)
 							                ->getOwner()
@@ -2676,8 +2686,7 @@ void CityView::registerCityViewIntrospection()
 				    }
 				    const Vec3<float> at{(float)it->location.x, (float)it->location.y,
 				                         (float)it->location.z};
-				    view->setScreenCenterTile(at);
-				    const auto screen = view->tileToOffsetScreenCoords<float>(at);
+				    const auto screen = centreOn(at);
 				    UString text = it->text;
 				    std::replace(text.begin(), text.end(), ' ', '_');
 				    return format("centred=1 at={0},{1},0 tile={2},{3},{4} building={5} text={6}",
@@ -2737,8 +2746,7 @@ void CityView::registerCityViewIntrospection()
 			    }
 			    const auto &bb = worst->bounds;
 			    const Vec3<float> mid{(bb.p0.x + bb.p1.x) / 2.0f, (bb.p0.y + bb.p1.y) / 2.0f, 2.0f};
-			    view->setScreenCenterTile(mid);
-			    const auto screen = view->tileToOffsetScreenCoords<float>(mid);
+			    const auto screen = centreOn(mid);
 			    return format("centred=1 building={0} crew={1} owner={2} at={3},{4},0", worstId,
 			                  worstCrew, worst->owner ? worst->owner.id : UString("-"),
 			                  (int)screen.x, (int)screen.y);
@@ -2760,8 +2768,7 @@ void CityView::registerCityViewIntrospection()
 				    const auto &bb = bld->bounds;
 				    const Vec3<float> mid{(bb.p0.x + bb.p1.x) / 2.0f, (bb.p0.y + bb.p1.y) / 2.0f,
 				                          2.0f};
-				    view->setScreenCenterTile(mid);
-				    const auto screen = view->tileToOffsetScreenCoords<float>(mid);
+				    const auto screen = centreOn(mid);
 				    return format("centred=1 building={0} victory={1} at={2},{3},0", ref.id,
 				                  bld->victory ? 1 : 0, (int)screen.x, (int)screen.y);
 			    }
@@ -2778,8 +2785,7 @@ void CityView::registerCityViewIntrospection()
 			    {
 				    return UString("centred=0");
 			    }
-			    view->setScreenCenterTile(portal->getPosition());
-			    const auto screen = view->tileToOffsetScreenCoords<float>(portal->getPosition());
+			    const auto screen = centreOn(portal->getPosition());
 			    return format("centred=1 portals={0} at={1},{2},0 tile={3},{4},{5}",
 			                  gameState->current_city->portals.size(), (int)screen.x, (int)screen.y,
 			                  (int)portal->getPosition().x, (int)portal->getPosition().y,
@@ -4237,6 +4243,9 @@ void CityView::eventOccurred(Event *e)
 		}
 	}
 
+	if (offerInput(*e))
+		return;
+
 	if (e->type() == EVENT_KEY_DOWN)
 	{
 		if (handleKeyDown(e))
@@ -4564,10 +4573,8 @@ bool CityView::handleMouseDown(Event *e)
 	if (Event::isPressed(e->mouse().Button, Event::MouseButton::Middle) ||
 	    (Event::isPressed(e->mouse().Button, Event::MouseButton::Right) && vanillaControls))
 	{
-		Vec2<float> screenOffset = {this->getScreenOffset().x, this->getScreenOffset().y};
-		auto clickTile =
-		    this->screenToTileCoords(Vec2<float>{e->mouse().X, e->mouse().Y} - screenOffset, 0.0f);
-		this->setScreenCenterTile(Vec2<float>{clickTile.x, clickTile.y});
+		if (const auto clickTile = pointerTile({e->mouse().X, e->mouse().Y}, 0.0f))
+			this->setScreenCenterTile(Vec2<float>{clickTile->x, clickTile->y});
 		return true;
 	}
 	if (Event::isPressed(e->mouse().Button, Event::MouseButton::Left) ||
@@ -4594,8 +4601,10 @@ bool CityView::handleMouseDown(Event *e)
 
 		// If a click has not been handled by a form it's in the map. See if we intersect with
 		// anything
-		const auto [clickTop, clickBottom] =
-		    this->clickRay(Vec2<float>{e->mouse().X, e->mouse().Y});
+		const auto ray = pointerRay({e->mouse().X, e->mouse().Y});
+		if (!ray)
+			return true;
+		const auto [clickTop, clickBottom] = *ray;
 		auto collision = findClicked(clickTop, clickBottom, sceneryPortalVehicleSet);
 
 		auto position = collision.position;

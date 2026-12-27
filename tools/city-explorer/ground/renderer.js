@@ -2146,7 +2146,7 @@ export function renderer(canvas) {
         gl.enable(gl.POLYGON_OFFSET_FILL);
         gl.polygonOffset(1, 2);
         gl.bindBuffer(gl.ARRAY_BUFFER, instances);
-        drawParts(caster, map.size[2], false, parts);
+        drawParts(caster, map.size[2], false, grouped.concat(glass));
         gl.disable(gl.POLYGON_OFFSET_FILL);
         gl.uniform1i(caster.overhead, false);
         gl.bindTexture(gl.TEXTURE_2D, skyTexture);
@@ -2349,7 +2349,7 @@ export function renderer(canvas) {
         }
         upload(paneCells, data);
     }
-    let map, shadowKey, built, solid, nearFirst, glass, framedGlass, lifts, fans, parts, cells, savedView, tops, hull, skyReady, hidden;
+    let map, shadowKey, built, solid, grouped, repeats, nearFirst, glass, framedGlass, lifts, fans, parts, cells, savedView, tops, hull, skyReady, hidden;
     const intact = new Set(), unharmed = [];
     // Light from a storm reaches a room only near glazing in an outside wall:
     // on the map edge or facing a column open to the sky.
@@ -2520,11 +2520,35 @@ export function renderer(canvas) {
             else rubble.push({...pile, z, offset:8*(first+i), copies:1});
         });
         solid = built.concat(rubble);
-        nearFirst = [...solid].reverse();
+        gather(first+found.length);
+        nearFirst = [...grouped].reverse();
         parts = solid.concat(glass);
-        if (found.length) upload(rears, padded(rearSprites, found.length, 65535));
+        upload(rears, repeated(padded(rearSprites, found.length, 65535), 1));
         trial?.tracer.load(model, traceable(), coated);
     }
+    // Neighbors with different models split a floor into many short runs. Copies of one
+    // part are drawn together, from cells repeated after the `slots` that damage counts.
+    // They may swap places in the picture, so Vanilla keeps its order.
+    function gather(slots) {
+        const alike = new Map();
+        for (const batch of solid) {
+            const key = named && batch.count ? [batch.z, batch.start, batch.count, batch.effect].join() : batch;
+            if (alike.has(key)) alike.get(key).push(batch);
+            else alike.set(key, [batch]);
+        }
+        repeats = [];
+        grouped = [...alike.values()].map(runs => {
+            if (runs.length===1) return runs[0];
+            const offset = 8*(slots+repeats.length);
+            for (const run of runs) for (let i=0; i<run.copies; i++) repeats.push(run.offset/8+i);
+            return {...runs[0], offset, copies:slots+repeats.length-offset/8};
+        });
+    }
+    const repeated = (list, width) => {
+        const out = padded(list, repeats.length*width, 0);
+        repeats.forEach((slot, i) => out.set(list.subarray(slot*width, (slot+1)*width), list.length+i*width));
+        return out;
+    };
     const padded = (list, count, value) => {
         const out = new Uint16Array(list.length+count).fill(value);
         out.set(list);
@@ -2550,7 +2574,7 @@ export function renderer(canvas) {
         savedView = shadowKey = null;
         storm.strike = storm.hullArc = null;
         skyReady = false;
-        upload(instances, cells);
+        upload(instances, repeated(cells, 4));
         placePanes();
         trial?.tracer.place(cells, rearSprites);
         buildWindows();
@@ -2601,7 +2625,7 @@ export function renderer(canvas) {
         }
     }
     // `size` is device pixels per map unit. Shadows leave it out and keep full detail.
-    function drawParts(pass, level, solo, batches=solid, size=Infinity) {
+    function drawParts(pass, level, solo, batches=grouped, size=Infinity) {
         for (const batch of batches) {
             const {z, offset, copies, effect, shell, held} = batch;
             if (z >= level || (solo && z !== level-1)) continue;

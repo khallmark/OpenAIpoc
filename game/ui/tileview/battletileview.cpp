@@ -459,6 +459,10 @@ void BattleTileView::applyOrbit()
 
 Vec3<int> BattleTileView::tileAt(Vec2<int> screen) const
 {
+	// The top of the ground, 4 pixels above the floor.
+	if (mapShown())
+		return pointerTile(screen, battle.battleViewZLevel - 1 + 4.0f / isoTileSize.z)
+		    .value_or(Vec3<float>(selectedTilePosition));
 	if (!scene3d || viewMode != TileViewMode::Isometric)
 	{
 		// Only the classic isometric cursor sits on a raised ground sprite.
@@ -622,7 +626,7 @@ void BattleTileView::drawTileBox(Renderer &r, Vec3<int> tile, Colour colour, boo
 
 void BattleTileView::eventOccurred(Event *e)
 {
-	if (battlePlugin && !debugHotkeyMode && viewMode == TileViewMode::Isometric &&
+	if (battlePlugin && !mapShown() && !debugHotkeyMode && viewMode == TileViewMode::Isometric &&
 	    (e->type() == EVENT_KEY_DOWN || e->type() == EVENT_KEY_UP) &&
 	    sceneKey(e->keyboard().KeyCode, e->type() == EVENT_KEY_DOWN))
 		return;
@@ -729,6 +733,7 @@ void BattleTileView::render()
 		{
 			updateHiddenBar();
 		}
+		hideMap();
 		hiddenForm->render();
 		return;
 	}
@@ -752,11 +757,13 @@ void BattleTileView::render()
 
 	const auto floors = floorsShown();
 	const int zFrom = floors.x, zTo = floors.y;
+	const bool modMap = drawMap(r, state.gameTime.getTicks(), zFrom, zTo, [&](OAMapFrame &frame)
+	                            { mapScene.battle(frame, state, *pal, revealWholeMap); });
 
 	if (viewMode == TileViewMode::Isometric)
 	{
 		scene3d = false;
-		if (battlePlugin && want3d)
+		if (battlePlugin && want3d && !modMap)
 		{
 			auto camera = orbit;
 			// The renderer counts a floor as 20 texels, as the voxels do.
@@ -845,7 +852,7 @@ void BattleTileView::render()
 
 			static const Vec2<float> offsetFaceIcon = {-7.0f, -1.0f};
 
-			if (scene3d)
+			if (scene3d || modMap)
 			{
 				if (!Tour::running())
 					renderSceneOverlay(r, zFrom, zTo, targetIconLocations, waypointLocations,
@@ -858,7 +865,7 @@ void BattleTileView::render()
 				}
 			}
 
-			for (int z = zFrom; !scene3d && z < zTo; z++)
+			for (int z = zFrom; !scene3d && !modMap && z < zTo; z++)
 			{
 				int currentLevel = z - battle.battleViewZLevel + 1;
 
@@ -1202,7 +1209,7 @@ void BattleTileView::render()
 			}
 
 			// Draw next level, units whose "legs" are below "zTo", projectiles and items moving
-			for (int z = zTo; !scene3d && z < maxZDraw && z < zTo + 1; z++)
+			for (int z = zTo; !scene3d && !modMap && z < maxZDraw && z < zTo + 1; z++)
 			{
 				int currentLevel = z - battle.battleViewZLevel + 1;
 

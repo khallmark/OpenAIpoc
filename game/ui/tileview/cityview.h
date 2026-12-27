@@ -156,6 +156,7 @@ class CityView : public CityTileView
 	// touching this CityView the instant it expires, which is what makes not-restoring safe.
 	sp<bool> harnessAlive;
 	void render() override;
+	OAView frameView() const override { return {OA_CITY, {centerPos.x, centerPos.y, centerPos.z}}; }
 	bool enterBackground() override;
 	void showStrategyMap(bool show) override;
 	void eventOccurred(Event *e) override;

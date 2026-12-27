@@ -72,6 +72,7 @@ import stationShrubs from './group-station-shrubs.js';
 import templePipework from './group-temple-pipework.js';
 import alienRibs from './group-alien-ribs.js';
 import railings from './group-railings.js';
+import strutPanels from './group-strut-panels.js';
 import powerFans from './group-power-fans.js';
 import sewerRailings from './group-sewer-railings.js';
 import templeDebris from './group-temple-debris.js';
@@ -172,6 +173,8 @@ import stairsAndSlopes from './group-stairs-and-slopes.js';
 import alienGrowths from './group-alien-growths.js';
 import bracedPanels from './group-braced-panels.js';
 import cornerPosts from './group-corner-posts.js';
+import carpetRamps from './group-carpet-ramps.js';
+import portRamps from './group-port-ramps.js';
 
 // Objects with no vanilla shape, one file per family. `runs` ties them to the
 // atlas like `packed` in props.js: the first index, then the tags that follow it.
@@ -199,7 +202,7 @@ export const families={
     ufoHulls, wallWarningLights, wallPlaques, wallLitSigns, wallScoreboard,
     wallReliefs, wallDoors, wallPosters, wallBoards, wallPictures, wallEnergyBars,
     postsAndColumns, fittings, fleshVaults, fleshRounds, hullTatters, stairsAndSlopes, alienGrowths,
-    bracedPanels, cornerPosts
+    strutPanels, bracedPanels, cornerPosts, carpetRamps, portRamps
 };
 export const groups=Object.values(families);
 
