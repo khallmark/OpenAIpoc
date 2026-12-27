@@ -26,6 +26,35 @@ NEAR = 0.15  # A knee this close to where it rests is down.
 STEPS = re.compile("walk|run|strafe")
 ALOFT = re.compile("fly|jump|land")
 KNEELS = [n for n in clips.CLIPS if re.fullmatch("(aim_)?kneel(_one_handed|_two_handed)?", n)]
+GAIT = re.compile("walk|run")
+# How men and women walk and run, as shares of the shared gait: the pelvis's
+# tilt and turn, its way from side to side, the arms' swing, the width between
+# the feet and how far they point out, then degrees that the chest leans over
+# the standing leg. Measured differences are about two degrees; these are
+# larger so that they show at the size the game draws people.
+WALKS = {
+    "female": {"tilt": 1.8, "turn": 1.45, "sway": 0.85, "swing": 1.15, "wide": 0.62, "out": 0.5, "lean": -0.6},
+    "male": {"tilt": 0.65, "turn": 0.75, "sway": 1.35, "swing": 0.95, "wide": 1.2, "out": 1.6, "lean": 1.8},
+}
+
+
+def gait(pose, by):
+    """The shared walk or run as a man or a woman does it. The feet keep their
+    timing and stride, and the spine takes up what the pelvis adds."""
+    out = dict(pose)
+    x, y, z = pose["move"]
+    (hx, tilt, turn), (sx, sy, sz), (cx, cy, cz) = pose["hips"], pose["spine"], pose["chest"]
+    out["move"] = (x * by["sway"], y, z)
+    out["hips"] = (hx, tilt * by["tilt"], turn * by["turn"])
+    out["spine"] = (sx, sy + tilt * (1 - by["tilt"]), sz + turn * (1 - by["turn"]))
+    out["chest"] = (cx, cy + by["lean"] * max(-1, min(1, -tilt / 2.2)), cz)
+    for s in "lr":
+        ax, ay, az, left, up = pose[f"ankle_{s}"]
+        out[f"ankle_{s}"] = (ax * by["wide"], ay, az, left * by["out"], up)
+        if f"upperarm_{s}" in pose:
+            sw, *rest = pose[f"upperarm_{s}"]
+            out[f"upperarm_{s}"] = (sw * by["swing"], *rest)
+    return out
 
 
 def shoulder(at, out, side):
@@ -81,6 +110,8 @@ class Moves:
                 setattr(clips, n, v)
 
     def adapt(self, name, pose):
+        if GAIT.match(name):
+            pose = gait(pose, WALKS[self.fit.person["sex"]])
         out = dict(pose)
         x, y, z = pose["move"]
         lying = smoothstep(40, 75, pose.get("hips", (0,))[0])
