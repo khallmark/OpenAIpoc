@@ -379,6 +379,8 @@ def export(low, material):
     doc = json.loads(data[20:end])
     for node in doc['nodes']:
         node['extras'] = {'supports': graph[node['name']]}
+        if node['name'].startswith('cn_core_'):
+            node['extras']['strength'] = 3
     chunk = json.dumps(doc, separators=(',', ':')).encode()
     chunk += b' ' * (-len(chunk) % 4)
     size = 20 + len(chunk) + len(data) - end
