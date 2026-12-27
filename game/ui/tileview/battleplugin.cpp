@@ -431,18 +431,24 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	// The ground shader holds 48 marks. Each reaches past its tile, so that neighbours run
 	// together into one patch; walls stop them there. Only stationary fire leaves soot. A
 	// burning unit must not paint a trail as it moves.
-	auto scorch = [&](Vec3<float> at, float radius)
+	auto scorch = [&](Vec3<float> at, float radius, bool centre = false)
 	{
-		const auto p = glm::floor(at) * TEXELS + Vec3<float>{12, 12, 3};
+		const Vec3<int> tile(glm::floor(at));
 		for (auto &mark : scorches)
-			if (mark.position[0] == p.x && mark.position[1] == p.y && mark.position[2] == p.z)
+			if (mark.tile == tile)
 			{
 				mark.radius = std::max(mark.radius, radius);
+				mark.centre |= centre;
 				return;
 			}
 		if (scorches.size() == 48)
-			scorches.erase(scorches.begin());
-		scorches.push_back({{p.x, p.y, p.z}, radius});
+		{
+			// A single blast can spread far enough to evict its own centre.
+			const auto spread = std::find_if(scorches.begin(), scorches.end(),
+			                                 [](const Scorch &m) { return !m.centre; });
+			scorches.erase(spread == scorches.end() ? scorches.begin() : spread);
+		}
+		scorches.push_back({tile, radius, centre});
 	};
 	struct Lamp
 	{
@@ -713,7 +719,7 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 			blast.radius = blast.look == OA_DIMENSION ? 84 : blast.look == OA_VORTEX ? 72 : 62;
 			put(blast.color, blast.look == OA_DIMENSION ? Vec3<float>{.85f, .35f, 1} : flame);
 			if (blast.look != OA_GAS)
-				scorch(d->position, 38);
+				scorch(d->position, 38, true);
 			bursts.push_back({d, blast, seconds - d->age / double(TICKS_PER_SECOND)});
 		}
 		if (spread && isGas(*spread))
@@ -968,10 +974,12 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	std::vector<OAScorch> marks;
 	for (const auto &mark : scorches)
 	{
-		const auto &p = mark.position;
-		const auto at = Vec3<float>{p[0], p[1], p[2]} / TEXELS;
-		if (visible(at, true) && shown(at.z))
-			marks.push_back(mark);
+		if (!visible(mark.tile, true) || !shown(mark.tile.z))
+			continue;
+		// Keep the usual clearance on a low slab, but never bury soot under a raised surface.
+		auto p = battle.map->getTile(mark.tile)->getRestingPosition() * TEXELS;
+		p.z = std::max(p.z, mark.tile.z * TEXELS.z + 3);
+		marks.push_back({{p.x, p.y, p.z}, mark.radius});
 	}
 	frame.scorches = marks.data();
 	frame.scorchCount = int(marks.size());

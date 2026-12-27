@@ -848,6 +848,20 @@ bool test_missile_exhaust()
 	                 visible.sprites.size() == SPRITE && visible.sprites[0] == visible.beams[0] &&
 	                 visible.beams[4] == 30 && visible.beams[9] == 0,
 	             "trail did not start at the exhaust in the third colour");
+	// Turn sideways inside the body, then keep going parallel to the exhaust plane.
+	OAShot bend[] = {{{35, 36, 10}, {36, 36, 10}, {}, 1, {}, 0, 0, "missile"},
+	                 {{35, 38, 10}, {35, 36, 10}, {}, -1, {}, 0, 0, nullptr},
+	                 {{35, 40, 10}, {35, 38, 10}, {}, -1, {}, 0, 0, nullptr}};
+	auto bent = frame;
+	bent.shots = bend;
+	bent.shotCount = 3;
+	GroundFx trail;
+	battleShots(bent, camera, trail, prepare);
+	TEST_REQUIRE(trail.beams.size() == 2 * BEAM && trail.beams[0] == 35 &&
+	                 std::abs(trail.beams[1] - 36.744f) < .001f && trail.beams[5] == 38 &&
+	                 trail.beams[BEAM + 1] == 38 && trail.beams[BEAM + 5] == 40,
+	             "sharp bend lost the trail outside the missile");
+
 	// Even when the entire trail is known, the nose can cross the next tile boundary.
 	drawn = false;
 	for (auto &part : tape.shots)
@@ -1051,6 +1065,57 @@ bool test_scorches()
 		return false;
 	TEST_REQUIRE(tape.scorches.size() == 2 && marked(60, 36, 28) && marked(36, 84, 38),
 	             "mark revealed hidden blast");
+	return true;
+}
+
+bool test_scorch_height()
+{
+	Field field;
+	field.battle->placeDoodad({field.state.get(), FIREBALL.front()}, {1.5f, 1.5f, 1.5f});
+	auto *tile = field.battle->map->getTile(1, 1, 1);
+	tile->height = .5f;
+	if (!field.record())
+		return false;
+	TEST_REQUIRE(tape.scorches.size() == 1 && tape.scorches.front().position[2] == 30,
+	             "soot was buried under the raised surface");
+	tile->height = .075f;
+	if (!field.record())
+		return false;
+	TEST_REQUIRE(tape.scorches.size() == 1 && tape.scorches.front().position[2] == 23,
+	             "the same tile kept a mark at its old height");
+	return true;
+}
+
+bool test_scorch_limit()
+{
+	Field field;
+	auto &battle = *field.battle;
+	auto &state = *field.state;
+	state.damage_types["DAMAGETYPE_TEST"] = mksp<DamageType>();
+	auto centre = [&](Vec3<int> p)
+	{
+		battle.addExplosion(state, p, {}, {&state, "DAMAGETYPE_TEST"}, 40, 10, battle.currentPlayer,
+		                    {});
+	};
+	// An odd centre, then all 48 even tiles. The first spread mark becomes a centre too.
+	centre({1, 0, 0});
+	battle.placeDoodad({&state, FIREBALL.front()}, {.5f, .5f, .5f});
+	if (!field.record())
+		return false;
+	centre({0, 0, 0});
+	for (int z = 0; z < MAP.z; z++)
+		for (int y = 0; y < MAP.y; y++)
+			for (int x = 0; x < MAP.x; x++)
+			{
+				field.know({x, y, z}, true);
+				if ((x + y) % 2 == 0 && (x || y || z))
+					battle.placeDoodad({&state, FIREBALL.front()}, {x + .5f, y + .5f, z + .5f});
+			}
+	if (!field.record())
+		return false;
+	TEST_REQUIRE(tape.scorches.size() == 48 && tape.scorches[0].position[0] == 36 &&
+	                 tape.scorches[1].position[0] == 12 && tape.scorches[2].position[0] == 108,
+	             "expected the oldest spread mark to go before either centre");
 	return true;
 }
 
@@ -1419,6 +1484,8 @@ int main(int argc, char **argv)
 	    {"hit_shapes", test_hit_shapes},
 	    {"blast_room_and_cost", test_blast_room_and_cost},
 	    {"scorches", test_scorches},
+	    {"scorch_height", test_scorch_height},
+	    {"scorch_limit", test_scorch_limit},
 	    {"blast_layers", test_blast_layers},
 	    {"strategy_stops_orbit", test_strategy_stops_orbit},
 	    {"uploaded_coats", test_uploaded_coats},

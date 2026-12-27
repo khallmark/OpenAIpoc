@@ -80,7 +80,13 @@ class BattlePlugin
 	double lastFrame = -1;
 	UString viewer;
 	bool revealed = false;
-	std::vector<OAScorch> scorches;
+	struct Scorch
+	{
+		Vec3<int> tile;
+		float radius;
+		bool centre;
+	};
+	std::vector<Scorch> scorches;
 
 	// What a picture's opaque pixels look like together.
 	struct Hue

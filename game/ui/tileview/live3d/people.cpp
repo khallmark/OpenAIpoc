@@ -285,27 +285,31 @@ static bool validIndices(const std::vector<uint32_t> &indices, int vertexCount)
 	                   [vertexCount](uint32_t i) { return i < uint32_t(vertexCount); });
 }
 
+bool People::readModel(Model &model)
+{
+	if (model.mesh || model.broken || !model.pending.vertices.empty())
+		return !model.broken;
+	auto &[vertices, indices, pictures] = model.pending;
+	if (shape(model, vertices, indices))
+	{
+		pictures.resize(size_t(model.size) * model.size * 3 * 3 / 2);
+		file.seekg(base + model.pictures);
+		if (file.read(reinterpret_cast<char *>(pictures.data()), pictures.size()))
+			return true;
+	}
+	std::cerr << "Live 3D: unusable battle model " << model.id << '\n';
+	model.pending = {};
+	model.broken = true;
+	return false;
+}
+
 bool People::load(Model &model)
 {
-	if (model.mesh || model.broken)
-		return !model.broken;
-	std::vector<float> vertices(size_t(model.vertexCount) * 16);
-	std::vector<uint32_t> indices(model.indexCount);
-	std::vector<uint8_t> pictures(size_t(model.size) * model.size * 3 * 3 / 2);
-	auto read = [&](int64_t offset, auto &to)
-	{
-		file.clear();
-		file.seekg(base + offset);
-		file.read(reinterpret_cast<char *>(to.data()), to.size() * sizeof(to[0]));
-		return bool(file);
-	};
-	if (!read(model.vertices, vertices) || !read(model.indices, indices) ||
-	    !read(model.pictures, pictures) || !validIndices(indices, model.vertexCount))
-	{
-		std::cerr << "Live 3D: unusable battle model " << model.id << '\n';
-		model.broken = true;
+	if (model.mesh)
+		return true;
+	if (!readModel(model))
 		return false;
-	}
+	auto [vertices, indices, pictures] = std::move(model.pending);
 	GLuint buffers[2];
 	glGenVertexArrays(1, &model.mesh);
 	glBindVertexArray(model.mesh);
@@ -1301,9 +1305,11 @@ bool People::impact(const OACloud &hit, const GroundCamera &camera, bool draw)
 	auto &model = found->second;
 	const float radius = hit.radius * (hit.kind == OA_DEVASTATOR ? .55f : 1.f);
 	const int level = chooseLevel(model.errors, radius * camera.zoom * std::sqrt(2.));
+	if (std::none_of(model.parts.begin(), model.parts.end(), [&](const Part &p)
+	                 { return p.level == level && p.name == part && p.count > 0; }))
+		return false;
 	if (!draw)
-		return std::any_of(model.parts.begin(), model.parts.end(), [&](const Part &p)
-		                   { return p.level == level && p.name == part && p.count > 0; });
+		return readModel(model);
 	model.level = level;
 	const auto place =
 	    glm::rotate(stand(hit.position, camera.yaw), -float(camera.pitch), glm::vec3(1, 0, 0));

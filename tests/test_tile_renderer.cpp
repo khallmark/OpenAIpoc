@@ -2108,6 +2108,18 @@ static bool checkBattle(const char *path)
 	frame.itemCount = 0;
 	TEST_REQUIRE(broken && api->scene(broken.get(), &frame, &image) && unit.drawn == OA_NOT_DRAWN,
 	             "Only the unit whose model indexes past its last vertex must stay a sprite");
+
+	// The arc shares those invalid indices. Its very first frame needs the tinted sprite.
+	frame.unitCount = 0;
+	OACloud hit{OA_IMPACT, {108, 108, 10}, 10, {0, 0, 1}, 1, .25f, 0};
+	frame.clouds = &hit;
+	frame.cloudCount = 1;
+	TEST_REQUIRE(api->scene(broken.get(), &frame, &image), "could not draw the reference hit");
+	const std::vector<uint8_t> sprite(image.rgba, image.rgba + 4 * image.width * image.height);
+	hit.kind = OA_STUN;
+	TEST_REQUIRE(api->scene(broken.get(), &frame, &image) &&
+	                 std::equal(sprite.begin(), sprite.end(), image.rgba),
+	             "bad arc data lost the first frame of the hit");
 	return true;
 }
 
