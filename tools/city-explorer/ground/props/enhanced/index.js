@@ -72,6 +72,7 @@ import stationShrubs from './group-station-shrubs.js';
 import templePipework from './group-temple-pipework.js';
 import alienRibs from './group-alien-ribs.js';
 import railings from './group-railings.js';
+import strutPanels from './group-strut-panels.js';
 import powerFans from './group-power-fans.js';
 import sewerRailings from './group-sewer-railings.js';
 import templeDebris from './group-temple-debris.js';
@@ -199,7 +200,7 @@ export const families={
     ufoHulls, wallWarningLights, wallPlaques, wallLitSigns, wallScoreboard,
     wallReliefs, wallDoors, wallPosters, wallBoards, wallPictures, wallEnergyBars,
     postsAndColumns, fittings, fleshVaults, fleshRounds, hullTatters, stairsAndSlopes, alienGrowths,
-    bracedPanels, cornerPosts
+    strutPanels, bracedPanels, cornerPosts
 };
 export const groups=Object.values(families);
 
