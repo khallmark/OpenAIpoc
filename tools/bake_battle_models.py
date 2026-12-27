@@ -221,6 +221,12 @@ def main() -> None:
             if row["key"] != "AGENTTYPE_MULTIWORM_EGG"
             for look in row.get("looks", []) if look != row["model"]}
     pack, models = Pack(), {}
+    # The Devastator core uses the sphere, not the crossed billboards.
+    effects = Glb(LIBRARY.parent / "effects.glb")
+    effects.info.update(id="effects", kind="prop")
+    effects.json["scenes"][0]["nodes"] = [i for i, node in enumerate(effects.json["nodes"]) if node["name"] == "shield"]
+    models["effects"] = model(pack, effects, 1, [])
+    models["battle-hits"] = model(pack, Glb(LIBRARY / "battle-hits.glb"), 1, [])
     shared = clips(pack, Glb(LIBRARY / "humanoid-clips.glb"))
     dances = LIBRARY.parent / "dances"
     if args.dances:

@@ -1,4 +1,5 @@
 #include "game/ui/tileview/live3d/effects.h"
+#include "game/ui/tileview/blastparticles.h"
 #include "game/ui/tileview/burning.h"
 #include "game/ui/tileview/groundgl.h"
 #include "game/ui/tileview/shotvisibility.h"
@@ -18,6 +19,7 @@ enum Shape
 	Smoke,
 	Star,
 	Orb,
+	Ring,
 	Spot = 6,
 	Ball = 9,
 	Flame = 13
@@ -35,25 +37,125 @@ void append(std::vector<float> &to, const float *from, int count)
 	to.insert(to.end(), from, from + count);
 }
 
+// Each part closes the low side of its tile. Stop particle centres short of that
+// plane, and give the same bounds to the sprite shader for the far edge of a puff.
+struct Rooms
+{
+	const OABattleFrame &frame;
+	glm::ivec3 size;
+	std::vector<uint8_t> sides;
+	// X, Y and Z meet the left wall, right wall and ground respectively.
+	static int mask(int axis) { return 1 << ((axis + 1) % 3); }
+	int index(glm::ivec3 p) const { return (p.z * size.y + p.y) * size.x + p.x; }
+	bool inside(glm::ivec3 p) const
+	{
+		return p.x >= 0 && p.y >= 0 && p.z >= 0 && p.x < size.x && p.y < size.y && p.z < size.z;
+	}
+	explicit Rooms(const OABattleFrame &frame) : frame(frame), size(glm::make_vec3(frame.size))
+	{
+		if (!frame.cloudCount && !frame.blastCount)
+			return;
+		sides.resize(size_t(size.x) * size.y * size.z);
+		for (int i = 0; i < frame.partCount; i++)
+		{
+			const auto &p = frame.parts[i];
+			const glm::ivec3 cell{p.x, p.y, p.z};
+			if (p.kind <= OA_RIGHT_WALL && inside(cell))
+				sides[index(cell)] |= 1 << p.kind;
+		}
+	}
+	// An offset wall or an unknown corner can cross a diagonal between the six
+	// room planes. Walk that path just as for a displaced tracer.
+	bool clear(Blast::V from, Blast::V to) const
+	{
+		const Blast::V tile{24, 24, 20};
+		glm::ivec3 last(glm::floor(from / tile));
+		if (!inside(last))
+			return !frame.discovered;
+		auto cross = [&](glm::ivec3 next)
+		{
+			if (!inside(next))
+				return !frame.discovered;
+			if (frame.discovered && !frame.discovered[index(next)])
+				return false;
+			for (int axis = 0; axis < 3; axis++)
+			{
+				const auto edge = next[axis] > last[axis] ? next : last;
+				if (next[axis] != last[axis] && (sides[index(edge)] & mask(axis)))
+					return false;
+			}
+			last = next;
+			return true;
+		};
+		return clearShot(from / tile, to / tile, cross);
+	}
+	Blast::Room at(const float *origin) const
+	{
+		Blast::Room room;
+		room.from = glm::make_vec3(origin);
+		const Blast::V tile{24, 24, 20};
+		const glm::ivec3 home(glm::floor(room.from / tile));
+		if (!inside(home))
+			return room;
+		for (int axis = 0; axis < 3; axis++)
+			for (int step : {-1, 1})
+			{
+				auto cell = home;
+				while (true)
+				{
+					auto next = cell;
+					next[axis] += step;
+					auto edge = step > 0 ? next : cell;
+					if ((inside(edge) && (sides[index(edge)] & mask(axis))) ||
+					    (frame.discovered && (!inside(next) || !frame.discovered[index(next)])))
+					{
+						room.stop[step > 0][axis] = edge[axis] * tile[axis] - step * 2;
+						break;
+					}
+					if (!inside(next))
+						break;
+					cell = next;
+				}
+			}
+		return room;
+	}
+};
 } // namespace
 
 void addSprite(std::vector<float> &to, const GroundCamera &camera,
                const std::array<float, 11> &sprite)
 {
-	// How far the walls that face the camera are, then how far they and the ceiling run.
-	constexpr float FAR = 1e6f;
+	static const Blast::Room open;
 	to.insert(to.end(), sprite.begin(), sprite.end());
-	to.insert(to.end(),
-	          {std::cos(camera.yaw) > 0 ? FAR : -FAR, std::sin(camera.yaw) > 0 ? FAR : -FAR, FAR,
-	           -FAR, FAR, -FAR, FAR, -FAR, FAR, -FAR, FAR});
+	open.append(to, {sprite[0], sprite[1], sprite[2]}, camera.yaw);
 }
 
-GroundFx battleEffects(const OABattleFrame &frame, const GroundCamera &camera)
+const char *impactShape(int kind)
+{
+	switch (kind)
+	{
+		case OA_STUN:
+			return "arc";
+		case OA_ENZYME:
+			return "drops";
+		case OA_DEVASTATOR:
+			return "shield";
+		default:
+			return nullptr;
+	}
+}
+
+GroundFx battleEffects(const OABattleFrame &frame, const GroundCamera &camera, EffectCost cost)
 {
 	GroundFx fx;
 	std::vector<float> added;
 	auto shown = [&](float z)
 	{ return z < camera.level * 20 && (!camera.solo || z >= (camera.level - 1) * 20); };
+	const Rooms rooms(frame);
+	Blast::Room room;
+	const bool sparse = cost != EffectCost::Full;
+	bool rolling = false;
+	int smoke = 0;
 	auto sprite = [&](const float *at, float up, float size, const float *color, float alpha,
 	                  Shape shape, float seed)
 	{
@@ -61,10 +163,52 @@ GroundFx battleEffects(const OABattleFrame &frame, const GroundCamera &camera)
 			return;
 		const bool add = shape != Smoke;
 		auto &to = add ? added : fx.sprites;
-		addSprite(to, camera,
-		          {at[0], at[1], at[2] + up, size, color[0], color[1], color[2], alpha,
-		           float(shape), std::fmod(seed, 97.f), float(add)});
+		if (!add && sparse && !rolling && smoke++ % 3)
+			return;
+		const auto point = room.hold({at[0], at[1], at[2] + up});
+		if (!rooms.clear(room.from, point))
+			return;
+		to.insert(to.end(),
+		          {float(point.x), float(point.y), float(point.z), size, color[0], color[1],
+		           color[2], alpha, float(shape), std::fmod(seed, 97.f), float(add)});
+		room.append(to, point, camera.yaw);
 	};
+	using Blast::V;
+	std::vector<Blast::Particle> particles;
+	for (int i = 0; i < frame.blastCount; i++)
+	{
+		const auto &b = frame.blasts[i];
+		if (!shown(b.position[2]) || b.look == OA_GAS || !(b.radius > 0))
+			continue;
+		room = rooms.at(b.position);
+		rolling = true;
+		const bool dim = b.look == OA_DIMENSION;
+		Blast::Random rng{uint32_t(b.id)};
+		particles.clear();
+		Blast::emit(particles, rng, V(glm::make_vec3(b.position)), 0, b.radius, dim,
+		            V(glm::make_vec3(b.color)), dim ? V{.85, .6, 1} : V{1, .95, .8},
+		            dim ? V{.7, .3, 1} : V{1, .55, .18}, dim ? .8 : 1,
+		            (dim ? .6 : 1) / (sparse ? 3 : 1));
+		auto dot = [&](V at, double size, V color, double alpha, Blast::Shape shape, double seed,
+		               bool, const Blast::Room *)
+		{
+			const glm::vec3 p(at), c(color);
+			sprite(glm::value_ptr(p), 0, size, glm::value_ptr(c), alpha, Shape(shape), seed);
+		};
+		auto spark = [&](glm::vec3 a, glm::vec3 z, float width, glm::vec3 c, float alpha, int)
+		{
+			// A spark stops on contact. Its tail must not stick through either.
+			if (room.hold(a) != V(a) || !rooms.clear(room.from, a))
+				return;
+			z = room.hold(z);
+			if (!rooms.clear(a, z))
+				return;
+			fx.beams.insert(fx.beams.end(),
+			                {a.x, a.y, a.z, width, z.x, z.y, z.z, POINTED, c.x, c.y, c.z, alpha});
+		};
+		for (const auto &p : particles)
+			Blast::sample(p, b.seconds, nullptr, [&](V at) { return shown(at.z); }, dot, spark);
+	}
 	// How many other tiles of a fireball burn over each one, each counted by how far it reaches
 	// in. Only tiles near each other along x are compared, so a great blast stays cheap, and
 	// smoke and fire cost nothing here.
@@ -103,8 +247,27 @@ GroundFx battleEffects(const OABattleFrame &frame, const GroundCamera &camera)
 		const auto &c = frame.clouds[i];
 		if (!shown(c.position[2]))
 			continue;
+		rolling = false;
+		room = rooms.at(c.position);
+		smoke = 0;
 		// A cloud fills its tile, so spread a few puffs that drift with the game's clock.
 		const float t = float(std::fmod(frame.seconds, 600.));
+		if (impactShape(c.kind))
+		{
+			// A widening shock front around the Devastator's dense core.
+			if (c.kind == OA_DEVASTATOR && c.radius > 0)
+				sprite(c.position, 0, c.radius * (1 + c.age), c.color, c.alpha * (1 - c.age), Ring,
+				       c.seed);
+			continue;
+		}
+		if (c.kind == OA_DUST)
+		{
+			const float dust[]{.55f, .49f, .42f};
+			for (int n = 0; n < 3; n++)
+				sprite(c.position, n * 3 + c.age * 5, c.radius * (.75f + c.age), dust,
+				       .6f * (1 - c.age), Smoke, c.seed * 90 + n);
+			continue;
+		}
 		if (c.kind == OA_IMPACT)
 		{
 			// Like a blast, the picture itself supplies the brightness until the last instant.
@@ -217,7 +380,17 @@ GroundFx battleEffects(const OABattleFrame &frame, const GroundCamera &camera)
 			       c.seed * 90 + n);
 		}
 	}
-	for (int i = 0; i < std::min(8, frame.lightCount); i++)
+	// Ground's second burn value is heat. Leave only soot, with no added light.
+	for (int i = 0; i < frame.scorchCount; i++)
+	{
+		const auto &mark = frame.scorches[i];
+		if (!shown(mark.position[2]))
+			continue;
+		append(fx.scorch, mark.position, 3);
+		fx.scorch.push_back(mark.radius);
+		fx.burn.insert(fx.burn.end(), {.85f, 0.f});
+	}
+	for (int i = 0; i < std::min(cost == EffectCost::Low ? 4 : 8, frame.lightCount); i++)
 	{
 		const auto &light = frame.lights[i];
 		append(fx.lights, light.position, 3);
@@ -249,7 +422,8 @@ glm::vec3 releasedPosition(const OABattleFrame &frame, const OARelease &release,
 
 // Run once after actors, before the ground renderer consumes the overlay. Each muzzle is
 // now in the exact pose used for this frame, including the support hand and uneven footing.
-void battleShots(const OABattleFrame &frame, const GroundCamera &camera, GroundFx &fx)
+void battleShots(const OABattleFrame &frame, const GroundCamera &camera, GroundFx &fx,
+                 const DrawMissile &draw)
 {
 	// One storey above the view too, see battleplugin.cpp.
 	auto shown = [&](float z)
@@ -288,7 +462,8 @@ void battleShots(const OABattleFrame &frame, const GroundCamera &camera, GroundF
 		    s.release.firer <= frame.unitCount)
 		{
 			const auto &unit = frame.units[s.release.firer - 1];
-			if (unit.hasMuzzle && seen(glm::make_vec3(unit.muzzle) / tile))
+			if (unit.hand == OA_FIRING && unit.hasMuzzle &&
+			    seen(glm::make_vec3(unit.muzzle) / tile))
 				sprite(glm::make_vec3(unit.muzzle), s.tracer ? 10 : 16, 1 - s.seconds / .07f, Star);
 		}
 		if (!seen(head / tile))
@@ -303,7 +478,7 @@ void battleShots(const OABattleFrame &frame, const GroundCamera &camera, GroundF
 				tail = head + (tail - head) * (s.tracer / length);
 			sprite(head, s.width * 1.5f, 1, Orb);
 		}
-		else if (s.width > 0)
+		else if (s.width > 0 && (!s.missile || head == tail))
 			sprite(head, s.width * 3, .8f, Glow);
 		if (head == tail)
 			continue;
@@ -312,9 +487,17 @@ void battleShots(const OABattleFrame &frame, const GroundCamera &camera, GroundF
 			clipped = true;
 			continue;
 		}
+		// Aim along the visible, displaced stretch. A clipped trail never supplies a heading.
+		auto start = head;
+		if (s.missile && s.width > 0)
+		{
+			if (draw)
+				start += (tail - head) * std::clamp(draw(s.missile, head, head - tail), 0.f, .75f);
+			sprite(start, s.width * 3, .8f, Glow);
+		}
 		const bool leads = i + 1 < frame.shotCount && frame.shots[i + 1].width < 0;
 		// The tracer shader tapers away from its first endpoint.
-		append(fx.beams, glm::value_ptr(head), 3);
+		append(fx.beams, glm::value_ptr(start), 3);
 		fx.beams.push_back(std::abs(s.width));
 		append(fx.beams, glm::value_ptr(tail), 3);
 		fx.beams.push_back(leads ? EVEN : POINTED);

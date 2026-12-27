@@ -49,6 +49,7 @@ export function tilesetStamp(set) {
 // only the fields that the baker reads count.
 export function peopleStamp() {
     const hash = sum().update(text('../../bake_battle_models.py'));
+    hash.update(readFileSync(new URL('../models/effects.glb', import.meta.url))).update(model('battle-hits'));
     const rows = JSON.parse(text('../models/checklist.json')).filter(row => row.model);
     hash.update(JSON.stringify(rows.map(({key, model, hands, art, looks}) => [key, model, hands, art, looks])));
     for (const name of readdirSync(library).filter(name => name.endsWith('.glb')).sort()) {

@@ -40,6 +40,9 @@ namespace
 // The battle renderer under test only records.
 struct Tape
 {
+	std::vector<OABlast> blasts;
+	std::vector<OAScorch> scorches;
+	std::vector<OABreak> breaks;
 	std::vector<OACloud> clouds;
 	std::vector<OAShot> shots;
 	std::vector<OALight> lights;
@@ -52,6 +55,9 @@ void *create(const char *) { return &tape; }
 void destroy(void *) {}
 int scene(void *, OABattleFrame *frame, OATileImage *image)
 {
+	tape.breaks.assign(frame->breaks, frame->breaks + frame->breakCount);
+	tape.scorches.assign(frame->scorches, frame->scorches + frame->scorchCount);
+	tape.blasts.assign(frame->blasts, frame->blasts + frame->blastCount);
 	tape.clouds.assign(frame->clouds, frame->clouds + frame->cloudCount);
 	tape.shots.assign(frame->shots, frame->shots + frame->shotCount);
 	tape.lights.assign(frame->lights, frame->lights + frame->lightCount);
@@ -60,8 +66,9 @@ int scene(void *, OABattleFrame *frame, OATileImage *image)
 	*image = {tape.pixels.data(), frame->width, frame->height, 0, 0, 0};
 	return 1;
 }
-const OABattleRendererV3 recorder{sizeof(OABattleFrame), sizeof(OABattleUnit), create, destroy,
-                                  scene};
+const OABattleRendererV4 recorder{
+    sizeof(OABattleFrame), sizeof(OABattleUnit), create,        destroy, scene,
+    sizeof(OABlast),       sizeof(OACloud),      sizeof(OAShot)};
 
 // The plugin draws the renderer's picture and nothing else.
 class Screen : public Renderer
@@ -182,7 +189,7 @@ struct Field
 	}
 
 	// A frame of the floors below `top`.
-	bool record(int top = MAP.z)
+	bool record(int top = MAP.z, bool reveal = false)
 	{
 		TEST_REQUIRE(plugin, "the recording renderer was refused");
 		Screen screen;
@@ -190,7 +197,7 @@ struct Field
 		tape.clouds.clear();
 		tape.shots.clear();
 		tape.lights.clear();
-		TEST_REQUIRE(plugin->scene(screen, *state, {16, 16}, CityCamera{}, {0, top, true, false},
+		TEST_REQUIRE(plugin->scene(screen, *state, {16, 16}, CityCamera{}, {0, top, true, reveal},
 		                           Palette{}, count),
 		             "the plugin drew no frame");
 		TEST_REQUIRE(tape.frames == before + 1 && screen.drawn == 1, "no frame was recorded");
@@ -228,15 +235,19 @@ bool test_impacts_arrive_as_their_kind()
 		TEST_REQUIRE(at(cloud.position, seen), "{0}: the cloud is not on its tile", id);
 		const int kind = gas                                   ? OA_SMOKE
 		                 : fireball                            ? OA_FIREBALL
+		                 : id == "DOODAD_26_STUN"              ? OA_STUN
+		                 : id == "DOODAD_28_ENZYME"            ? OA_ENZYME
+		                 : id == "DOODAD_25_DEVASTATOR"        ? OA_DEVASTATOR
+		                 : id == "DOODAD_29_EXPLODING_TERRAIN" ? OA_DUST
 		                 : id == "DOODAD_27_SHIELD"            ? OA_SHIELD
 		                 : id == "DOODAD_30_EXPLODING_PAYLOAD" ? OA_BLAST
 		                                                       : OA_IMPACT;
 		TEST_REQUIRE(cloud.kind == kind, "{0} arrives as kind {1}", id, cloud.kind);
 		TEST_REQUIRE(cloud.radius > 0 && cloud.alpha > 0, "{0}: nothing to see", id);
 		// Gas does not burn. A hit lights its own tile and no other.
-		TEST_REQUIRE(tape.lights.size() == (gas ? 0u : 1u), "{0}: {1} lights", id,
-		             tape.lights.size());
-		TEST_REQUIRE(gas || at(tape.lights.front().position, seen),
+		TEST_REQUIRE(tape.lights.size() == (gas || kind == OA_DUST ? 0u : 1u), "{0}: {1} lights",
+		             id, tape.lights.size());
+		TEST_REQUIRE(gas || kind == OA_DUST || at(tape.lights.front().position, seen),
 		             "{0}: the light is not on its tile", id);
 	}
 	return true;
@@ -333,10 +344,9 @@ bool test_gas_grenade_does_not_flash()
 	                           other.battle->currentPlayer, {});
 	if (!other.record())
 		return false;
-	TEST_REQUIRE(tape.clouds.size() == 1 && tape.clouds[0].kind == OA_FIREBALL &&
-	                 tape.lights.size() == 1,
-	             "an explosive payload arrives as kind {0} with {1} lights",
-	             tape.clouds.empty() ? -1 : tape.clouds[0].kind, tape.lights.size());
+	TEST_REQUIRE(tape.clouds.empty() && tape.blasts.size() == 1 &&
+	                 tape.blasts.front().look == OA_LAUNCHER && tape.lights.size() == 1,
+	             "one payload must have one blast and one light");
 	return true;
 }
 
@@ -357,9 +367,9 @@ bool test_two_explosions_on_one_tile()
 			    field.battle->currentPlayer, {});
 		if (!field.record())
 			return false;
-		TEST_CHECK(tape.clouds.size() == 2 &&
-		               tape.clouds[0].kind == (smokeFirst ? OA_SMOKE : OA_FIREBALL) &&
-		               tape.clouds[1].kind == (smokeFirst ? OA_FIREBALL : OA_SMOKE) &&
+		TEST_CHECK(tape.clouds.size() == 1 && tape.clouds[0].kind == OA_SMOKE &&
+		               tape.blasts.size() == 2 && tape.blasts[smokeFirst ? 0 : 1].look == OA_GAS &&
+		               tape.blasts[smokeFirst ? 1 : 0].look == OA_LAUNCHER &&
 		               tape.lights.size() == 1,
 		           "Expected smoke and a fireball with one light, smoke first {0}, lights {1}",
 		           smokeFirst, tape.lights.size());
@@ -660,12 +670,30 @@ bool test_missile_ends_with_its_pictures()
 {
 	Field field;
 	const auto points = row({3.5f, 1.5f, .5f}, 21);
-	field.shoot(points, std::list<sp<Image>>(5, picture({255, 140, 0, 255})),
-	            Projectile::Type::Missile);
+	auto missile = field.shoot(points, std::list<sp<Image>>(5, picture({255, 140, 0, 255})),
+	                           Projectile::Type::Missile);
+	missile->firingPayload = "AEQUIPMENTTYPE_DIMENSION_MISSILE";
 	if (!field.record())
 		return false;
 	TEST_REQUIRE(tape.shots.size() == 1, "{0} stretches for a missile", tape.shots.size());
 	TEST_REQUIRE(at(tape.shots[0].from, points[4]), "the missile is longer than its pictures");
+	OABattleFrame frame{};
+	frame.shots = tape.shots.data();
+	frame.shotCount = 1;
+	GroundCamera camera{};
+	camera.level = 1;
+	GroundFx fx;
+	bool drawn = false;
+	battleShots(frame, camera, fx,
+	            [&](const char *name, glm::vec3 head, glm::vec3 way)
+	            {
+		            drawn = name == missile->firingPayload && head.x == 84 && way.x > 0;
+		            return .25f;
+	            });
+	TEST_REQUIRE(drawn && fx.beams.size() == 12 &&
+	                 fx.beams[0] == 84 + .25f * (tape.shots.front().from[0] - 84) &&
+	                 fx.beams[4] == tape.shots.front().from[0],
+	             "missing missile or its exhaust");
 	// The same as a beam runs to the end of its points.
 	Field beam;
 	beam.shoot(points, std::list<sp<Image>>(5, picture({255, 140, 0, 255})));
@@ -740,8 +768,203 @@ OACloud cloud(int kind, float x, float radius = 10, float age = .5f)
 	return c;
 }
 
-// A hit that stands alone keeps its size and its colour, whatever happens beside it: the blue
-// of a stun hit or of a shield that breaks is what tells it from fire.
+bool test_hit_shapes()
+{
+	for (auto [kind, mesh] :
+	     {std::pair{OA_STUN, "arc"}, {OA_ENZYME, "drops"}, {OA_DEVASTATOR, "shield"}})
+	{
+		TEST_REQUIRE(impactShape(kind) && std::string(impactShape(kind)) == mesh,
+		             "wrong mesh for {0}", int(kind));
+		const auto fx = effects({cloud(kind, 50)});
+		TEST_REQUIRE(sprites(fx, FIRE).empty() &&
+		                 sprites(fx, 5).size() == size_t(kind == OA_DEVASTATOR),
+		             "wrong burst for {0}", int(kind));
+	}
+	const auto dust = effects({cloud(OA_DUST, 50)});
+	TEST_REQUIRE(sprites(dust, SMOKE).size() == 3 && dust.sprites.size() == 3 * SPRITE,
+	             "broken wall must leave only dust");
+	return true;
+}
+
+bool test_blast_layers()
+{
+	for (auto member : {&OABattleRendererV4::blastSize, &OABattleRendererV4::cloudSize,
+	                    &OABattleRendererV4::shotSize})
+	{
+		auto bad = recorder;
+		--(bad.*member);
+		TEST_REQUIRE(!BattlePlugin::with(&bad, ""), "a mismatched effect layout was accepted");
+	}
+	Field field;
+	auto &state = *field.state;
+	state.damage_types["DAMAGETYPE_TEST"] = mksp<DamageType>();
+	for (int x : {2, KNOWN})
+		for (int type : {3, 4})
+			field.battle->addExplosion(state, {x, 1, 0}, {&state, IMPACTS[type]},
+			                           {&state, "DAMAGETYPE_TEST"}, 40, 10,
+			                           field.battle->currentPlayer, {});
+	field.battle->placeDoodad({&state, FIREBALL.front()}, {3.5f, 1.5f, .5f});
+	if (!field.record())
+		return false;
+	TEST_REQUIRE(tape.blasts.size() == 2 && tape.blasts[0].look == OA_DIMENSION &&
+	                 tape.blasts[1].look == OA_VORTEX && tape.blasts[0].id != tape.blasts[1].id &&
+	                 at(tape.blasts[1].position, {2.5f, 1.5f, .5f}) && tape.clouds.size() == 1,
+	             "visible centres and spreading tiles must stay separate");
+	auto b = tape.blasts.back();
+	field.battle->explosions.clear();
+	if (!field.record())
+		return false;
+	TEST_REQUIRE(tape.blasts.size() == 2 && tape.blasts.back().id == b.id,
+	             "repeated frame replaced the blast");
+	state.gameTime.addTicks(TICKS_PER_SECOND / 4);
+	if (!field.record())
+		return false;
+	TEST_REQUIRE(tape.blasts.back().id == b.id && tape.blasts.back().seconds == .25f,
+	             "blast lost the game clock");
+	field.battle->breaks.push_back({1,
+	                                state.gameTime.getTicks(),
+	                                "BATTLEMAPPART_01test_GD_1",
+	                                {.5f, .5f, 0},
+	                                Vec3<int>{2, 1, 0},
+	                                false});
+	field.know({2, 1, 0}, false);
+	if (!field.record())
+		return false;
+	TEST_REQUIRE(tape.breaks.size() == 1 && !tape.breaks.front().blasted &&
+	                 tape.breaks.front().blast[0] == 0,
+	             "debris disclosed the blast centre");
+	TEST_REQUIRE(tape.blasts.empty() && tape.clouds.size() == 1, "a hidden centre escaped");
+	if (!field.record(MAP.z, true))
+		return false;
+	TEST_REQUIRE(tape.blasts.empty(), "undiscovered centre sent with map reveal");
+	OABattleFrame frame{};
+	frame.blasts = &b;
+	frame.blastCount = 1;
+	GroundCamera camera{};
+	camera.level = 9;
+	b.seconds = .07f;
+	const auto fresh = battleEffects(frame, camera);
+	TEST_REQUIRE(sprites(fresh, GLOW).size() == 1, "missing flash");
+	TEST_REQUIRE(sprites(fresh, 5).size() == 1, "missing shockwave");
+	TEST_REQUIRE(sprites(fresh, FIRE).size() == 26, "missing rolling fire");
+	TEST_REQUIRE(!fresh.beams.empty(), "missing sparks");
+	b.seconds = .4f;
+	const auto later = battleEffects(frame, camera);
+	TEST_REQUIRE(sprites(later, SMOKE).size() == 22 && sprites(later, GLOW).empty(),
+	             "missing smoke or lingering flash");
+	b.look = OA_GAS;
+	const auto gas = battleEffects(frame, camera);
+	TEST_REQUIRE(gas.beams.empty() && gas.sprites.empty(), "gas must use its puff alone");
+	return true;
+}
+
+bool test_scorches()
+{
+	Field field;
+	auto &state = *field.state;
+	state.damage_types["DAMAGETYPE_TEST"] = mksp<DamageType>();
+	field.battle->addExplosion(state, {1, 1, 0}, {}, {&state, "DAMAGETYPE_TEST"}, 40, 10,
+	                           field.battle->currentPlayer, {});
+	settle(field, GAS[0], {.5f, 1.5f, .5f});
+	auto fire = settle(field, GAS[1], {2.5f, 1.5f, .5f});
+	state.hazard_types[fire->hazardType.id]->fire = true;
+	if (!field.record() || !field.record())
+		return false;
+	TEST_REQUIRE(tape.scorches.size() == 2,
+	             "expected one mark each for fire and blast, none for gas");
+	field.battle->hazards.clear();
+	field.battle->doodads.clear();
+	state.gameTime.addTicks(6 * TICKS_PER_SECOND);
+	if (!field.record())
+		return false;
+	TEST_REQUIRE(tape.blasts.empty() && tape.clouds.empty() && tape.scorches.size() == 2,
+	             "soot did not outlast its source");
+	OABattleFrame frame{};
+	frame.scorches = tape.scorches.data();
+	frame.scorchCount = 2;
+	GroundCamera camera{};
+	camera.level = 1;
+	const auto fx = battleEffects(frame, camera);
+	TEST_REQUIRE(fx.scorch.size() == 8 && fx.scorch[2] == 3 && fx.burn.size() == 4 &&
+	                 fx.burn[0] > 0 && fx.burn[1] == 0 && fx.sprites.empty() && fx.lights.empty(),
+	             "cold soot on the floor only");
+	field.know({1, 1, 0}, false);
+	if (!field.record())
+		return false;
+	TEST_REQUIRE(tape.scorches.size() == 1 && tape.scorches[0].position[0] == 60,
+	             "mark revealed hidden blast");
+	return true;
+}
+
+bool test_blast_room_and_cost()
+{
+	OABattleFrame frame{};
+	frame.size[0] = frame.size[1] = 3;
+	frame.size[2] = 2;
+	OABattlePart sides[] = {
+	    {1, 1, 1, OA_GROUND, 1}, {2, 1, 0, OA_LEFT_WALL, 1}, {1, 1, 0, OA_RIGHT_WALL, 1}};
+	frame.parts = sides;
+	frame.partCount = 3;
+	OABlast b{7, OA_LAUNCHER, {36, 36, 10}, 62, {1, .5f, .2f}, .25f};
+	frame.blasts = &b;
+	frame.blastCount = 1;
+	OALight lights[8]{};
+	frame.lights = lights;
+	frame.lightCount = 8;
+	GroundCamera camera{};
+	camera.level = 2;
+	camera.yaw = -.7;
+	const auto fx = battleEffects(frame, camera);
+	TEST_REQUIRE(!fx.sprites.empty(), "room hid the whole blast");
+	for (size_t i = 0; i < fx.sprites.size(); i += SPRITE)
+	{
+		const auto *s = fx.sprites.data() + i;
+		TEST_REQUIRE(s[0] < 48 && s[1] > 24 && s[2] < 20 && s[11] == 46 && s[12] == 26 &&
+		                 s[13] == 18,
+		             "a sprite crossed the wall or roof");
+	}
+	for (size_t i = 0; i < fx.beams.size(); i += BEAM)
+		for (int j : {0, 4})
+			TEST_REQUIRE(fx.beams[i + j] < 48 && fx.beams[i + j + 1] > 24 &&
+			                 fx.beams[i + j + 2] < 20,
+			             "spark escaped room");
+	frame.partCount = 0;
+	const auto open = battleEffects(frame, camera);
+	TEST_REQUIRE(open.sprites[13] > 1000 && open.beams.size() > fx.beams.size(),
+	             "opening a room did not release its sparks");
+	uint8_t known[18]{};
+	known[4] = known[5] = known[7] = known[1] = known[3] = 1;
+	frame.discovered = known;
+	const auto corner = battleEffects(frame, camera);
+	for (size_t i = 0; i < corner.sprites.size(); i += SPRITE)
+	{
+		const auto *s = corner.sprites.data() + i;
+		TEST_REQUIRE((s[0] >= 24 && s[0] < 48) || (s[1] >= 24 && s[1] < 48),
+		             "puff moved into an unknown corner");
+	}
+	frame.discovered = nullptr;
+	for (float age : {.07f, .4f})
+	{
+		b.seconds = age;
+		const auto full = battleEffects(frame, camera),
+		           less = battleEffects(frame, camera, EffectCost::LessSmoke),
+		           low = battleEffects(frame, camera, EffectCost::Low);
+		TEST_REQUIRE(full.lights.size() == 32 && less.lights.size() == 32 &&
+		                 low.lights.size() == 16,
+		             "wrong light budget");
+		TEST_REQUIRE(less.sprites == low.sprites && full.beams == low.beams,
+		             "light limit changed particle timing");
+		if (age < .1f)
+			TEST_REQUIRE(full.sprites == low.sprites && sprites(low, GLOW).size() == 1,
+			             "flash missing or retimed");
+		else
+			TEST_REQUIRE(sprites(low, SMOKE).size() < sprites(full, SMOKE).size() &&
+			                 sprites(low, FIRE).size() == sprites(full, FIRE).size(),
+			             "smoke must go first");
+	}
+	return true;
+}
+
 bool test_lone_impact_keeps_its_look()
 {
 	for (const bool crowded : {false, true})
@@ -897,6 +1120,40 @@ bool test_tracer_is_one_line()
 	return true;
 }
 
+bool test_firing_flash()
+{
+	OABattleUnit unit{};
+	unit.hasMuzzle = 1;
+	unit.muzzle[0] = 37;
+	unit.muzzle[1] = 28;
+	unit.muzzle[2] = 9;
+	OAShot shot = stretch(40, 50, 1);
+	shot.release.firer = 1;
+	OABattleFrame frame{};
+	frame.units = &unit;
+	frame.shots = &shot;
+	frame.unitCount = frame.shotCount = 1;
+	GroundCamera camera{};
+	camera.level = 1;
+	for (int hand : {OA_AT_EASE, OA_AIMING, OA_FIRING})
+	{
+		unit.hand = unit.nextHand = hand;
+		GroundFx fx;
+		battleShots(frame, camera, fx);
+		const auto flash = sprites(fx, 3);
+		TEST_REQUIRE(flash.size() == size_t(hand == OA_FIRING), "wrong muzzle flash for hand {0}",
+		             hand);
+		if (!flash.empty())
+			TEST_REQUIRE(std::equal(unit.muzzle, unit.muzzle + 3, flash.front()),
+			             "flash missed posed muzzle");
+	}
+	shot.seconds = .08f;
+	GroundFx late;
+	battleShots(frame, camera, late);
+	TEST_REQUIRE(sprites(late, 3).empty(), "the flash followed an old projectile");
+	return true;
+}
+
 // The same path that trims energy trails must keep a solid round short, even after
 // displacing it from the centre of the firer to the saved socket.
 bool test_round_from_muzzle()
@@ -1000,6 +1257,10 @@ int main(int argc, char **argv)
 	applyDeterministicTestConfig();
 	Framework fw("OpenApoc", false);
 	return runTestSuite({
+	    {"hit_shapes", test_hit_shapes},
+	    {"blast_room_and_cost", test_blast_room_and_cost},
+	    {"scorches", test_scorches},
+	    {"blast_layers", test_blast_layers},
 	    {"strategy_stops_orbit", test_strategy_stops_orbit},
 	    {"uploaded_coats", test_uploaded_coats},
 	    {"impacts_arrive_as_their_kind", test_impacts_arrive_as_their_kind},
@@ -1025,6 +1286,7 @@ int main(int argc, char **argv)
 	    {"shield_is_no_fire", test_shield_is_no_fire},
 	    {"empty_fireball_is_harmless", test_empty_fireball_is_harmless},
 	    {"tracer_is_one_line", test_tracer_is_one_line},
+	    {"firing_flash", test_firing_flash},
 	    {"round_from_muzzle", test_round_from_muzzle},
 	    {"smoke_is_no_fire", test_smoke_is_no_fire},
 	});

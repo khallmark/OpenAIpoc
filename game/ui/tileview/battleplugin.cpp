@@ -5,6 +5,7 @@
 #include "framework/renderer.h"
 #include "game/state/battle/battle.h"
 #include "game/state/battle/battledoor.h"
+#include "game/state/battle/battleexplosion.h"
 #include "game/state/battle/battlehazard.h"
 #include "game/state/battle/battleitem.h"
 #include "game/state/battle/battlemappart.h"
@@ -13,6 +14,7 @@
 #include "game/state/rules/aequipmenttype.h"
 #include "game/state/rules/battle/battleunitanimationpack.h"
 #include "game/state/rules/battle/battleunitimagepack.h"
+#include "game/state/rules/battle/damage.h"
 #include "game/state/rules/doodadtype.h"
 #include "game/state/shared/aequipment.h"
 #include "game/state/shared/agent.h"
@@ -170,11 +172,12 @@ up<BattlePlugin> BattlePlugin::load()
 	auto library = TilePlugin::open(path);
 	if (!library)
 		return nullptr;
-	auto entry = reinterpret_cast<decltype(&openapoc_battle_renderer_v3)>(
-	    SDL_LoadFunction(library, "openapoc_battle_renderer_v3"));
+	auto entry = reinterpret_cast<decltype(&openapoc_battle_renderer_v4)>(
+	    SDL_LoadFunction(library, "openapoc_battle_renderer_v4"));
 	// A module that draws only the city is fine.
 	if (!entry && (SDL_LoadFunction(library, "openapoc_battle_renderer_v1") ||
-	               SDL_LoadFunction(library, "openapoc_battle_renderer_v2")))
+	               SDL_LoadFunction(library, "openapoc_battle_renderer_v2") ||
+	               SDL_LoadFunction(library, "openapoc_battle_renderer_v3")))
 		LogWarning("The battle renderer in {0} is older than the game, using classic", path);
 	auto plugin = entry ? with(entry(), path) : nullptr;
 	if (!plugin)
@@ -186,12 +189,13 @@ up<BattlePlugin> BattlePlugin::load()
 	return plugin;
 }
 
-up<BattlePlugin> BattlePlugin::with(const OABattleRendererV3 *api, const UString &directory)
+up<BattlePlugin> BattlePlugin::with(const OABattleRendererV4 *api, const UString &directory)
 {
 	auto plugin = mkup<BattlePlugin>();
 	// The sizes catch a module built from another version of the header.
 	if (!api || api->frameSize != sizeof(OABattleFrame) || api->unitSize != sizeof(OABattleUnit) ||
-	    !api->create || !api->destroy || !api->scene ||
+	    api->blastSize != sizeof(OABlast) || api->cloudSize != sizeof(OACloud) ||
+	    api->shotSize != sizeof(OAShot) || !api->create || !api->destroy || !api->scene ||
 	    !(plugin->instance = api->create(directory.c_str())))
 	{
 		LogWarning("Cannot initialize battle renderer in {0}, using classic", directory);
@@ -296,13 +300,13 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	// Discovered tiles. The classic view paints the others black.
 	const auto found = battle.visibleTiles.find(battle.currentPlayer);
 	const auto *known = found == battle.visibleTiles.end() ? nullptr : &found->second;
-	const auto visible = [&](Vec3<float> at)
+	const auto visible = [&](Vec3<float> at, bool requireDiscovery = false)
 	{
 		const Vec3<int> t{int(std::floor(at.x)), int(std::floor(at.y)), int(std::floor(at.z))};
 		if (t.x < 0 || t.y < 0 || t.z < 0 || t.x >= map.x || t.y >= map.y || t.z >= map.z)
 			return false;
 		const auto i = (size_t(t.z) * map.y + t.y) * map.x + t.x;
-		return look.reveal || (known && i < known->size() && (*known)[i]);
+		return (!requireDiscovery && look.reveal) || (known && i < known->size() && (*known)[i]);
 	};
 	auto shown = [&](float z) { return z >= look.bottom && z < look.top; };
 	// Shots also show one storey higher, as in the classic view. Large aliens fire from there.
@@ -366,15 +370,43 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		const auto &part = identify(*type, type.id);
 		if (part.kind < 0)
 			continue;
-		OABreak o{b.id, part.kind, part.number, {}, {}, b.blast.has_value()};
+		OABreak o{b.id, part.kind, part.number, {}, {}, b.blast && visible(*b.blast, true)};
 		put(o.position, (b.position - Vec3<float>{.5f, .5f, 0}) * TEXELS);
-		if (b.blast)
+		if (o.blasted)
 			put(o.blast, (Vec3<float>(*b.blast) + .5f) * TEXELS);
 		breaks.push_back(o);
 	}
 
 	std::vector<OACloud> clouds;
 	const double seconds = state.gameTime.getTicks() / double(TICKS_PER_SECOND);
+	// The centre picture can outlive the simulation explosion, and the last puff
+	// can outlive both. Keep only presentation data, on the same game clock.
+	if (seconds < lastFrame || viewer != battle.currentPlayer.id || revealed != look.reveal)
+	{
+		bursts.clear();
+		scorches.clear();
+	}
+	revealed = look.reveal;
+	lastFrame = seconds;
+	viewer = battle.currentPlayer.id;
+	bursts.erase(std::remove_if(bursts.begin(), bursts.end(),
+	                            [&](const Burst &b) { return seconds - b.start > 5.37; }),
+	             bursts.end());
+	// One patch per tile, bounded by the ground shader's 48 marks. Only stationary
+	// fire leaves soot. A burning unit must not paint a trail as it moves.
+	auto scorch = [&](Vec3<float> at, float radius)
+	{
+		const auto p = glm::floor(at) * TEXELS + Vec3<float>{12, 12, 3};
+		for (auto &mark : scorches)
+			if (mark.position[0] == p.x && mark.position[1] == p.y && mark.position[2] == p.z)
+			{
+				mark.radius = std::max(mark.radius, radius);
+				return;
+			}
+		if (scorches.size() == 48)
+			scorches.erase(scorches.begin());
+		scorches.push_back({{p.x, p.y, p.z}, radius});
+	};
 	struct Lamp
 	{
 		OALight light;
@@ -586,6 +618,8 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		const float strength =
 		    fire ? h->getFirePower(state) / 75.f : float(h->value) / BattleHazard::MAX_VALUE;
 		OACloud cloud{};
+		if (fire)
+			scorch(h->position, 15);
 		cloud.kind = fire ? OA_FIRE : OA_SMOKE;
 		put(cloud.position, h->position * TEXELS);
 		cloud.radius = fire ? 11 + 5 * strength : 15;
@@ -630,6 +664,37 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		            left = float(d->lifetime - d->age);
 		const auto &id = d->type.id;
 		const auto &spread = d->explosionSpread;
+		if (spread && !visible(d->position, true))
+			continue;
+		if (spread && std::none_of(bursts.begin(), bursts.end(),
+		                           [&](const Burst &b) { return b.centre.lock() == d; }))
+		{
+			OABlast blast{};
+			blast.id = nextBlast++;
+			blast.look = isGas(*spread)                 ? OA_GAS
+			             : id == "DOODAD_25_DEVASTATOR" ? OA_VORTEX
+			             : id == "DOODAD_24_DISRUPTOR"  ? OA_DIMENSION
+			                                            : OA_LAUNCHER;
+			// Fire and ordinary payloads share a picture. Only infer fire if unambiguous.
+			if (blast.look == OA_LAUNCHER)
+				for (const auto &e : battle.explosions)
+					if (e->position == Vec3<int>(d->position) &&
+					    e->damageType->explosionDoodad.id == *spread)
+					{
+						if (e->damageType->effectType != DamageType::EffectType::Fire)
+						{
+							blast.look = OA_LAUNCHER;
+							break;
+						}
+						blast.look = OA_INCENDIARY;
+					}
+			put(blast.position, (d->position + .5f) * TEXELS);
+			blast.radius = blast.look == OA_DIMENSION ? 84 : blast.look == OA_VORTEX ? 72 : 62;
+			put(blast.color, blast.look == OA_DIMENSION ? Vec3<float>{.85f, .35f, 1} : flame);
+			if (blast.look != OA_GAS)
+				scorch(d->position, 24);
+			bursts.push_back({d, blast, seconds - d->age / double(TICKS_PER_SECOND)});
+		}
 		if (spread && isGas(*spread))
 		{
 			// A grenade of smoke or gas: no fire here, but the first puff of what it spreads,
@@ -649,12 +714,21 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		// An empty picture shows nothing and lights nothing.
 		if (radius <= 0)
 			continue;
+		if (spread)
+		{
+			shine(d->position + .5f, d->position + .5f, color * light, 112);
+			continue;
+		}
 		OACloud cloud{};
 		// The tiles of an explosion are one fireball, a hit stands alone.
-		cloud.kind = spread || id.rfind("DOODAD_BATTLE_EXPLOSION_", 0) == 0 ? OA_FIREBALL
-		             : id == "DOODAD_27_SHIELD"                             ? OA_SHIELD
-		             : id == "DOODAD_30_EXPLODING_PAYLOAD"                  ? OA_BLAST
-		                                                                    : OA_IMPACT;
+		cloud.kind = id.rfind("DOODAD_BATTLE_EXPLOSION_", 0) == 0 ? OA_FIREBALL
+		             : id == "DOODAD_26_STUN"                     ? OA_STUN
+		             : id == "DOODAD_28_ENZYME"                   ? OA_ENZYME
+		             : id == "DOODAD_25_DEVASTATOR"               ? OA_DEVASTATOR
+		             : id == "DOODAD_29_EXPLODING_TERRAIN"        ? OA_DUST
+		             : id == "DOODAD_27_SHIELD"                   ? OA_SHIELD
+		             : id == "DOODAD_30_EXPLODING_PAYLOAD"        ? OA_BLAST
+		                                                          : OA_IMPACT;
 		put(cloud.position, d->position * TEXELS);
 		// The classic view shows a texel along the ground as 1.41 pixels.
 		cloud.radius = radius / 1.41f;
@@ -663,7 +737,11 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		cloud.alpha = light;
 		cloud.seed = seed;
 		clouds.push_back(cloud);
+		if (cloud.kind == OA_DUST)
+			continue;
 		const bool blast = cloud.kind == OA_FIREBALL || cloud.kind == OA_BLAST;
+		if (blast)
+			scorch(d->position, 15);
 		shine(d->position, d->position, color * light * (1 - cloud.age),
 		      blast ? 30 + cloud.radius * 4 : 12 + cloud.radius * 2);
 	}
@@ -800,10 +878,16 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 			glow = colors.front();
 			parts = 1;
 		}
+		auto &firstPart = shots[shots.size() - parts];
+		// Unguided launcher ammunition also uses the beam simulation.
+		const auto &payload = shot->firingPayload;
+		if (payload.size() >= 8 && payload.compare(payload.size() - 8, 8, "_MISSILE") == 0)
+			firstPart.missile = payload.c_str();
+		else if (shot->type == Projectile::Type::Missile && payload.empty())
+			firstPart.missile = "AEQUIPMENTTYPE_HEAVY_LAUNCHER_HE_MISSILE";
 		if (!clipped)
 		{
 			// Give adjoining stretches the same displacement at their shared endpoint.
-			auto &firstPart = shots[shots.size() - parts];
 			launch(firstPart);
 			for (int i = 1; i < parts; i++)
 				shots[shots.size() - parts + i].release = firstPart.release;
@@ -849,16 +933,39 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	frame.unitCount = int(units.size());
 	frame.items = items.data();
 	frame.itemCount = int(items.size());
+	std::vector<OABlast> blasts;
+	for (auto &b : bursts)
+	{
+		const auto &p = b.blast.position;
+		Vec3<float> at = Vec3<float>{p[0], p[1], p[2]} / TEXELS;
+		if (!shown(at.z) || !visible(at, true))
+			continue;
+		b.blast.seconds = float(seconds - b.start);
+		blasts.push_back(b.blast);
+	}
+	std::vector<OAScorch> marks;
+	for (const auto &mark : scorches)
+	{
+		const auto &p = mark.position;
+		const auto at = Vec3<float>{p[0], p[1], p[2]} / TEXELS;
+		if (visible(at, true) && shown(at.z))
+			marks.push_back(mark);
+	}
+	frame.scorches = marks.data();
+	frame.scorchCount = int(marks.size());
+	frame.blasts = blasts.data();
+	frame.blastCount = int(blasts.size());
 	frame.clouds = clouds.data();
 	frame.cloudCount = int(clouds.size());
 	frame.shots = shots.data();
 	frame.shotCount = int(shots.size());
-	// Only the module knows the posed muzzle. Give it the same discovery check for
-	// the displaced path, without sending anything about the contents of a tile.
+	// The module displaces shots from posed muzzles and rolls clouds away from
+	// their centres. Give it the same discovery check for those paths.
 	std::vector<uint8_t> discovered;
 	if (!look.reveal && known &&
-	    std::any_of(shots.begin(), shots.end(),
-	                [](const OAShot &s) { return s.release.firer || s.release.tipKnown; }))
+	    (!blasts.empty() || !clouds.empty() ||
+	     std::any_of(shots.begin(), shots.end(),
+	                 [](const OAShot &s) { return s.release.firer || s.release.tipKnown; })))
 	{
 		discovered.assign(known->begin(), known->end());
 		discovered.resize(size_t(map.x) * map.y * map.z);

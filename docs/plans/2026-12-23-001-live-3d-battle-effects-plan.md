@@ -1,8 +1,27 @@
 # Plan: finish weapon, fire and smoke effects in the live 3D battle
 
-Status: steps 8a and 8b are done on `khallmark/live3d-battle-effects`, with
-`tests/test_battle_effects.cpp` and before and after captures of the same battle moments. Steps 8c
-to 8g wait for the owner's approval.
+## Status on 2026-12-26
+
+Steps 8a and 8b were already in place. The following changes are local to
+`khallmark/battle-effects-finish`. The native battle still needs a graphics check.
+
+| Step | Implementation and checks |
+| --- | --- |
+| 8c | Each discovered explosion centre gets one timed `OABlast`. Spread tiles stay independent. Gas still makes a puff without a flash. The preview and battle share `Blast::emit` and `Blast::sample`. Removing any of the five layers failed its test. The v4 interface checks frame, unit, blast, cloud and shot sizes. |
+| 8d | The shield keeps its bright rim. Stun uses an arc, enzyme uses drops, and the Devastator has a solid core and expanding ring. Broken terrain raises dust. Rebuild the model pack with `uv run tools/bake_battle_models.py MOD_FOLDER/battle/models.dat` for the new meshes. |
+| 8e | The existing posed muzzle flashes only during `OA_FIRING`. The existing solid rounds and coloured stretches remain. A missile model follows the visible head and the trail begins at the exhaust. |
+| 8g | Solid floor and wall planes limit sprites and sparks. `LIVE3D_LOW_FX=1` thins smoke, and `LIVE3D_LOW_FX=2` also reduces the light limit from eight to four. Unset gives full effects. CPU bounds and timing checks pass. The covered and uncovered pixel comparisons still need GLES3. |
+| 8f | Scorch marks only. Up to 48 tiles retain soot from visible blasts and stationary fires for the current view. Marks are not saved. Flames, coals and embers wait for pull request #548. |
+
+`test_battle_effects` passed. The module exported v4 with matching sizes. The Mac sandbox
+could not create an EGL context, so `test_tile_renderer` stopped in the city check before
+drawing the battle. No game was launched. The preview's native effect buffers matched the
+pre-change buffers byte for byte at sampled times on maps 02, 15, 19, 27 and 53.
+`tools/check_ground_fx.mjs` passed for 02, 27 and 53. It reported the same count
+differences on 15 and 19 before and after the refactor. This comparison used the timeline
+code without a graphics context.
+
+## Original findings and proposed work
 
 The live 3D battle already draws shots, blasts, fire and smoke, and holds them to the
 game's clock. Three faults change what a player can read, so fix those first:
@@ -29,7 +48,7 @@ Those commands, the trial and the capture scripts are on the branch `live3d-effe
 is not for merging. The later `develop` commit `55c1356e7` changes none of the effect code
 described here.
 
-| Effect | Classic | Live 3D today | Seen or read |
+| Effect | Classic | Live 3D at the original check | Seen or read |
 | --- | --- | --- | --- |
 | Bullet, laser, plasma, disruptor, Devastator impact | A picture for each | One soft blob, tinted and sized from the picture | Seen |
 | Shield hit | Blue crackling arcs | Blue blob | Seen |
@@ -167,16 +186,11 @@ flash or the weapon's timing.
 | `live3d/people.cpp`, `bake_battle_models.py` | The model detail (LOD) thread |
 | `groundfx.cpp` and the viewers' effects | Whoever takes step 8 |
 
-## Not verified
+## Remaining checks and decisions
 
-- Real graphics hardware, macOS and phones. Every picture and timing came from a software GPU.
-- Fights with a shielded target. The shield hit was placed by a test command.
-- Burning units, and anything drawn through a wall or floor in the live game. By the code,
-  `addSprite()` in `people.cpp` treats every wall as infinitely far away.
-- Whether 3D changes the outcome of a battle. This work did not repeat that comparison.
-
-## Decisions
-
-1. Approve step 8a.
-2. Choose how thick smoke should be in 3D. Recommended: as thick as Classic, with units still
-   drawn through it. The alternative is to keep it thin, as now.
+- Run `test_tile_renderer` with GLES3. Check the roof, walls, scorch marks, impact meshes
+  and missile in the live view. The room bounds treat stationary wall parts as full planes.
+  Check partial walls and doorways in particular.
+- Compare the hit shapes side by side with Classic, including a real shield hit. Check
+  performance on hardware. The timings above predate this work.
+- Choose the fire design in pull request #548 before finishing the rest of 8f.

@@ -17,6 +17,7 @@ class Battle;
 class BattleUnit;
 class CityCamera;
 class GameState;
+class Doodad;
 class Image;
 class Palette;
 class Renderer;
@@ -44,7 +45,7 @@ class BattlePlugin
 	static up<BattlePlugin> load();
 	// The same for a renderer that is already in memory, such as a test's. Null when it does
 	// not fit this version of battlerenderer.h.
-	static up<BattlePlugin> with(const OABattleRendererV3 *api, const UString &directory);
+	static up<BattlePlugin> with(const OABattleRendererV4 *api, const UString &directory);
 	~BattlePlugin();
 	// Draw the battle through this camera, or return false and draw nothing.
 	bool scene(Renderer &r, GameState &state, Vec2<int> size, const CityCamera &camera,
@@ -54,7 +55,7 @@ class BattlePlugin
 
   private:
 	void *library = nullptr, *instance = nullptr;
-	const OABattleRendererV3 *api = nullptr;
+	const OABattleRendererV4 *api = nullptr;
 
 	struct Part
 	{
@@ -68,6 +69,18 @@ class BattlePlugin
 	uint64_t partsRevision = 0;
 	bool failed = false;
 	SceneRetry retry;
+	struct Burst
+	{
+		wp<Doodad> centre;
+		OABlast blast;
+		double start;
+	};
+	std::vector<Burst> bursts;
+	uint64_t nextBlast = 1;
+	double lastFrame = -1;
+	UString viewer;
+	bool revealed = false;
+	std::vector<OAScorch> scorches;
 
 	// What a picture's opaque pixels look like together.
 	struct Hue
