@@ -248,6 +248,30 @@ static bool checkScene(const char *path)
 		             "Expected the red model above its position: {0} {1} {2}", red[0], red[1],
 		             red[2]);
 		const int noon = sum(20, 60);
+		// The hull centre is four library units above its pivot. Keep the camera and
+		// position fixed so a cached full-size frame cannot pass for a crossing.
+		{
+			auto ship = object;
+			ship.position[2] = 40;
+			ship.shadow = -1;
+			ship.mountCount = -1;
+			frame.objects = &ship;
+			const auto sizeAt = [&](int direction, float seconds)
+			{
+				ship.crossing = direction;
+				ship.crossed = seconds;
+				if (!api->scene(view.get(), &frame, &image) || ship.drawn != OA_DRAWN_MODEL)
+					return -1.f;
+				return (ship.drawCenter[2] - ship.position[2]) / (4 * std::sqrt(1.5f));
+			};
+			for (int way : {-1, 1})
+				TEST_REQUIRE(std::abs(sizeAt(way, 0) - .15625f) < .001f &&
+				                 std::abs(sizeAt(way, .2f) - .5f) < .001f &&
+				                 std::abs(sizeAt(way, .6f) - 1) < .001f,
+				             "Ship size must follow the gate curve in both directions");
+			TEST_REQUIRE(std::abs(sizeAt(0, 0) - 1) < .001f, "Ordinary ships stay full size");
+			frame.objects = &object;
+		}
 		{
 			OAWalker walker{};
 			auto actor = object;

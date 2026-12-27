@@ -51,6 +51,10 @@ class Doodad : public std::enable_shared_from_this<Doodad>
 	// Only the initial picture of a battle explosion has a spread (possibly an empty ID).
 	// Presentation only. After loading, the renderer uses the saved picture's own type.
 	std::optional<UString> explosionSpread;
+
+	// Last transit for the dimension gate animation only; not saved.
+	uint64_t crossedAt = 0;
+	int crossing = 0; // 1 out, -1 in
 };
 
 } // namespace OpenApoc

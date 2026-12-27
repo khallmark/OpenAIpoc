@@ -9,6 +9,7 @@
 #include "library/strings.h"
 #include "library/vec.h"
 #include <list>
+#include <optional>
 
 // Uncomment to allow projectiles to shoot down friendly projectiles
 // #define DEBUG_ALLOW_PROJECTILE_ON_PROJECTILE_FRIENDLY_FIRE
@@ -347,6 +348,8 @@ class Vehicle : public StateObject<Vehicle>,
 	// Set by CityView before each step; not saved.
 	Vec3<float> stepStartPosition = {0, 0, 0};
 	bool hasStepStart = false;
+	// A gate transit can fit between two draws. Keep the exit for the animation only, not saves.
+	std::optional<uint64_t> gateExit;
 	// No road from here to where it is going: removed at the end of this mission step; not saved.
 	bool stranded = false;
 

@@ -477,14 +477,17 @@ static glm::mat4 hullPose(const OASceneObject &object, float lowest, const Groun
 		else if (here)
 			floor.z = under = *here;
 	}
+	// portalShip in portals.js: the flash meets the hull a fifth of a second
+	// from the middle. Scale about the craft's pivot, including its fittings.
+	const float size = object.crossing ? glm::smoothstep(-.2f, .6f, object.crossed) : 1.f;
 	if (under >= 0)
-		z = std::max(object.road ? 0.f : z, under + .4f - lowest * r);
+		z = std::max(object.road ? 0.f : z, under + .4f - lowest * r * size);
 	const float b = cos(pitch), t = sin(pitch);
 	const glm::mat4 place(u * c - v * s * t, v * c + u * s * t, -s * b * r, 0, //
 	                      u * s + v * c * t, v * s - u * c * t, c * b * r, 0,  //
 	                      -v * b, u * b, t * r, 0,                             //
 	                      object.position[0], object.position[1], z, 1);
-	return place;
+	return size == 1 ? place : glm::scale(place, glm::vec3(size));
 }
 
 // Aim in socket space: this also removes the city's unequal vertical scale and the
