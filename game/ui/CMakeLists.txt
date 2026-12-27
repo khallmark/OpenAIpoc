@@ -319,7 +319,7 @@ if(CITY_RENDERER_JS)
 			target_include_directories(OpenApoc_Live3d PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/live3d"
 				"${CMAKE_CURRENT_BINARY_DIR}")
 			target_compile_definitions(OpenApoc_Live3d PRIVATE CITY_GLES)
-			target_link_libraries(OpenApoc_Live3d PRIVATE OpenApoc_Library OpenApoc_Miniz
+			target_link_libraries(OpenApoc_Live3d PRIVATE OpenApoc_Library OpenApoc_Miniz OpenApoc_LibLodepng
 				Threads::Threads OpenGL::GLES3 OpenGL::EGL SDL2::SDL2)
 			set_target_properties(OpenApoc_Live3d PROPERTIES OUTPUT_NAME tiles PREFIX ""
 				LIBRARY_OUTPUT_DIRECTORY "$<1:${live3d_dir}>")
@@ -327,7 +327,12 @@ if(CITY_RENDERER_JS)
 			# The viewer's scene of the Alien Dimension. The game has no copy of its own.
 			configure_file("${city_dir}/scenes/city-alien.bin" "${live3d_dir}/city-alien.bin" COPYONLY)
 			# Old Toronto around the city, from tools/bake_toronto.py.
-			configure_file("${city_dir}/scenes/toronto.bin" "${live3d_dir}/toronto.bin" COPYONLY)
+			file(GLOB toronto_models CONFIGURE_DEPENDS "${city_dir}/models/toronto/*.glb")
+			add_custom_command(OUTPUT "${live3d_dir}/toronto.bin"
+				COMMAND ${CITY_NODE} "${city_dir}/toronto-sites.mjs" "${live3d_dir}/toronto.bin"
+				DEPENDS "${city_dir}/scenes/toronto.bin" "${city_dir}/toronto-sites.mjs"
+					"${city_dir}/toronto-models.js" "${city_dir}/ruins.js" ${toronto_models} VERBATIM)
+			target_sources(OpenApoc_Live3d PRIVATE "${live3d_dir}/toronto.bin")
 			# The live battle, from the ground viewer's renderer.
 			file(GLOB ground_inputs CONFIGURE_DEPENDS "${city_dir}/ground/*.js")
 			set(battle_baker "${CMAKE_SOURCE_DIR}/tools/bake_battle_shaders.mjs")

@@ -915,6 +915,22 @@ static bool checkScene(const char *path)
 		};
 		const auto whole = draw(view.get());
 		Vec3<float> at;
+		// A hit through the station lobby or stadium arcade opens that bay all the way
+		// through. Adjacent bays must still stop a shot, including after a save reload.
+		const auto bays = [&](void *scene, float x, float y, float end, bool intact)
+		{
+			return strike(scene, {x, y, 32}, {x, end, 32}, 0, at) ==
+			           (intact ? OA_STRUCK_RUIN : OA_STRUCK_NOTHING) &&
+			       strike(scene, {x + 60, y, 32}, {x + 60, end, 32}, 0, at) == OA_STRUCK_RUIN;
+		};
+		for (auto bay : {Vec3<float>{1625, 3201, 3310}, Vec3<float>{316, 3820, 3600}})
+		{
+			TEST_REQUIRE(bays(view.get(), bay.x, bay.y, bay.z, true), "Missing intact bay");
+			TEST_REQUIRE(strike(view.get(), {bay.x, bay.y, 32}, {bay.x, bay.z, 32}, 45, at) ==
+			                 OA_STRUCK_COLLAPSE,
+			             "The bay must lose its supported sections");
+			TEST_REQUIRE(bays(view.get(), bay.x, bay.y, bay.z, false), "Wrong bay removed");
+		}
 		TEST_REQUIRE(strike(view.get(), {top.x, top.y, top.z + 60}, {0, top.y, top.z + 60}, 80,
 		                    at) == OA_STRUCK_NOTHING &&
 		                 height(view.get(), top.x, top.y) == top.z,
@@ -940,6 +956,9 @@ static bool checkScene(const char *path)
 		frame.ruinHitCount = int(hits.size());
 		auto later = create();
 		TEST_REQUIRE(later && waitForScene(later.get()), "Expected the city among broken ruins");
+		TEST_REQUIRE(bays(later.get(), 1625, 3201, 3310, false) &&
+		                 bays(later.get(), 316, 3820, 3600, false),
+		             "Reload changed which bays stand");
 		for (float y = top.y - 200; y <= top.y + 200; y += 5)
 			for (float x = top.x - 200; x <= top.x + 200; x += 5)
 				TEST_REQUIRE(height(view.get(), x, y) == height(later.get(), x, y),

@@ -23,6 +23,24 @@ class Toronto
 		uint8_t kind;          // see ruin() in wasteland.js
 		int16_t along, across; // for the paint of a road, track or train, in sixteenths
 	};
+	struct Section
+	{
+		uint32_t first, count, strength;
+		Vec3<float> low, high;
+		std::vector<uint32_t> supports;
+		bool gone = false;
+		double since = -1, drop = 0;
+	};
+	struct Landmark
+	{
+		std::vector<std::array<float, 6>> vertices; // as Vertex, without rounding
+		std::vector<uint32_t> indices;
+		std::vector<Section> sections;
+		std::vector<uint8_t> pixels;
+		unsigned width, height;
+		Vec3<float> point(size_t index) const;
+	};
+	std::vector<Landmark> landmarks;
 	// Ruins that stand together, for leaving out what is not in the picture. Four vertices make
 	// a surface.
 	struct Block
@@ -32,6 +50,7 @@ class Toronto
 		// Where the walls that face east, west, south and north start and end. What comes before
 		// shows from every side.
 		std::array<int, 5> walls;
+		int landmark = -1;
 		double drop = 0;      // how far it has come down, for what is falling
 		uint64_t version = 0; // another number when the vertices are others
 
@@ -51,6 +70,8 @@ class Toronto
 	std::vector<Block> blocks; // what is falling comes last
 	int standing = 0;          // how many are not
 	int strikes = 0;           // how many hits they have taken
+	int fractures = 0;         // hits that changed landmark shadows
+	bool moved = false;        // a section moved or landed in the latest frame
 
 	// `open` has 1 for each of the city's 100x100 tiles that lies bare. Ruins stand only there.
 	// The hits are those that the ruins took before.
@@ -65,9 +86,8 @@ class Toronto
 	};
 	// The first thing on the way from one place to another, and where.
 	Struck trace(Vec3<float> from, Vec3<float> to, Vec3<float> &at) const;
-	// Break what is around a hit. What then has too little left to stand on comes down. Returns how
-	// many cells did. The blocks change later, see advance().
-	int strike(const Hit &hit);
+	// True when a section lost its support or enough cells fell to raise dust.
+	bool strike(const Hit &hit);
 	// Let what is loose fall until this time in seconds, and take over the blocks that are ready.
 	// Returns whether the picture changes.
 	bool advance(double seconds);
@@ -115,6 +135,7 @@ class Toronto
 	std::vector<int> dirty;                // blocks to build again
 	std::vector<Loose> loose;              // what came down since the last were built
 	uint64_t versions = 0;
+	double now = 0;
 
 	void cut(const std::vector<uint8_t> &open);
 	uint8_t *state(int level, Cell cell);

@@ -80,7 +80,7 @@ void main(){
  vec3 normal=outside==1?vec3(0.,0.,1.):normalize(cross(dFdy(reach),dFdx(reach)));
  float pixel=length(fwidth(world.xy))*.7;
  // The windows of a wall sit at its direction times its place on the map, so round off the noise.
- vec3 paint=outside==1?wasteland(world.xy,pixel):ruin(round(normal*128.)/128.,max(length(fwidth(world))*.6,.001))*(tile.z<1.5?1.42:tile.z<3.5?1.18:1.);
+ vec3 paint=outside==1?wasteland(world.xy,pixel):tile.z==12.?texture(toronto,uv).rgb:ruin(round(normal*128.)/128.,max(length(fwidth(world))*.6,.001))*(tile.z<1.5?1.42:tile.z<3.5?1.18:1.);
  if(dusk)paint*=vec3(.68,.6,.82);
  color=vec4(fog(shade(paint,normal,outside==2&&tile.z<3.5?mix(.55,1.5,open):1.)),1.);
 }`;
@@ -250,7 +250,7 @@ function meetSolids(solids,from,to){
 
 // What shots do to the ruins. ruins.js works it out in a worker, on the game's own cells, and sends
 // back the surfaces of each block that changed. They then stand in for the group of that block.
-function torontoDamage(layers,lines){
+function torontoDamage(layers,lines,models,fracture){
  const blocks=new Map(),added={groups:[]},own=new Set(),falls=[],landing=[],puffs=[],shaded=[],cut=[];
  const order=gl.createBuffer();
  let room=0,worker,retry=0,round=0,kept=[],staged=[],sent=[],standing=lines,solids;
@@ -262,7 +262,8 @@ function torontoDamage(layers,lines){
  }
  for(const {groups} of layers)for(const group of groups)if(group.solids)blocks.set(String(group.block??blockOf(group)),group);
  layers.push(added);
- function publish(){solids=[...standing,...layers.flatMap(({groups})=>groups.flatMap(group=>group.solids??[]))]}
+ function publish(){solids=[...standing,...layers.flatMap(({groups})=>groups.flatMap(group=>group.solids??[])),
+  ...models.flatMap(m=>m.sections.filter(s=>!s.gone).map(s=>s.solid))]}
  publish();
  // Draw once more, also when a flight is paused.
  function show(){if(!flying)update();else if(paused&&!keys.size)refreshFlight()}
@@ -331,8 +332,9 @@ function torontoDamage(layers,lines){
  }
  function mend(){
   round++;
+  for(const {sections} of models)for(const s of sections){s.gone=false;s.hits=0;delete s.fall}
   for(const group of own){release(group.own);delete group.own;Object.assign(group,group.whole)}
-  for(const {group,...piece} of falls)release(piece);
+  for(const piece of falls)if(!piece.section)release(piece);
   for(const [layer,i] of cut){gl.bindVertexArray(layer.vao);gl.bufferSubData(gl.ELEMENT_ARRAY_BUFFER,4*i,layer.indices.subarray(i,i+6))}
   gl.bindVertexArray(null);
   // More than castRuins() does one by one.
@@ -379,10 +381,22 @@ function torontoDamage(layers,lines){
   if(!next.length)return;
   if(worker)strike(next,past);else wake(past?all.length:all.length-next.length);
   next.forEach(cutLines);
+  for(const hit of next)for(const model of models){
+   const lost=fracture(model.sections,hit);
+   if(!lost.length)continue;
+   shaded.push(model);
+   if(past)continue;
+   const since=performance.now()/1000;
+   for(const section of lost){
+    section.fall={since,section,height:section.solid.high[2]-16,drop:0};
+    falls.push(section.fall);
+   }
+   puffs.push({at:hit.at,radius:Math.min(45,5+.22*hit.power),since,seed:sent.length});
+  }
   publish();
  }
  return {
-  own,falls,shaded,wake,
+  own,falls,shaded,wake,models,
   get solids(){return solids},
   get hits(){return sent.length},
   /** The first thing on the way: a mesh of `solids`, or the bare land without one. Null if none. */
@@ -405,7 +419,7 @@ function torontoDamage(layers,lines){
    for(let i=falls.length;i-->0;){
     const piece=falls[i];
     piece.drop=75*(now-piece.since)**2;
-    if(piece.drop>piece.height){release(piece);falls.splice(i,1)}
+    if(piece.drop>piece.height){if(piece.section)delete piece.section.fall;else release(piece);falls.splice(i,1)}
    }
    if(settleRubble(now))publish();
    while(puffs.length&&now-puffs[0].since>9)puffs.shift();
@@ -427,15 +441,68 @@ function torontoDamage(layers,lines){
 }
 
 async function loadToronto(){
- const [{MeshoptDecoder:decoder},paint]=await Promise.all([import('./models/vendor/meshopt_decoder.js'),import('./wasteland.js')]);
+ const [{MeshoptDecoder:decoder},paint,{sites,landmark,fracture,replacedRail},{areaOf,solidsOf}]=await Promise.all([
+  import('./models/vendor/meshopt_decoder.js'),import('./wasteland.js'),import('./toronto-models.js'),import('./ruins.js')]);
  await decoder.ready;
- const packs=await Promise.all(['shared',`map-${number}`].map(name=>readToronto(`models/toronto/${name}.glb`,decoder)));
+ async function load(file){
+  const response=await fetch(`models/toronto/${file}`);
+  if(!response.ok)throw Error(`${file}: ${response.status}`);
+  return response;
+ }
+ const [packs,patch,loaded]=await Promise.all([
+  Promise.all(['shared',`map-${number}`].map(name=>readToronto(`models/toronto/${name}.glb`,decoder))),
+  load(`sites-${number}.bin`).then(r=>new Response(r.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()),
+  Promise.all(Object.keys(sites).map(async name=>{
+   try{
+    const model=landmark(await (await load(`${name}.glb`)).arrayBuffer(),name);
+    model.image=await createImageBitmap(new Blob([model.png],{type:'image/png'}),{colorSpaceConversion:'none'});
+    return model;
+   }catch(error){console.warn(`Cannot load Toronto ${name}`,error);return null}
+  }))]);
  const layers=packs.flatMap(pack=>pack.layers),{image}=packs[0];
+ for(const {corners,stride,indices,groups} of layers)if(stride===12){
+  const raw=new Int16Array(corners.buffer);
+  for(const group of groups)for(const part of group.parts){
+   if(part.part!=='rail bed'&&part.part!=='train')continue;
+   let end=part.first;
+   for(let i=end;i<part.first+part.n;i+=6){
+    const v=indices[i]&~3;
+    const centre=k=>1600+(raw[k]+raw[k+6]+raw[k+12]+raw[k+18])/16;
+    if(replacedRail(corners[v*12+7],raw[v*6+4],centre(v*6),centre(v*6+1)))continue;
+    indices.copyWithin(end,i,i+6);end+=6;
+   }
+   indices.fill(0,end,part.first+part.n);part.n=end-part.first;
+  }
+ }
+ const models=loaded.filter(Boolean);
+ for(let at=0;at<patch.byteLength;){
+  const block=new Int32Array(patch,at,3),chunks=new Uint32Array(patch,at+12,33);
+  const corners=new Int16Array(patch,at+144,chunks[32]*16);at+=144+corners.byteLength;
+  for(const layer of layers)for(const group of layer.groups)if(String(group.block)===String(block)){
+   group.replaced=true;group.parts=[];
+  }
+  const indices=new Uint32Array(chunks[32]*6);
+  for(let i=0;i<chunks[32];i++)indices.set([4*i,4*i+1,4*i+2,4*i,4*i+2,4*i+3],6*i);
+  layers.push({corners,indices,stride:8,groups:[{...areaOf(corners),block,solids:solidsOf({corners,chunks}),first:0,n:indices.length,parts:[]}]});
+ }
  const [land,veil,veilDepth,shadow,dry]=Object.values(torontoShaders(paint)).map(([vertex,fragment])=>{
   const shader=link(vertex,fragment),places=new Map();
   return {shader,at:name=>places.has(name)?places.get(name):places.set(name,gl.getUniformLocation(shader,name)).get(name)};
  });
  const unit=gl.getParameter(gl.ACTIVE_TEXTURE);
+ for(const model of models){
+  const {sections,vertices,indices,image}=model;
+  const [x,y]=sites[model.name];
+  const radius=Math.max(...sections.map(({solid:{low,high}})=>Math.hypot(Math.max(x-low[0],high[0]-x),Math.max(y-low[1],high[1]-y))));
+  Object.assign(model,{x,y,radius,high:Math.max(...sections.map(s=>s.solid.high[2])),parts:[],texture:texture(8)});
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,image);image.close();
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.generateMipmap(gl.TEXTURE_2D);
+  model.vao=gl.createVertexArray();gl.bindVertexArray(model.vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);
+  gl.enableVertexAttribArray(2);gl.vertexAttribPointer(2,2,gl.FLOAT,false,24,16);
+ }
  for(const layer of layers){
   layer.vao=gl.createVertexArray();gl.bindVertexArray(layer.vao);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,layer.corners,gl.STATIC_DRAW);
@@ -513,7 +580,7 @@ async function loadToronto(){
    let first=-1,end;
    const flush=()=>{if(first>=0){gl.drawElements(gl.TRIANGLES,end-first,gl.UNSIGNED_INT,first*4);triangles+=(end-first)/3}first=-1};
    for(const group of groups){
-    if(group.own||!shown(group)){flush();continue}
+    if(group.replaced||group.own||!shown(group)){flush();continue}
     if(first<0)first=group.first;
     end=group.first+group.n;
    }
@@ -523,10 +590,24 @@ async function loadToronto(){
    gl.bindVertexArray(group.own.array);gl.drawElements(gl.TRIANGLES,6*group.own.n,gl.UNSIGNED_INT,0);triangles+=2*group.own.n;
   }
   if(sunk&&damage.falls.length){
-   for(const {array,n,group,drop} of damage.falls)if(shown(group)){
+   for(const {array,n,group,drop} of damage.falls)if(group&&shown(group)){
     gl.uniform1f(sunk,drop);gl.bindVertexArray(array);gl.drawElements(gl.TRIANGLES,6*n,gl.UNSIGNED_INT,0);triangles+=2*n;
    }
    gl.uniform1f(sunk,0);
+  }
+  for(const model of models)if(shown(model)){
+   gl.bindVertexArray(model.vao);gl.vertexAttrib2f(1,255,12);
+   gl.activeTexture(gl.TEXTURE8);gl.bindTexture(gl.TEXTURE_2D,model.texture);
+   let first=0,end=0,drop=0;
+   const flush=()=>{if(end>first){if(sunk)gl.uniform1f(sunk,drop);gl.drawElements(gl.TRIANGLES,end-first,gl.UNSIGNED_INT,4*first);triangles+=(end-first)/3}};
+   for(const s of model.sections){
+    if(s.gone&&!(sunk&&s.fall))continue;
+    const down=s.fall?.drop??0;
+    if(s.first!==end||down!==drop){flush();first=s.first;drop=down}
+    end=s.first+s.n;
+   }
+   flush();if(sunk)gl.uniform1f(sunk,0);
+   gl.bindTexture(gl.TEXTURE_2D,oldMap);gl.activeTexture(gl.TEXTURE0);
   }
   return triangles;
  }
@@ -588,7 +669,8 @@ async function loadToronto(){
  }
  // Publish the drawing and collision geometry together. Flight may already
  // be running, so keep mesh preparation out of the first motion step.
- const damage=torontoDamage(layers,await torontoSolids(layers));
+ layers.push({groups:models});
+ const damage=torontoDamage(layers,await torontoSolids(layers),models,fracture);
  return {
   damage,drawn:0,
   get solids(){return damage.solids},
