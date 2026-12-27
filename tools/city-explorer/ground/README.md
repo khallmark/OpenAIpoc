@@ -339,7 +339,8 @@ their tiles, up to one step past the edge, so the kind has `over:2`. Those on ra
 `08F74` and `08F76` to `08F78` are part of the slope and stay with it. For the game,
 `live.mjs` makes the model the shape of the wall itself. A railing that stands draws the
 simpler levels of its model as any prop does, by the same rule, and one that falls keeps the
-full shape.
+full shape. The panels in `group-braced-panels.js` fill the whole wall and use `mirrored`
+for left walls.
 
 The same `fence:true` replaces a ground sprite, such as those of the mound in
 `group-alien-mound.js`. Keep such a model close to the heights of the collision mask,
