@@ -872,6 +872,8 @@ bool test_scorches()
 		return false;
 	TEST_REQUIRE(tape.scorches.size() == 2,
 	             "expected one mark each for fire and blast, none for gas");
+	TEST_REQUIRE(tape.scorches[0].radius > 24 && tape.scorches[1].radius > 24,
+	             "soot of neighbouring tiles must run together");
 	field.battle->hazards.clear();
 	field.battle->doodads.clear();
 	state.gameTime.addTicks(6 * TICKS_PER_SECOND);

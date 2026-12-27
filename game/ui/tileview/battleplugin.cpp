@@ -392,8 +392,9 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	bursts.erase(std::remove_if(bursts.begin(), bursts.end(),
 	                            [&](const Burst &b) { return seconds - b.start > 5.37; }),
 	             bursts.end());
-	// One patch per tile, bounded by the ground shader's 48 marks. Only stationary
-	// fire leaves soot. A burning unit must not paint a trail as it moves.
+	// The ground shader holds 48 marks. Each reaches past its tile, so that neighbours run
+	// together into one patch; walls stop them there. Only stationary fire leaves soot. A
+	// burning unit must not paint a trail as it moves.
 	auto scorch = [&](Vec3<float> at, float radius)
 	{
 		const auto p = glm::floor(at) * TEXELS + Vec3<float>{12, 12, 3};
@@ -619,7 +620,7 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		    fire ? h->getFirePower(state) / 75.f : float(h->value) / BattleHazard::MAX_VALUE;
 		OACloud cloud{};
 		if (fire)
-			scorch(h->position, 15);
+			scorch(h->position, 28);
 		cloud.kind = fire ? OA_FIRE : OA_SMOKE;
 		put(cloud.position, h->position * TEXELS);
 		cloud.radius = fire ? 11 + 5 * strength : 15;
@@ -692,7 +693,7 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 			blast.radius = blast.look == OA_DIMENSION ? 84 : blast.look == OA_VORTEX ? 72 : 62;
 			put(blast.color, blast.look == OA_DIMENSION ? Vec3<float>{.85f, .35f, 1} : flame);
 			if (blast.look != OA_GAS)
-				scorch(d->position, 24);
+				scorch(d->position, 38);
 			bursts.push_back({d, blast, seconds - d->age / double(TICKS_PER_SECOND)});
 		}
 		if (spread && isGas(*spread))
@@ -740,8 +741,9 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		if (cloud.kind == OA_DUST)
 			continue;
 		const bool blast = cloud.kind == OA_FIREBALL || cloud.kind == OA_BLAST;
-		if (blast)
-			scorch(d->position, 15);
+		// Every second tile, like the black fields of a chessboard, is enough for a closed patch.
+		if (blast && (int(d->position.x) + int(d->position.y)) % 2 == 0)
+			scorch(d->position, 38);
 		shine(d->position, d->position, color * light * (1 - cloud.age),
 		      blast ? 30 + cloud.radius * 4 : 12 + cloud.radius * 2);
 	}
