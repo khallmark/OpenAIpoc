@@ -152,7 +152,7 @@ static void writeModels(const std::filesystem::path &directory)
 	    R"("vertices":[0,4],"indices":[256,6],"pictures":[280,0],"errors":[],)"
 	    R"("parts":[["body",0,0,0,0,6,0,1,0,0,0,1,0,0,0,1]],)"
 	    R"("clips":{"idle":[2,[]],"walk":[2,[[0,0,2,344,352,0]]],)"
-	    R"("slam":[2,[[0,0,2,344,376,0]]],"dead":[0,[[0,0,1,348,388,0]]]}}}})";
+	    R"("slam":[2,[[0,0,2,344,376,0]]],"dead":[0,[[0,0,1,400,388,0]]]}}}})";
 	const uint32_t length = uint32_t(walker.size());
 	out.write(reinterpret_cast<const char *>(&length), sizeof(length));
 	out << walker;
@@ -164,7 +164,7 @@ static void writeModels(const std::filesystem::path &directory)
 	}
 	out.write(reinterpret_cast<const char *>(indices), sizeof(indices));
 	const float bones[] = {1, 0, 0, 0, 0, 1, 0, 0, 0,  0, 1, 0, 0, 0,  0,
-	                       1, 0, 2, 0, 0, 0, 0, 0, 14, 0, 0, 0, 0, -3, 0};
+	                       1, 0, 2, 0, 0, 0, 0, 0, 14, 0, 0, 0, 0, -3, 0, 0};
 	out.write(reinterpret_cast<const char *>(bones), sizeof(bones));
 }
 
