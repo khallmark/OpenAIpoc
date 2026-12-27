@@ -480,7 +480,7 @@ void Organisation::updateMissions(
 	std::vector<StateRef<Vehicle>> rescueTransports;
 	for (auto &v : state.vehicles)
 	{
-		if (v.second->owner.id == id && v.second->missions.empty() &&
+		if (!v.second->ambientTraffic && v.second->owner.id == id && v.second->missions.empty() &&
 		    v.second->type->canRescueCrashed)
 		{
 			rescueTransports.emplace_back(&state, v.first);
