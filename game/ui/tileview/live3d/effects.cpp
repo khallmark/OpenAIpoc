@@ -5,6 +5,7 @@
 #include "game/ui/tileview/shotvisibility.h"
 #include <algorithm>
 #include <cmath>
+#include <glm/gtc/matrix_inverse.hpp>
 #include <glm/gtc/type_ptr.hpp>
 
 namespace OpenApoc
@@ -462,7 +463,9 @@ void battleShots(const OABattleFrame &frame, const GroundCamera &camera, GroundF
 						return false;
 		return true;
 	};
-	glm::vec3 exhaust{}, backward{};
+	glm::mat4 local{};
+	std::array<glm::vec3, 2> bounds{};
+	bool inside = false;
 	bool clipped = false;
 	for (int i = 0; i < frame.shotCount; i++)
 	{
@@ -470,7 +473,7 @@ void battleShots(const OABattleFrame &frame, const GroundCamera &camera, GroundF
 		if (s.width > 0)
 		{
 			clipped = false;
-			backward = {};
+			inside = false;
 		}
 		if (clipped || !shown(s.to[2]))
 			continue;
@@ -523,25 +526,36 @@ void battleShots(const OABattleFrame &frame, const GroundCamera &camera, GroundF
 				{
 					m.draw();
 					// The nose points along local Y. The rear can span several colours.
-					backward = tail - head;
-					exhaust = head + glm::vec3(m.place[1]) * m.bounds[0].y;
-					start = exhaust;
+					local = glm::affineInverse(m.place);
+					bounds = m.bounds;
+					inside = true;
+					start = head + glm::vec3(m.place[1]) * bounds[0].y;
 				}
 			}
 			sprite(start, s.width * 3, .8f, Glow);
 		}
-		if (backward != glm::vec3{})
+		if (inside)
 		{
-			if (glm::dot(tail - exhaust, backward) <= 0)
-				continue;
-			start = exhaust;
-			backward = {};
-			// A bend can put the new connection across an unknown corner.
-			if (!clearShot(start / tile, tail / tile, seen))
+			// Clip along this stretch. A turn can leave through a side before the exhaust.
+			const glm::vec3 a(local * glm::vec4(head, 1)), b(local * glm::vec4(tail, 1));
+			float exit = 1;
+			for (int axis = 0; axis < 3; axis++)
 			{
-				clipped = true;
-				continue;
+				if (a[axis] < bounds[0][axis] || a[axis] > bounds[1][axis])
+				{
+					exit = 0;
+					break;
+				}
+				if (b[axis] < bounds[0][axis] || b[axis] > bounds[1][axis])
+				{
+					const float edge = bounds[b[axis] > a[axis]][axis];
+					exit = std::min(exit, (edge - a[axis]) / (b[axis] - a[axis]));
+				}
 			}
+			if (exit == 1)
+				continue;
+			start = head + (tail - head) * exit;
+			inside = false;
 		}
 		const bool leads = i + 1 < frame.shotCount && frame.shots[i + 1].width < 0;
 		// The tracer shader tapers away from its first endpoint.

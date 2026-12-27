@@ -89,6 +89,14 @@ class People
 		std::map<std::string, Clip> turns;
 		int64_t vertices = 0, indices = 0, pictures = 0;
 		int vertexCount = 0, indexCount = 0, size = 0;
+		// A hit can be checked before the actor pass has a GL context for upload.
+		struct Data
+		{
+			std::vector<float> vertices;
+			std::vector<uint32_t> indices;
+			std::vector<uint8_t> pictures;
+		};
+		Data pending;
 		GLuint mesh = 0;
 		std::array<GLuint, 3> textures{};
 		bool broken = false;
@@ -148,6 +156,7 @@ class People
 	size_t numbers(int64_t offset, size_t count);
 	Model *find(const char *type, const char *look = nullptr);
 	const Clip *clip(const Model &model, const std::string &name) const;
+	bool readModel(Model &model);
 	bool load(Model &model);
 	bool prepare();
 	// `sleeve` is the armour on the left arm, where that is not the body itself, and `edges`
