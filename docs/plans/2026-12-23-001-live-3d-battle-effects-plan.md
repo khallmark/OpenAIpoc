@@ -8,10 +8,10 @@ Steps 8a and 8b were already in place. The following changes are local to
 | Step | Implementation and checks |
 | --- | --- |
 | 8c | Each discovered explosion centre gets one timed `OABlast`. Spread tiles stay independent. Gas still makes a puff without a flash. The preview and battle share `Blast::emit` and `Blast::sample`. Removing any of the five layers failed its test. The v4 interface checks frame, unit, blast, cloud and shot sizes. |
-| 8d | The shield keeps its bright rim. Stun uses an arc, enzyme uses drops, and the Devastator has a solid core and expanding ring. Broken terrain raises dust. Rebuild the model pack with `uv run tools/bake_battle_models.py MOD_FOLDER/battle/models.dat` for the new meshes. |
-| 8e | The existing posed muzzle flashes only during `OA_FIRING`. The existing solid rounds and coloured stretches remain. A missile model follows the visible head and the trail begins at the exhaust. |
+| 8d | The shield keeps its bright rim. Stun uses an arc, enzyme uses drops, and the Devastator has a solid core and expanding ring. Missing impact meshes keep the tinted sprite. Broken terrain raises dust. Rebuild the model pack with `uv run tools/bake_battle_models.py MOD_FOLDER/battle/models.dat` for the new meshes. |
+| 8e | The existing posed muzzle flashes only during `OA_FIRING`. The existing solid rounds and coloured stretches remain. A known missile draws only if the whole model fits in discovered space. Its trail begins at the exhaust. Otherwise the head glows and the trail remains. |
 | 8g | Solid floor and wall planes limit sprites and sparks. `LIVE3D_LOW_FX=1` thins smoke, and `LIVE3D_LOW_FX=2` also reduces the light limit from eight to four. Unset gives full effects. CPU bounds and timing checks pass. The covered and uncovered pixel comparisons still need GLES3. |
-| 8f | Scorch marks only. Up to 48 tiles retain soot from visible blasts and stationary fires for the current view. Marks are not saved. Flames, coals and embers wait for pull request #548. |
+| 8f | Scorch marks only. Up to 48 tiles retain soot from visible blasts and stationary fires for the current view. Blast centres and spread tiles with even `x + y` use a radius of 38 texels. Stationary fire uses 28. Marks are not saved. Flames, coals and embers wait for pull request #548. |
 
 `test_battle_effects` passed. The module exported v4 with matching sizes. The Mac sandbox
 could not create an EGL context, so `test_tile_renderer` stopped in the city check before
@@ -146,10 +146,12 @@ typedef struct OABlast
 } OABlast;
 ```
 
-- **Which weapon.** `BattleExplosion` has no weapon, but its damage type and centre doodad
-  are enough. All three explosive weapons use `DAMAGETYPE_EXPLOSIVE`. The launcher has no
-  doodad of its own, the Vortex Mine uses `DOODAD_25_DEVASTATOR` and the Dimension Missile
-  `DOODAD_24_DISRUPTOR`.
+- **Which weapon.** Heavy Launcher HE, Dimension Missile and Vortex Mine all leave the
+  explosion graphic empty. Their shared `DAMAGETYPE_EXPLOSIVE` does too, so
+  `Battle::addExplosion()` uses `DOODAD_30_EXPLODING_PAYLOAD`. Match the centre tile and
+  spread to a single `BattleExplosion`, then compare its damage type, power and depletion
+  with the equipment definitions. The base power/depletion pairs are 90/11, 110/14 and
+  150/19 respectively. Missing or ambiguous matches get the ordinary launcher blast.
 - **What the player may know.** Pass a blast only when its centre is on a tile the player
   has discovered. Otherwise send only the visible tiles, as now. Never pass the shooter or a
   direction that points back to one.

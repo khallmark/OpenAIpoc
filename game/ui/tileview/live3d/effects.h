@@ -4,6 +4,7 @@
 #include "game/ui/tileview/groundfx.h"
 #include <array>
 #include <functional>
+#include <glm/mat4x4.hpp>
 #include <glm/vec3.hpp>
 #include <vector>
 
@@ -22,10 +23,16 @@ glm::vec3 releasedPosition(const OABattleFrame &frame, const OARelease &release,
 const char *impactShape(int kind);
 
 // Clouds and lights precede the actors. Shots use their posed muzzles.
-// Return how far along the first stretch the exhaust lies, as a fraction.
-using DrawMissile = std::function<float(const char *, glm::vec3, glm::vec3)>;
+// Defer drawing until the entire posed model fits in discovered space.
+struct Missile
+{
+	glm::mat4 place;
+	std::array<glm::vec3, 2> bounds;
+	std::function<void()> draw;
+};
+using PrepareMissile = std::function<Missile(const char *, glm::vec3, glm::vec3)>;
 void battleShots(const OABattleFrame &frame, const GroundCamera &camera, GroundFx &fx,
-                 const DrawMissile &draw = {});
+                 const PrepareMissile &prepare = {});
 enum class EffectCost
 {
 	Full,
@@ -33,5 +40,6 @@ enum class EffectCost
 	Low
 };
 GroundFx battleEffects(const OABattleFrame &frame, const GroundCamera &camera,
-                       EffectCost cost = EffectCost::Full);
+                       EffectCost cost = EffectCost::Full,
+                       const std::function<bool(const OACloud &)> &hasImpact = {});
 } // namespace OpenApoc

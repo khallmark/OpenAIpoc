@@ -214,9 +214,9 @@ const others=[
 export const kinds=new Map([...others, ...groups.flatMap(group=>group.kinds)].map(kind=>[kind.name,kind]));
 
 // The library models that each family draws, for the list on the Models page.
-// Broken pieces and the City's gate belong to no kind of prop. Rubble has no family:
+// Battle hits, broken pieces and the City's gate belong to no kind of prop. Rubble has no family:
 // it takes the place of what a fight destroys.
-const loose={otherProps:['debris','dimension-gate']};
+const loose={otherProps:['battle-hits','debris','dimension-gate']};
 const drawn=({model, models={}, also=[], copies=[]})=>[model, ...Object.values(models), ...also.map(more=>more.model), ...copies.flatMap(copy=>[copy.model, ...(copy.also ?? []).map(more=>more.model)])];
 export const shelves=Object.entries({...families, otherProps:{kinds:others}})
     .map(([family,{kinds}])=>[family,[...new Set(kinds.flatMap(drawn)),...(loose[family] ?? [])].filter(Boolean)])

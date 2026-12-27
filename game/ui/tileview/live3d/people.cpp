@@ -856,7 +856,7 @@ const std::vector<People::Edge> &People::edges(const Model &arm)
 }
 
 void People::corners(const Model &model, const Pose &pose, const char *only, const Model *wearer,
-                     const std::function<void(const glm::vec3 &)> &visit)
+                     const std::function<void(const glm::vec3 &)> &visit, int level)
 {
 	std::vector<float> vertices;
 	std::vector<uint32_t> indices;
@@ -864,7 +864,7 @@ void People::corners(const Model &model, const Pose &pose, const char *only, con
 		return;
 	for (const auto &part : model.parts)
 	{
-		if (part.level || (only && part.name != only))
+		if (part.level != level || (only && part.name != only))
 			continue;
 		std::vector<glm::mat4> bones;
 		if (part.skin < 0)
@@ -893,20 +893,23 @@ void People::corners(const Model &model, const Pose &pose, const char *only, con
 	}
 }
 
-const People::Box &People::box(const Model &model, const Pose &pose, const char *only)
+const People::Box &People::box(const Model &model, const Pose &pose, const char *only, int level)
 {
-	auto [found, fresh] = boxes.emplace(model.id + ' ' + (only ? only : ""), Box());
+	auto [found, fresh] =
+	    boxes.emplace(model.id + ' ' + std::to_string(level) + ' ' + (only ? only : ""), Box());
 	auto &[low, high] = found->second;
 	if (fresh)
 	{
 		bool any = false;
-		corners(model, pose, only, nullptr,
-		        [&](const glm::vec3 &p)
-		        {
-			        low = any ? glm::min(low, p) : p;
-			        high = any ? glm::max(high, p) : p;
-			        any = true;
-		        });
+		corners(
+		    model, pose, only, nullptr,
+		    [&](const glm::vec3 &p)
+		    {
+			    low = any ? glm::min(low, p) : p;
+			    high = any ? glm::max(high, p) : p;
+			    any = true;
+		    },
+		    level);
 	}
 	return found->second;
 }
@@ -1287,6 +1290,29 @@ bool People::twice(const OABattleFrame &frame)
 	                   [](const OABattleUnit &u) { return u.lift || u.cloaked; });
 }
 
+bool People::impact(const OACloud &hit, const GroundCamera &camera, bool draw)
+{
+	const auto *part = impactShape(hit.kind);
+	if (!part || hit.radius <= 0)
+		return false;
+	auto found = models.find(hit.kind == OA_DEVASTATOR ? "effects" : "battle-hits");
+	if (found == models.end() || found->second.broken)
+		return false;
+	auto &model = found->second;
+	const float radius = hit.radius * (hit.kind == OA_DEVASTATOR ? .55f : 1.f);
+	const int level = chooseLevel(model.errors, radius * camera.zoom * std::sqrt(2.));
+	if (!draw)
+		return std::any_of(model.parts.begin(), model.parts.end(), [&](const Part &p)
+		                   { return p.level == level && p.name == part && p.count > 0; });
+	model.level = level;
+	const auto place =
+	    glm::rotate(stand(hit.position, camera.yaw), -float(camera.pitch), glm::vec3(1, 0, 0));
+	render(model, pose(model, {}, 0, nullptr), glm::scale(place, glm::vec3(radius)),
+	       hit.alpha * std::min(1.f, (1 - hit.age) * 8), part, nullptr, 0,
+	       glm::make_vec3(hit.color));
+	return true;
+}
+
 bool People::draw(OABattleFrame &frame, const GroundCamera &camera, Vec2<int> size,
                   const GroundStage &stage, GroundFx &fx, bool later)
 {
@@ -1442,38 +1468,24 @@ bool People::draw(OABattleFrame &frame, const GroundCamera &camera, Vec2<int> si
 	// The launcher models have their noses along library Y. Pitch after correcting
 	// for the map's shorter vertical axis, including when firing straight up.
 	battleShots(frame, camera, fx,
-	            [&](const char *type, glm::vec3 head, glm::vec3 way)
+	            [&](const char *type, glm::vec3 head, glm::vec3 way) -> Missile
 	            {
 		            auto *model = find(type);
 		            if (!model || !load(*model))
-			            return 0.f;
+			            return {};
 		            way.z *= RISE;
-		            const auto place = stand(glm::value_ptr(head), std::atan2(way.y, way.x));
+		            const auto base = stand(glm::value_ptr(head), std::atan2(way.y, way.x));
 		            const auto pitch = std::atan2(std::hypot(way.x, way.y), way.z);
-		            const auto rest = pose(*model, {}, 0, nullptr);
-		            render(*model, rest, glm::rotate(place, pitch, glm::vec3(1, 0, 0)), 1);
-		            return -box(*model, rest, nullptr)[0].y / glm::length(way);
+		            const auto place = glm::rotate(base, pitch, glm::vec3(1, 0, 0));
+		            auto rest = pose(*model, {}, 0, nullptr);
+		            return {place, box(*model, rest, nullptr, model->level),
+		                    [this, model, place, rest = std::move(rest)]
+		                    { render(*model, rest, place, 1); }};
 	            });
 	// Face the arc and spray towards the viewer. Neither knows where the shot came from.
 	glDepthMask(GL_FALSE);
 	for (int i = 0; i < frame.cloudCount; i++)
-	{
-		const auto &hit = frame.clouds[i];
-		const auto *part = impactShape(hit.kind);
-		if (!part || hit.radius <= 0)
-			continue;
-		auto found = models.find(hit.kind == OA_DEVASTATOR ? "effects" : "battle-hits");
-		if (found == models.end())
-			continue;
-		auto &model = found->second;
-		const float radius = hit.radius * (hit.kind == OA_DEVASTATOR ? .55f : 1.f);
-		model.level = chooseLevel(model.errors, radius * camera.zoom * std::sqrt(2.));
-		auto place =
-		    glm::rotate(stand(hit.position, camera.yaw), -float(camera.pitch), glm::vec3(1, 0, 0));
-		render(model, pose(model, {}, 0, nullptr), glm::scale(place, glm::vec3(radius)),
-		       hit.alpha * std::min(1.f, (1 - hit.age) * 8), part, nullptr, 0,
-		       glm::make_vec3(hit.color));
-	}
+		impact(frame.clouds[i], camera, true);
 	glDepthMask(GL_TRUE);
 	return glGetError() == GL_NO_ERROR;
 }
