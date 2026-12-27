@@ -675,9 +675,9 @@ static bool wallEnds()
 				double outline = (level == "top" ? 495.25 : 496.5) + 2.8;
 				if (shape == "bent" && side == "outer")
 				{
-					// Tower quarters have a 2.25-deep recess between projecting rims, a
+					// Tower quarters have a .75-deep recess between projecting rims, a
 					// 30-wide foot and a raised roof with a narrower red groove.
-					outline = 32 * 16 - 8 - 2.25 * 12 + 30 * .1;
+					outline = 32 * 16 - 8 - .75 * 13 + 30 * .1;
 					if (level == "top")
 						outline += 30 * 1.35 - 1.6 * .35;
 				}
