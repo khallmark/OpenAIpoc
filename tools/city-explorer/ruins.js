@@ -60,8 +60,9 @@ export class Ruins{
    chunk[name]=data.subarray(at,at+n);at+=n;
   }
   if(at>data.length)throw Error('Incomplete Toronto scene');
+  this.linesOffset=at;
   this.changed=new Set();this.dirty=new Map();this.loose=[];
-  this.cut(open);
+  if(open)this.cut(open); // The landmark baker cuts its sites before any city is placed.
  }
  chunk(l,x,y){
   const {first,count,chunks}=this.levels[l];x-=first;y-=first;

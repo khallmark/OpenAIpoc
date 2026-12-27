@@ -7,6 +7,8 @@ import {gunzipSync} from 'node:zlib';
 import {launch} from './audit/browser.mjs';
 import {city, serve, until} from './audit/perf.mjs';
 import {Ruins, readCells, solidsOf} from './ruins.js';
+import {fracture} from './toronto-models.js';
+import {models} from './toronto-sites.mjs';
 
 const file = name => new URL(name, import.meta.url), source = name => readFileSync(file(name), 'utf8');
 const point = (x, y, z) => ({x, y, z});
@@ -50,15 +52,38 @@ test('a craft fits through a hole that was shot, and only there', async () => {
     assert(!free(1760));
 });
 
+test('landmark collisions follow the surviving bays and the reinforced shaft', () => {
+    const meet = Function('sites', source('toronto.js')+'\nreturn meetSolids')(true);
+    const city = new Map(models().map(m => [m.name, m.sections]));
+    for (const [name, x, y, end] of [['union', 1625, 3201, 3310], ['stadium', 316, 3820, 3600]]) {
+        const parts = city.get(name);
+        const trace = at => meet(parts.filter(s => !s.gone).map(s => s.solid), [at,y,32], [at,end,32]);
+        const hit = trace(x), beside = trace(x+60);
+        assert(hit && beside);
+        assert(fracture(parts, {at:hit.at, power:45}).length > 1);
+        assert.equal(trace(x), null);
+        assert.equal(trace(x+60).solid, beside.solid);
+    }
+    const parts = city.get('tower');
+    const trace = z => meet(parts.filter(s => !s.gone).map(s => s.solid), [810,3485,z], [600,3485,z]);
+    for (let i=0; i<4; i++) {
+        assert(trace(250));
+        fracture(parts, {at:trace(120).at, power:22});
+    }
+    assert.equal(trace(250), null);
+    assert(trace(45));
+});
+
 // Runs in the page's own scope, where the camera, the craft and the ruins live.
 const open = (path, text) => path === '/index.html' ? text.replace('window.perf={', () => 'window.look=code=>eval(code);window.perf={') : text;
-const TOWER = '[902,3504,250],[400,3504,250]';
+const TOWER = '[902,3485,250],[400,3485,250]';
 
 test('shots from the cockpit fell a ruin on every map, and Restore puts it back', {timeout: 1500000}, async t => {
     const server = await serve(new URL('_site', import.meta.url).pathname, open), page = await launch({width: 480, height: 300, ratio: 1});
     const look = code => page.run(`look(${JSON.stringify(code)})`);
     const settled = (code, what) => until(page, `look(${JSON.stringify(code)})`, what, 240000);
-    const picture = (hour = 9) => look(`fit=false;sunHour=${hour};[X,Y,Z,angle,tilt,s]=[700,3150,30,1.2,.5,.8];clearTimeout(settle);draw();city.toDataURL()`);
+    // Look through the shaft towards inhabited tiles, not the open shore to its west.
+    const picture = (hour = 9) => look(`fit=false;sunHour=${hour};[X,Y,Z,angle,tilt,s]=[727,3150,30,1.8,.5,.8];clearTimeout(settle);draw();city.toDataURL()`);
     // How many pixels differ. A few on the edges of the city flicker by themselves.
     const apart = (a, b) => page.run(`(async()=>{
         const [p,q]=await Promise.all(${JSON.stringify([a, b])}.map(async url=>{
@@ -79,7 +104,7 @@ test('shots from the cockpit fell a ruin on every map, and Restore puts it back'
     };
     const place = (craft, x, y, z) => look(`$('${craft}').click();follow(false);X=rider.x=${x};Y=rider.y=${y};Z=rider.z=${z};angle=rider.angle=0;tilt=0;refreshFlight()`);
     const armed = () => until(page, "document.querySelector('#cockpit.armed')", 'The guns');
-    const down = () => settled('scenery.damage.own.size>0&&!scenery.damage.advance()', 'The collapse');
+    const down = () => settled('!scenery.damage.advance()', 'The collapse');
     try {
         for (const map of [1, 2, 3, 4, 5]) await t.test(`map ${map}`, async () => {
             // The second map is on a phone.
@@ -100,8 +125,8 @@ test('shots from the cockpit fell a ruin on every map, and Restore puts it back'
             await armed();
             if (map === 1) {
                 // The tower stops a craft.
-                const near = await look('scenery.damage.trace([902,3504,170],[400,3504,170]).at[0]');
-                await place('bike', near+22, 3504, 170);
+                const near = await look('scenery.damage.trace([902,3485,170],[400,3485,170]).at[0]');
+                await place('bike', near+22, 3485, 170);
                 const from = await look('guns.time');
                 await press('w', 'KeyW', 87, `guns.time>${from}+1`, 'A second of flight');
                 const x = await look('X');
@@ -116,18 +141,19 @@ test('shots from the cockpit fell a ruin on every map, and Restore puts it back'
                 }
                 assert.equal(await page.run('document.activeElement.id'), 'cockpit');
             }
-            await place('valk', 902, 3504, 67);
+            await place('valk', 810, 3485, 120);
+            const fallen = `!scenery.damage.trace(${TOWER})`;
             if (phone) {
                 const [x, y] = await page.run("(({x,y,width,height})=>[x+width/2,y+height/2])(document.querySelector('#trigger button').getBoundingClientRect())");
                 await page.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y}]});
-                await settled('scenery.damage.falls.length>0', 'The fall');
+                await settled(fallen, 'The fall');
                 await page.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
-            } else await press(' ', 'Space', 32, 'scenery.damage.falls.length>0', 'The fall');
+            } else await press(' ', 'Space', 32, fallen, 'The fall');
             assert.equal(await look(`scenery.damage.trace(${TOWER})`), null, 'what falls stops nothing');
             await down();
-            assert(await look(`scenery.damage.trace([902,3504,45],[400,3504,45])`), 'the foot still stands');
+            assert(await look(`scenery.damage.trace([902,3485,45],[400,3485,45])`), 'the foot still stands');
             if (map === 1) {
-                await place('bike', 700, 3504, 170);
+                await place('bike', 700, 3485, 170);
                 await press('w', 'KeyW', 87, 'X<610', 'The way through');
             }
             await page.run("document.querySelector('#land').click()");
@@ -136,7 +162,7 @@ test('shots from the cockpit fell a ruin on every map, and Restore puts it back'
             const broken = await picture();
             assert(await apart(broken, intact) > 1000, 'the damage shows');
             if (map === 1) {
-                assert(await look('[...scenery.damage.own].some(group=>scenery.faint?.(group))'), 'a broken ruin before the city still fades');
+                assert(await look('scenery.damage.models.some(group=>group.name==="tower"&&scenery.faint?.(group))'), 'a broken ruin before the city still fades');
                 // Another hour draws every shadow again.
                 await picture(10);
                 await same(await picture(), broken, 'the shadows around a hit');
@@ -156,23 +182,24 @@ test('shots from the cockpit fell a ruin on every map, and Restore puts it back'
             await page.run("document.querySelector('#weapons').shadowRoot.querySelector('#open').click()");
             const panel = "document.querySelector('#weapons').shadowRoot";
             await until(page, 'perf.flying()', 'Craft');
-            await page.run(`{const r=${panel},fields=[...r.querySelectorAll('[type=number]')];[760,3504,160,600,3504,90].forEach((v,i)=>{fields[i].value=v});fields[5].dispatchEvent(new Event('change'))}`);
+            await page.run(`{const r=${panel},fields=[...r.querySelectorAll('[type=number]')];[760,3485,160,600,3485,90].forEach((v,i)=>{fields[i].value=v});fields[5].dispatchEvent(new Event('change'))}`);
             await until(page, `/Ruin/.test(${panel}.querySelector('output').textContent)`, 'The shot');
             const seek = end => page.run(`{const clock=${panel}.querySelector('[type=range]');clock.value=${end ? 'clock.max' : 0};clock.dispatchEvent(new Event('input'))}`);
             await seek(true);
-            await settled('scenery.damage.own.size>0', 'A hit');
+            const damaged = 'scenery.damage.models.some(m=>m.sections.some(s=>s.gone))';
+            await settled(damaged, 'A hit');
             // The clock of a shot runs both ways.
             await seek(false);
-            assert.equal(await look('scenery.damage.own.size'), 0);
+            assert.equal(await look(damaged), false);
             await seek(true);
-            await settled('scenery.damage.own.size>0', 'The hit again');
+            await settled(damaged, 'The hit again');
             // Both buttons take the shot back too, or its clock would break the ruin again.
             for (const button of ["document.querySelector('#mend')", `${panel}.querySelector('#reset')`]) {
                 await page.run(`${button}.click()`);
                 assert.equal(await look('scenery.damage.hits+scenery.damage.own.size'), 0);
                 assert.equal(await page.run(`${panel}.querySelector('[type=range]').valueAsNumber`), 0);
                 await seek(true);
-                await settled('scenery.damage.own.size>0', 'The next hit');
+                await settled(damaged, 'The next hit');
             }
             assert.deepEqual(page.errors, []);
         });

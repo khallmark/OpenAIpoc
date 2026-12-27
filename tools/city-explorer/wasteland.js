@@ -329,7 +329,7 @@ export const outsidePaint=`
   if(outside>=2){
    plain=true;
    // The windows of a wall sit at its direction times its place on the map, so round off the noise.
-   sampleColor.rgb=ruin(round(normal*128.)/128.,max(length(fwidth(world))*.6,.001))*(tile.z<1.5?1.42:tile.z<3.5?1.18:1.);
+   sampleColor.rgb=tile.z==12.?texture(toronto,uv).rgb:ruin(round(normal*128.)/128.,max(length(fwidth(world))*.6,.001))*(tile.z<1.5?1.42:tile.z<3.5?1.18:1.);
   }else if(outside==1||(tile.y>=169.&&tile.y<=174.)){
    plain=true;sampleColor.rgb=wasteland(world.xy,pixel);
   }else if(normal.z>.3&&world.z<48.){

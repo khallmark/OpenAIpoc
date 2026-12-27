@@ -2,7 +2,8 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {existsSync,mkdirSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
-import {gunzipSync,gzipSync} from 'node:zlib';
+import {gunzipSync,gzipSync,deflateSync} from 'node:zlib';
+import {survey,surroundings,models as torontoModels} from './toronto-sites.mjs';
 import {decode as ground} from './ground/decode.js';
 import {repairStairs} from './ground/stairs.mjs';
 import {repairSlopes} from './ground/slopes.mjs';
@@ -67,10 +68,12 @@ const sprites=spriteDirectory || await releaseScenes('viewer-assets-v1','city-sp
 const caps=Array.from(cityParts([readFileSync(new URL('models/city-wall.glb',import.meta.url))]))
  .filter(([name])=>name.endsWith('-top'));
 const wallShapes={};
+const toronto=survey();
 for(let i=1;i<=5;i++){
  const name=`city-${i}.bin`,data=readFileSync(join(scenes,name));
  const raw=gunzipSync(data,{maxOutputLength:96*1024*1024});
- const {instances,views}=decode(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));
+ const {instances,views,outside}=decode(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));
+ files.set(`models/toronto/sites-${i}.bin`,surroundings(toronto,outside));
  const tags=wallShapes[i]={};
  for(const {vertices:v,id} of new Set(instances.map(item=>item.shape))){
   for(const [name,quads] of caps){
@@ -214,9 +217,10 @@ if(alienPicture)page=page.replace('const alienPicture=false','const alienPicture
 if(!sprites)page=page.replace(/<button id="(sprites|compare)"[^>]*>[^<]*<\/button\s*>/g,'');
 for(const name of ['geometry','lighting','renderer','craft','physics','flight','sprites','reflections','murk','storm','battle','portals','sites','camera'])page=page.replace(`/*${name}*/`,()=>source(`${name}.js`));
 files.set('models/curtain.glb',readFileSync(new URL('models/curtain.glb',import.meta.url)));
-for(const file of ['wasteland.js','ruins.js'])files.set(file,source(file));
+for(const file of ['wasteland.js','ruins.js','toronto-models.js'])files.set(file,source(file));
 // The cells of the ruins, for ruins.js. The game reads the same file.
-files.set('models/toronto/cells.bin',readFileSync(new URL('scenes/toronto.bin',import.meta.url)));
+files.set('models/toronto/cells.bin',deflateSync(toronto.data));
+for(const {path,file} of torontoModels())files.set(path,file);
 for(const file of ['shared','map-1','map-2','map-3','map-4','map-5'])files.set(`models/toronto/${file}.glb`,readFileSync(new URL(`models/toronto/${file}.glb`,import.meta.url)));
 if(/atob\(|CITY_CATALOG|CITY_MAPS|class="source"|\/\*private\*\//.test(page))throw Error('Unexpected source in public build');
 addPage('',page,'X-COM: Apocalypse | Explore Mega-Primus in 3D',

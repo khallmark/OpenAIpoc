@@ -299,8 +299,7 @@ struct CityGL::State : ExplorerGL
 		const auto has = [&](float x, float y, float z)
 		{
 			return std::any_of(v, v + count,
-			                   [&](const Vertex &p)
-			                   {
+			                   [&](const Vertex &p) {
 				                   return std::abs(p[0] - x) < .02f && std::abs(p[1] - y) < .02f &&
 				                          std::abs(p[2] - z) < .02f;
 			                   });
@@ -1488,9 +1487,10 @@ void main(){
 	float landDirection = INFINITY; // of the sun in landShadow, as sunDirection
 	struct Ruins
 	{
-		GLuint array = 0, data = 0;
+		GLuint array = 0, data = 0, indices = 0, atlas = 0;
 		uint64_t version = 0;
 	};
+	int landHits = 0;
 	std::vector<Ruins> ruins;
 	size_t surfaces = 0; // that `corners` has room for
 	// The height of the city and its shield on each tile as hiding() in wasteland.js reads it, and
@@ -1552,11 +1552,20 @@ void main(){
 			return false;
 		const auto &blocks = toronto->blocks;
 		// What falls moves in every picture.
-		bool changed = ruins.size() != blocks.size() || int(blocks.size()) > toronto->standing;
+		bool changed = toronto->moved || ruins.size() != blocks.size() ||
+		               int(blocks.size()) > toronto->standing;
+		if (landHits != toronto->fractures)
+		{
+			landHits = toronto->fractures;
+			landDirection = INFINITY;
+			changed = true;
+		}
 		for (size_t i = blocks.size(); i < ruins.size(); i++)
 		{
 			glDeleteVertexArrays(1, &ruins[i].array);
 			glDeleteBuffers(1, &ruins[i].data);
+			glDeleteBuffers(1, &ruins[i].indices);
+			glDeleteTextures(1, &ruins[i].atlas);
 		}
 		ruins.resize(blocks.size());
 		size_t most = surfaces;
@@ -1588,6 +1597,26 @@ void main(){
 			if (!ruin.array)
 				glGenVertexArrays(1, &ruin.array);
 			glBindVertexArray(ruin.array);
+			if (blocks[i].landmark >= 0)
+			{
+				const auto &model = toronto->landmarks[blocks[i].landmark];
+				buffer(GL_ARRAY_BUFFER, ruin.data, model.vertices);
+				buffer(GL_ELEMENT_ARRAY_BUFFER, ruin.indices, model.indices);
+				glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 24, nullptr);
+				glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 24, reinterpret_cast<void *>(16));
+				glEnableVertexAttribArray(0);
+				glEnableVertexAttribArray(1);
+				if (!ruin.atlas)
+					ruin.atlas = texture(14, GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR);
+				glActiveTexture(GL_TEXTURE14);
+				glBindTexture(GL_TEXTURE_2D, ruin.atlas);
+				glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, model.width, model.height, 0, GL_RGBA,
+				             GL_UNSIGNED_BYTE, model.pixels.data());
+				glGenerateMipmap(GL_TEXTURE_2D);
+				glBindTexture(GL_TEXTURE_2D, landMap);
+				glActiveTexture(GL_TEXTURE0);
+				continue;
+			}
 			buffer(GL_ARRAY_BUFFER, ruin.data, blocks[i].vertices);
 			// The light and the kind share the last number.
 			glVertexAttribPointer(0, 4, GL_SHORT, GL_FALSE, sizeof(Corner), nullptr);
@@ -1601,8 +1630,50 @@ void main(){
 		return changed;
 	}
 	// Leave out the walls that face away. Broken ones are a little askew.
-	void ruin(size_t i, Vec3<double> toward) const
+	void ruin(size_t i, Vec3<double> toward, bool shadow = false) const
 	{
+		const auto sink = [](double drop)
+		{
+			GLint program = 0;
+			glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+			glUniform1f(glGetUniformLocation(program, "sunk"), float(drop));
+		};
+		const int landmark = toronto->blocks[i].landmark;
+		if (landmark >= 0)
+		{
+			glBindVertexArray(ruins[i].array);
+			glActiveTexture(GL_TEXTURE14);
+			glBindTexture(GL_TEXTURE_2D, ruins[i].atlas);
+			// One draw while intact. After a hit, combine adjacent sections falling together.
+			uint32_t first = 0, end = 0;
+			double drop = 0;
+			const auto flush = [&]
+			{
+				if (end > first)
+					glDrawElements(GL_TRIANGLES, end - first, GL_UNSIGNED_INT,
+					               reinterpret_cast<void *>(size_t(first) * 4));
+			};
+			for (const auto &part : toronto->landmarks[landmark].sections)
+			{
+				if (part.gone && (shadow || part.since < 0))
+					continue;
+				if (part.first != end || drop != part.drop)
+				{
+					flush();
+					first = part.first;
+					if (drop != part.drop)
+						sink(part.drop);
+					drop = part.drop;
+				}
+				end = part.first + part.count;
+			}
+			flush();
+			if (drop)
+				sink(0);
+			glBindTexture(GL_TEXTURE_2D, landMap);
+			glActiveTexture(GL_TEXTURE0);
+			return;
+		}
 		const auto &walls = toronto->blocks[i].walls;
 		const auto draw = [](int from, int to)
 		{
@@ -1612,12 +1683,6 @@ void main(){
 		};
 		if (!walls[4])
 			return;
-		const auto sink = [](double drop)
-		{
-			GLint program = 0;
-			glGetIntegerv(GL_CURRENT_PROGRAM, &program);
-			glUniform1f(glGetUniformLocation(program, "sunk"), float(drop));
-		};
 		const bool falls = int(i) >= toronto->standing;
 		if (falls)
 			sink(toronto->blocks[i].drop);
@@ -1657,10 +1722,11 @@ void main(){
 		glUseProgram(solid);
 		glUniform1i(glGetUniformLocation(solid, "outside"), 3);
 		for (int i = 0; i < toronto->standing; i++)
-			ruin(i, toSun);
+			ruin(i, toSun, true);
 		glUniform1i(glGetUniformLocation(solid, "outside"), 0);
 		glDisable(GL_POLYGON_OFFSET_FILL);
 		glBindVertexArray(0);
+		glActiveTexture(GL_TEXTURE15);
 		glBindTexture(GL_TEXTURE_2D, landShadow);
 		glActiveTexture(GL_TEXTURE0);
 	}

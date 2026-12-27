@@ -1,4 +1,5 @@
 #include "game/ui/tileview/live3d/toronto.h"
+#include "dependencies/lodepng/lodepng.h"
 #include "dependencies/miniz/miniz.h"
 #include <algorithm>
 #include <chrono>
@@ -365,12 +366,39 @@ uint8_t *Toronto::state(int l, Cell cell)
 	                                            : nullptr;
 }
 
+Vec3<float> Toronto::Landmark::point(size_t index) const
+{
+	const auto &v = vertices[indices[index]];
+	return {MIDDLE + v[0] / 4, MIDDLE + v[1] / 4, GROUND + v[2] / 4};
+}
+
 Toronto::Struck Toronto::trace(Vec3<float> from, Vec3<float> to, Vec3<float> &at) const
 {
 	const auto way = to - from;
 	const float length = glm::length(way);
-	// What stands on roads and rails is no cell.
+	// Landmarks and what stands on roads and rails are not cells.
 	float first = 2;
+	const auto triangle = [&](Vec3<float> a, Vec3<float> b, Vec3<float> c)
+	{
+		const auto u = b - a, w = c - a, p = glm::cross(way, w);
+		const float area = glm::dot(u, p);
+		if (std::abs(area) < 1e-6f)
+			return;
+		const auto q = glm::cross(from - a, u);
+		const float s = glm::dot(from - a, p) / area, r = glm::dot(way, q) / area,
+		            far = glm::dot(w, q) / area;
+		if (s >= 0 && r >= 0 && s + r <= 1 && far >= 0 && far <= 1)
+			first = std::min(first, far);
+	};
+	for (const auto &model : landmarks)
+		for (const auto &part : model.sections)
+		{
+			if (part.gone || glm::any(glm::lessThan(glm::max(from, to), part.low)) ||
+			    glm::any(glm::greaterThan(glm::min(from, to), part.high)))
+				continue;
+			for (size_t i = part.first; i < part.first + part.count; i += 3)
+				triangle(model.point(i), model.point(i + 1), model.point(i + 2));
+		}
 	for (const auto &block : blocks)
 	{
 		const Vec2<float> middle{block.x, block.y}, start{from.x, from.y}, along{way.x, way.y};
@@ -385,18 +413,7 @@ Toronto::Struck Toronto::trace(Vec3<float> from, Vec3<float> to, Vec3<float> &at
 				continue;
 			const auto a = place(v[0]);
 			for (int k = 1; k < 3; k++)
-			{
-				// Where the line meets this half of the surface.
-				const auto u = place(v[k]) - a, w = place(v[k + 1]) - a, p = glm::cross(way, w);
-				const float area = glm::dot(u, p);
-				if (std::abs(area) < 1e-6f)
-					continue;
-				const auto q = glm::cross(from - a, u);
-				const float s = glm::dot(from - a, p) / area, r = glm::dot(way, q) / area,
-				            far = glm::dot(w, q) / area;
-				if (s >= 0 && r >= 0 && s + r <= 1 && far >= 0 && far <= 1)
-					first = std::min(first, far);
-			}
+				triangle(a, place(v[k]), place(v[k + 1]));
 		}
 	}
 	const int steps = std::max(1, int(std::ceil(length / 1.5f)));
@@ -662,11 +679,76 @@ std::vector<Toronto::Cell> Toronto::collapse(int l, const std::vector<Cell> &bro
 	return down;
 }
 
-int Toronto::strike(const Hit &hit)
+bool Toronto::strike(const Hit &hit)
 {
 	strikes++;
 	const float reach = 5 + .22f * hit.power;
 	int fallen = 0;
+	bool collapsed = false;
+	// As in toronto-models.js, test the blast against faces and edges, not section boxes.
+	const auto edge = [&](Vec3<double> p, Vec3<double> u)
+	{
+		const auto d = p - u * std::clamp(glm::dot(p, u) / std::max(1e-16, glm::dot(u, u)), 0., 1.);
+		return glm::dot(d, d) <= reach * reach;
+	};
+	for (auto &model : landmarks)
+	{
+		bool broken = false;
+		for (auto &part : model.sections)
+		{
+			if (part.gone || glm::any(glm::lessThan(hit.at + reach, part.low)) ||
+			    glm::any(glm::greaterThan(hit.at - reach, part.high)))
+				continue;
+			for (size_t i = part.first; i < part.first + part.count; i += 3)
+			{
+				const Vec3<double> a = model.point(i), b = model.point(i + 1),
+				                   c = model.point(i + 2);
+				const auto p = Vec3<double>(hit.at) - a, u = b - a, w = c - a;
+				const double uu = glm::dot(u, u), uw = glm::dot(u, w), ww = glm::dot(w, w),
+				             pu = glm::dot(p, u), pw = glm::dot(p, w), det = uu * ww - uw * uw,
+				             s = pu * ww - pw * uw, t = pw * uu - pu * uw;
+				if (edge(p, u) || edge(p, w) || edge(p - u, c - b) ||
+				    (det > 0 && s >= 0 && t >= 0 && s + t <= det &&
+				     glm::dot(p, p) - (s * pu + t * pw) / det <= reach * reach))
+				{
+					if (--part.strength)
+						break;
+					broken = part.gone = true;
+					part.since = now;
+					break;
+				}
+			}
+		}
+		if (!broken)
+			continue;
+		fractures++;
+		// Only a path back to a foundation can hold a section up.
+		auto &parts = model.sections;
+		std::vector<bool> held(parts.size());
+		bool changed;
+		do
+		{
+			changed = false;
+			for (size_t i = 0; i < parts.size(); i++)
+			{
+				const auto &supports = parts[i].supports;
+				if (!held[i] && !parts[i].gone &&
+				    (supports.empty() || std::any_of(supports.begin(), supports.end(),
+				                                     [&](auto k) { return held[k]; })))
+				{
+					held[i] = true;
+					changed = true;
+				}
+			}
+		} while (changed);
+		for (size_t i = 0; i < parts.size(); i++)
+			if (!held[i] && !parts[i].gone)
+			{
+				parts[i].gone = true;
+				parts[i].since = now;
+				collapsed = true;
+			}
+	}
 	for (int l = 0; l < 2; l++)
 	{
 		const int size = levels[l].cell;
@@ -754,12 +836,24 @@ int Toronto::strike(const Hit &hit)
 		if (std::find(dirty.begin(), dirty.end(), i) == dirty.end())
 			dirty.push_back(i);
 	}
-	return fallen;
+	return collapsed || fallen > 40;
 }
 
 bool Toronto::advance(double seconds)
 {
 	bool changed = false;
+	now = seconds;
+	for (auto &model : landmarks)
+		for (auto &part : model.sections)
+			if (part.since >= 0)
+			{
+				const double time = seconds - part.since;
+				part.drop = 75 * time * time;
+				if (time < 0 || part.drop > part.high.z - GROUND)
+					part.since = -1;
+				changed = true;
+			}
+	moved = changed;
 	for (size_t i = blocks.size(); i-- > size_t(standing);)
 	{
 		auto &block = blocks[i];
@@ -983,13 +1077,73 @@ Toronto::Toronto(const std::string &file, const std::vector<uint8_t> &open,
 				blocks.push_back(std::move(block));
 			}
 	}
+	// Optional tail from toronto-sites.mjs. Validate every range before tracing or uploading it.
+	while (at < size)
+	{
+		uint32_t nv, ni, ns, bytes;
+		read(&nv, 4);
+		read(&ni, 4);
+		read(&ns, 4);
+		read(&bytes, 4);
+		check(nv && ni && ns && ns <= ni / 3 &&
+		      uint64_t(nv) * 24 + uint64_t(ni) * 4 + bytes <= size - at);
+		Block block{};
+		block.landmark = int(landmarks.size());
+		auto &model = landmarks.emplace_back();
+		model.vertices.resize(nv);
+		model.indices.resize(ni);
+		read(model.vertices.data(), size_t(nv) * 24);
+		read(model.indices.data(), size_t(ni) * 4);
+		check(*std::max_element(model.indices.begin(), model.indices.end()) < nv);
+		const auto *png = static_cast<const unsigned char *>(data.get()) + at;
+		check(!lodepng::decode(model.pixels, model.width, model.height, png, bytes));
+		at += bytes;
+		model.sections.resize(ns);
+		uint32_t first = 0;
+		Vec3<float> low{INFINITY}, high{-INFINITY};
+		for (auto &part : model.sections)
+		{
+			uint32_t n;
+			read(&part.count, 4);
+			read(&part.strength, 4);
+			check(part.strength > 0);
+			read(&n, 4);
+			check(part.count && part.count % 3 == 0 && part.count <= ni - first && n <= ns);
+			part.supports.resize(n);
+			read(part.supports.data(), size_t(n) * 4);
+			for (auto k : part.supports)
+				check(k < ns);
+			part.first = first;
+			first += part.count;
+			part.low = part.high = model.point(part.first);
+			for (size_t i = part.first; i < first; i++)
+			{
+				part.low = glm::min(part.low, model.point(i));
+				part.high = glm::max(part.high, model.point(i));
+			}
+			low = glm::min(low, part.low);
+			high = glm::max(high, part.high);
+		}
+		check(first == ni);
+		block.x = (low.x + high.x) / 2;
+		block.y = (low.y + high.y) / 2;
+		block.radius = std::hypot(high.x - low.x, high.y - low.y) / 2;
+		block.height = high.z - GROUND;
+		block.version = ++versions;
+		blocks.push_back(std::move(block));
+	}
 	standing = int(blocks.size());
 	for (const auto &hit : hits)
 		strike(hit);
+	for (auto &model : landmarks)
+		for (auto &part : model.sections)
+			part.since = -1;
 	dirty.clear();
 	loose.clear();
 	for (auto &block : blocks)
 	{
+		if (block.landmark >= 0)
+			continue;
 		auto piece = gather(block.level, block.left, block.top);
 		piece.lines = block.lines;
 		auto built = build(std::move(piece));

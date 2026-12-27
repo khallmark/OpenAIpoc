@@ -569,8 +569,7 @@ struct View
 			return struck == Toronto::Earth ? OA_STRUCK_GROUND : OA_STRUCK_NOTHING;
 		// The save has to give back exactly this place, also in the game's units.
 		at = glm::round(at * 16.f) / 16.f;
-		// A few loose cells are no collapse.
-		return power > 0 && toronto->strike({at, power}) > 40 ? OA_STRUCK_COLLAPSE : OA_STRUCK_RUIN;
+		return power > 0 && toronto->strike({at, power}) ? OA_STRUCK_COLLAPSE : OA_STRUCK_RUIN;
 	}
 
 	OATileImage picture(const OASceneFrame &frame) const
