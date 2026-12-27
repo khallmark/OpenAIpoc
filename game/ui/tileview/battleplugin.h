@@ -50,6 +50,11 @@ class BattlePlugin
 	// Draw the battle through this camera, or return false and draw nothing.
 	bool scene(Renderer &r, GameState &state, Vec2<int> size, const CityCamera &camera,
 	           const Look &look, const Palette &palette, Count &count);
+	Vec3<float> unitCenter(const BattleUnit &unit, Vec3<float> fallback) const
+	{
+		const auto found = centers.find(&unit);
+		return found == centers.end() ? fallback : found->second;
+	}
 	// The classic view's rule for units, shared by the picture, the overlays and the mouse.
 	static bool shows(const Battle &battle, const BattleUnit &unit, bool reveal);
 
@@ -65,6 +70,7 @@ class BattlePlugin
 	std::vector<UString> tilesets;
 	const Part &identify(const BattleMapPartType &type, const UString &id);
 
+	std::unordered_map<const BattleUnit *, Vec3<float>> centers;
 	std::vector<OABattlePart> parts;
 	uint64_t partsRevision = 0;
 	bool failed = false;

@@ -87,14 +87,14 @@ export function groundShot(map,vertices,alien,id,at,aim,muzzle) {
         result:gun.soft ? '' : `${tl.removals.length} ${tl.removals.length===1?'part':'parts'} lost`,frame};
 }
 
-export function mountGround({canvas,camera,getMap,getUnits,getVertices,draw,enter}) {
+export function mountGround({canvas,camera,getMap,getUnits,getVertices,draw,enter}, panelFactory=controls) {
     const feet=()=>(camera.level-1)*20+2;
-    function view() {
+    function view({x,y}=camera) {
         const [w,h,d]=getMap().size;
         return projection([w*12,h*12,d*10],camera.yaw,camera.pitch,camera.zoom*Math.SQRT2,
-            Math.sqrt(8/3),camera.x,camera.y);
+            Math.sqrt(8/3),x,y);
     }
-    return controls({canvas,enter,exit:()=>{camera.fx=null;draw()},
+    return panelFactory({canvas,enter,exit:()=>{camera.fx=null;draw()},
         shooters:{agent:'X-COM agent',alien:'Alien · Anthropod'},
         weapons:kind => Object.keys(arsenal).filter(id=>kind!=='alien' || alienItems.includes(id))
             .map(id=>[id,arsenal[id].name,arsenal[id].group ?? 'Weapons']),
@@ -109,7 +109,7 @@ export function mountGround({canvas,camera,getMap,getUnits,getVertices,draw,ente
                 .sort((a,b)=>Math.abs(a.center[0]-x+a.center[1]-y)-Math.abs(b.center[0]-x+b.center[1]-y))[0];
             return [[x,y,feet()],target?.center ?? [x+(x>w.W*12?-48:48),y,feet()+8]];
         },
-        screen:p=>view().screen(p),
+        screen:(p,frame)=>view(frame).screen(p),
         focus(a,b) {
             const [u0,v0]=view().screen(a), [u1,v1]=view().screen(b);
             const phone=matchMedia('(max-width:680px)').matches;
@@ -135,6 +135,10 @@ export function mountGround({canvas,camera,getMap,getUnits,getVertices,draw,ente
             const shot=groundShot(getMap(),getVertices(),kind==='alien',id,at,aim,muzzle);
             return {...shot,render(t) {
                 camera.fx=shot.frame(t,[camera.solo?feet()-2:-Infinity,feet()+18]);
+                // The soldier raises the gun before release. Keep the trajectory
+                // fixed at the firing pose while the guide follows the drawn grip.
+                this.previewFrom=t<shot.fire && !shot.device && typeof muzzle==='function'
+                    ? muzzle(camera.fx.units[0]) : shot.from;
                 draw();
             }};
         }

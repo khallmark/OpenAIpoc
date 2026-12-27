@@ -83,7 +83,6 @@ class BattleTileView : public TileView
 	std::vector<sp<Image>> lowMoraleIcons;
 	std::map<PsiStatus, std::vector<sp<Image>>> psiIcons;
 	std::vector<sp<Image>> targetLocationIcons;
-	Vec2<float> targetLocationOffset;
 	std::vector<sp<Image>> tuIndicators;
 	sp<Image> tuSeparator; // forward slash
 	// Must have same amount it items as in targetLocationIcons
@@ -119,9 +118,12 @@ class BattleTileView : public TileView
 	// The floors on the screen, from x up to but not including y.
 	Vec2<int> floorsShown() const;
 	// The brackets around a tile, which the classic pictures show from one side only.
-	void drawTileBox(Renderer &r, Vec3<int> tile, Colour colour, bool unit, bool target) const;
-	void renderSceneOverlay(Renderer &r, int zFrom, int zTo, const std::set<Vec3<int>> &targets,
-	                        const std::set<Vec3<int>> &waypoints,
+	void drawTileBox(Renderer &r, Vec3<int> tile, Colour colour, bool unit,
+	                 const BattleUnit *target) const;
+	Vec3<float> unitAnchor(const BattleUnit &unit) const;
+	void renderSceneOverlay(Renderer &r, int zFrom, int zTo,
+	                        const std::map<Vec3<int>, bool> &targets,
+	                        const std::map<Vec3<int>, bool> &waypoints,
 	                        const std::vector<sp<Image>> &waypointImages,
 	                        std::list<std::pair<sp<BattleUnit>, bool>> &selected,
 	                        std::list<std::pair<sp<TileObject>, bool>> &focused);

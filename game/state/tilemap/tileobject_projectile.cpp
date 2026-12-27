@@ -1,4 +1,5 @@
 #include "game/state/tilemap/tileobject_projectile.h"
+#include "framework/image.h"
 #include "framework/renderer.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/tilemap.h"
@@ -24,10 +25,15 @@ void TileObjectProjectile::draw(Renderer &r, TileTransform &transform, Vec2<floa
 		return;
 	}
 
+	if (projectile->projectile_sprites.empty())
+		return;
 	auto sprite_it = projectile->projectile_sprites.begin();
 	for (auto &point : projectile->spritePositions)
 	{
-		auto pos = screenPosition + transform.tileToScreenCoords(point - projectile->position);
+		// Trail samples can lag the head by up to one sprite interval.
+		auto pos = screenPosition;
+		if (&point != &projectile->spritePositions.front())
+			pos += transform.tileToScreenCoords(point - projectile->position);
 
 		if (sprite_it == projectile->projectile_sprites.end())
 		{
@@ -40,7 +46,7 @@ void TileObjectProjectile::draw(Renderer &r, TileTransform &transform, Vec2<floa
 		}
 		if (*sprite_it != nullptr)
 		{
-			drawTinted(r, *sprite_it, pos, visible);
+			drawTinted(r, *sprite_it, pos - Vec2<float>((*sprite_it)->size / 2u), visible);
 		}
 		sprite_it++;
 	}

@@ -639,6 +639,7 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			continue;
 		++count.vehicles;
 		object->id = id.c_str();
+		std::copy_n(object->position, 3, object->drawCenter);
 		object->walker = walker;
 		object->road = v->type->isGround();
 		// The engines of aircraft reach 10 to 15. All burn small and blue at low speed.
@@ -882,7 +883,7 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		                                      shot->projectile_sprites.size()})
 		                          : shot->spritePositions.size();
 		if (samples && shot->projectile_sprites.front())
-			shine(position(shot->spritePositions.front()),
+			shine(position(shot->position),
 			      position(slug ? *std::next(shot->spritePositions.begin(), samples - 1)
 			                    : shot->spritePositions.back()),
 			      picture(shot->projectile_sprites.front(), {0, 0}, palette), slug ? 30 : 70);
@@ -904,7 +905,7 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 				auto sprite = picture(*image, {0, 0}, palette);
 				sprite.x = -.5f * sprite.width;
 				sprite.y = -.5f * sprite.height;
-				add(position(point), sprite);
+				add(position(remaining == samples - 1 ? shot->position : point), sprite);
 			}
 			++image;
 		}
@@ -1001,9 +1002,16 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		reportFailure(library);
 		return false;
 	}
+	centers.clear();
 	for (const auto &object : objects)
 		if (object.id)
 		{
+			if (object.drawn == OA_DRAWN_MODEL)
+			{
+				const auto *p = object.drawCenter;
+				centers.emplace(state.vehicles.at(object.id).get(),
+				                Vec3<float>{p[0], p[1], p[2]} / tile + border);
+			}
 			count.models += object.drawn == OA_DRAWN_MODEL;
 			count.sprites += object.drawn == OA_DRAWN_SPRITE;
 		}

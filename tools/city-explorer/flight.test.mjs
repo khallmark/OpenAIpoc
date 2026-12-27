@@ -225,3 +225,28 @@ test('a hit never puts a craft into a closed building',()=>{
  space.settle([hall(107),deck]);
  assert(space.free(at,5));
 });
+
+test('patrol tracers leave the fitted muzzle at release and stop at the original aim',()=>{
+ const sim=encounter(new Uint8Array(3200*3200),[50,50],()=>.5,()=>true);
+ sim.advance(1/144,null,false);
+ const pulse=sim.pulses[0], v=pulse.source;
+ const tip=[1,7,-2], a=v.angle+Math.PI/2;
+ // Fleet placement of a local socket, including the City's vertical scale.
+ const expected=[v.x-Math.cos(a)-7*Math.sin(a),v.y-Math.sin(a)+7*Math.cos(a),v.z-2*Math.sqrt(1.5)];
+ assert.equal(v.bank,0);
+ assert.equal(v.pitch,0);
+ v.x+=20;
+ const flight=source('flight.js'), battle=source('battle.js');
+ const draw=Function('fittings','remastered','fleet',`
+  ${battle.slice(battle.indexOf('function mount('),battle.indexOf('function bearing('))}
+  ${flight.slice(flight.indexOf('function pulseTriangle('),flight.indexOf('function drawPatrol('))}
+  return pulseTriangle;
+ `)(()=>[{weapon:{id:'test'},muzzles:[[0,0,0]]}],
+    {models:new Map([[v.model,{muzzle:()=>tip}]])},{[v.model]:v.model});
+ const at=t=>draw(pulse,t/72);
+ const [head,,tail]=at(1);
+ assert.deepEqual(tail,expected);
+ assert.ok(Math.abs(head[0]-expected[0]-(pulse.to.x-expected[0])/72)<1e-8);
+ const [lo,hi]=at(72);
+ assert.deepEqual(lo.map((x,i)=>(x+hi[i])/2),[pulse.to.x,pulse.to.y,pulse.to.z]);
+});

@@ -34,6 +34,31 @@ TileView::TileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> stratTileSize,
 
 TileView::~TileView() = default;
 
+Vec3<float> TileView::vehicleAnchor(const Vehicle &vehicle) const
+{
+	if (viewMode == TileViewMode::Strategy || !vehicle.tileObject)
+		return vehicle.getDrawPosition(map.stepFraction);
+	const auto at = vehicle.tileObject->getDrawCenter();
+	return scene3d ? tilePlugin->vehicleCenter(vehicle, at) : at;
+}
+
+Vec3<float> TileView::pathAnchor(Vec3<int> tile, bool large) const
+{
+	return map.getTile(tile)->getRestingPosition(large);
+}
+
+Vec2<float> TileView::pathIconPosition(Vec3<int> tile, bool large) const
+{
+	// The ring in the battle icon is at (24,48). Most of the canvas above it is transparent.
+	return tileToOffsetScreenCoords(pathAnchor(tile, large)) - Vec2<float>{24, 48};
+}
+
+void TileView::drawLink(Renderer &r, Vec3<float> from, Vec3<float> to, Colour colour,
+                        float thickness) const
+{
+	r.drawLine(tileToOffsetScreenCoords(from), tileToOffsetScreenCoords(to), colour, thickness);
+}
+
 void TileView::drawIsometric(Renderer &renderer, TileObject &object, Vec2<float> position,
                              bool visible, int level, bool friendly, bool hostile)
 {

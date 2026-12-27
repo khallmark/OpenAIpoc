@@ -319,7 +319,6 @@ BattleTileView::BattleTileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> st
 	    fw().data->loadImage(format("PCK:xcom3/tacdata/icons.pck:xcom3/tacdata/"
 	                                "icons.tab:{0}:xcom3/tacdata/tactical.pal",
 	                                68)));
-	targetLocationOffset = {23, 42};
 
 	waypointIcons.push_back(fw().data->loadImage("battle/battle-waypoint-1.png"));
 	waypointIcons.push_back(fw().data->loadImage("battle/battle-waypoint-2.png"));
@@ -572,8 +571,14 @@ Vec3<int> BattleTileView::tileAt(Vec2<int> screen) const
 	return picked;
 }
 
+Vec3<float> BattleTileView::unitAnchor(const BattleUnit &unit) const
+{
+	const auto at = unit.tileObject->getVoxelCentrePosition();
+	return scene3d ? battlePlugin->unitCenter(unit, at) : at;
+}
+
 void BattleTileView::drawTileBox(Renderer &r, Vec3<int> tile, Colour colour, bool unit,
-                                 bool target) const
+                                 const BattleUnit *target) const
 {
 	const auto corner = [&](int i)
 	{
@@ -599,7 +604,7 @@ void BattleTileView::drawTileBox(Renderer &r, Vec3<int> tile, Colour colour, boo
 	if (!target)
 		return;
 	// The crosshair of the classic cursor over an enemy, 31 pixels wide there.
-	const auto middle = tileToOffsetScreenCoords(Vec3<float>(tile) + Vec3<float>{.5f, .5f, .6f});
+	const auto middle = tileToOffsetScreenCoords(unitAnchor(*target));
 	const float radius = 15.5f * float(orbit.scale / CLASSIC_SCALE);
 	const auto spot = [&](int step, float reach)
 	{
@@ -798,88 +803,42 @@ void BattleTileView::render()
 			// List of units that require drawing of focus arrows (bool = islarge)
 			std::list<std::pair<sp<TileObject>, bool>> unitsToDrawFocusArrows;
 
-			// List of target icons to draw
-			// std::map<Vec3<int>, std::list<Vec3<float>>> targetIconLocations;
-			std::set<Vec3<int>> targetIconLocations;
-
-			// List of waypointLocations to draw
-			// std::map<Vec3<int>, std::list<Vec3<float>>> waypointLocations;
-			std::set<Vec3<int>> waypointLocations;
-			bool drawWaypoints = config().getBool("OpenApoc.NewFeature.DisplayUnitPaths");
+			// A large unit stands at the centre of its four tiles, not of the last one.
+			std::map<Vec3<int>, bool> targetIconLocations, waypointLocations;
+			const bool drawWaypoints = config().getBool("OpenApoc.NewFeature.DisplayUnitPaths");
 			bool darkenWaypoints = false;
-			std::list<StateRef<BattleUnit>> allUnits;
+			const auto collect = [&](const BattleUnit &u)
+			{
+				for (const auto &m : u.missions)
+				{
+					const bool walking = m->type == BattleUnitMission::Type::GotoLocation &&
+					                     !m->currentPlannedPath.empty();
+					if (!walking && m->type != BattleUnitMission::Type::ReachGoal)
+						continue;
+					targetIconLocations.emplace(m->targetLocation, u.isLarge());
+					if (walking && drawWaypoints)
+						for (const auto &w : m->currentPlannedPath)
+							if (w != m->targetLocation)
+								waypointLocations.emplace(w, u.isLarge());
+					break;
+				}
+			};
 			if (revealWholeMap)
 			{
-				for (auto &entry : battle.units)
-				{
-					if (entry.second->isDead() || entry.second->retreated)
-					{
-						continue;
-					}
-					auto &u = entry.second;
-					for (auto &m : u->missions)
-					{
-						if (m->type == BattleUnitMission::Type::ReachGoal)
-						{
-							targetIconLocations.insert(m->targetLocation);
-							break;
-						}
-						if (m->type == BattleUnitMission::Type::GotoLocation &&
-						    !m->currentPlannedPath.empty())
-						{
-							targetIconLocations.insert(m->targetLocation);
-							if (drawWaypoints)
-							{
-								for (auto &w : m->currentPlannedPath)
-								{
-									if (w != m->targetLocation)
-									{
-										waypointLocations.insert(w);
-									}
-								}
-							}
-							break;
-						}
-					}
-				}
+				for (const auto &[id, u] : battle.units)
+					if (!u->isDead() && !u->retreated)
+						collect(*u);
 			}
 			else
-			{
-				for (auto &u : battle.battleViewSelectedUnits)
-				{
-					for (auto &m : u->missions)
-					{
-						if (m->type == BattleUnitMission::Type::ReachGoal)
-						{
-							targetIconLocations.insert(m->targetLocation);
-							break;
-						}
-						if (m->type == BattleUnitMission::Type::GotoLocation &&
-						    !m->currentPlannedPath.empty())
-						{
-							targetIconLocations.insert(m->targetLocation);
-							if (drawWaypoints)
-							{
-								for (auto &w : m->currentPlannedPath)
-								{
-									if (w != m->targetLocation)
-									{
-										waypointLocations.insert(w);
-									}
-								}
-							}
-							break;
-						}
-					}
-				}
-			}
+				for (const auto &u : battle.battleViewSelectedUnits)
+					collect(*u);
 			if (previewedPathCost != PreviewedPathCostSpecial::NONE && drawWaypoints &&
 			    waypointLocations.empty())
 			{
 				darkenWaypoints = true;
 				for (auto &w : pathPreview)
 				{
-					waypointLocations.insert(w);
+					waypointLocations.emplace(w, lastSelectedUnit && lastSelectedUnit->isLarge());
 				}
 			}
 			auto &waypointImageSource = darkenWaypoints ? waypointDarkIcons : waypointIcons;
@@ -980,24 +939,17 @@ void BattleTileView::render()
 								}
 								if (tile->battleView().drawTargetLocationIconAt == obj_id)
 								{
-									if (targetIconLocations.find({x, y, z}) !=
-									    targetIconLocations.end())
-									{
-										r.draw(targetLocationIcons[iconAnimationTicksAccumulated /
-										                           TARGET_ICONS_ANIMATION_DELAY],
-										       tileToOffsetScreenCoords(Vec3<float>{
-										           x, y, tile->getRestingPosition().z}) -
-										           targetLocationOffset);
-									}
-									if (waypointLocations.find({x, y, z}) !=
-									    waypointLocations.end())
-									{
-										r.draw(waypointImageSource[iconAnimationTicksAccumulated /
-										                           TARGET_ICONS_ANIMATION_DELAY],
-										       tileToOffsetScreenCoords(Vec3<float>{
-										           x, y, tile->getRestingPosition().z}) -
-										           targetLocationOffset);
-									}
+									const auto step = iconAnimationTicksAccumulated /
+									                  TARGET_ICONS_ANIMATION_DELAY;
+									const Vec3<int> p{x, y, z};
+									if (auto it = targetIconLocations.find(p);
+									    it != targetIconLocations.end())
+										r.draw(targetLocationIcons[step],
+										       pathIconPosition(p, it->second));
+									if (auto it = waypointLocations.find(p);
+									    it != waypointLocations.end())
+										r.draw(waypointImageSource[step],
+										       pathIconPosition(p, it->second));
 								}
 								if (obj_id >= object_count)
 								{
@@ -1502,7 +1454,7 @@ void BattleTileView::render()
 
 				for (auto &u : battle.units)
 				{
-					if (!u.second->isConscious())
+					if (!u.second->isConscious() || !u.second->tileObject)
 					{
 						continue;
 					}
@@ -1521,11 +1473,9 @@ void BattleTileView::render()
 
 					for (auto &t : u.second->visibleEnemies)
 					{
-						auto tarPos = tileToOffsetScreenCoords(t->getPosition());
-						auto tarVec = tarPos - pos;
-						tarVec *= 0.75f;
-						r.drawLine(pos, pos + tarVec, this->strategyViewBoxColour,
-						           this->strategyViewBoxThickness);
+						if (t->tileObject)
+							drawLink(r, unitAnchor(*u.second), unitAnchor(*t),
+							         strategyViewBoxColour, strategyViewBoxThickness);
 					}
 				}
 			}
@@ -1572,8 +1522,6 @@ void BattleTileView::render()
 			// Params are: visible, level, friendly, hostile, selected (0 = not, 1 = small, 2 =
 			// large)
 			std::list<std::tuple<sp<TileObject>, bool, int, bool, bool, int>> unitsToDraw;
-			// Lines to draw between unit and destination, as well as what kind of target to draw
-			std::list<std::tuple<Vec3<int>, Vec3<int>, bool>> targetLocationsToDraw;
 			// Params are: visible, level
 			std::list<std::tuple<sp<TileObject>, bool, int>> itemsToDraw;
 
@@ -1617,21 +1565,6 @@ void BattleTileView::render()
 											    battle.battleViewSelectedUnits.end())
 											{
 												selected = true;
-											}
-											for (auto &m : u->missions)
-											{
-												if ((m->type ==
-												     BattleUnitMission::Type::ReachGoal) ||
-												    (m->type ==
-												         BattleUnitMission::Type::GotoLocation &&
-												     !m->currentPlannedPath.empty()))
-												{
-													targetLocationsToDraw.emplace_back(
-													    m->targetLocation, (Vec3<int>)u->position,
-													    m->targetLocation.z ==
-													        battle.battleViewZLevel - 1);
-													break;
-												}
 											}
 										}
 										unitsToDraw.emplace_back(
@@ -1698,21 +1631,6 @@ void BattleTileView::render()
 											    battle.battleViewSelectedUnits.end())
 											{
 												selected = true;
-											}
-											for (auto &m : u->missions)
-											{
-												if ((m->type ==
-												     BattleUnitMission::Type::ReachGoal) ||
-												    (m->type ==
-												         BattleUnitMission::Type::GotoLocation &&
-												     !m->currentPlannedPath.empty()))
-												{
-													targetLocationsToDraw.emplace_back(
-													    m->targetLocation, (Vec3<int>)u->position,
-													    m->targetLocation.z ==
-													        battle.battleViewZLevel - 1);
-													break;
-												}
 											}
 										}
 										unitsToDraw.emplace_back(
@@ -1809,21 +1727,6 @@ void BattleTileView::render()
 											{
 												selected = true;
 											}
-											for (auto &m : u->missions)
-											{
-												if ((m->type ==
-												     BattleUnitMission::Type::ReachGoal) ||
-												    (m->type ==
-												         BattleUnitMission::Type::GotoLocation &&
-												     !m->currentPlannedPath.empty()))
-												{
-													targetLocationsToDraw.emplace_back(
-													    m->targetLocation, (Vec3<int>)u->position,
-													    m->targetLocation.z ==
-													        battle.battleViewZLevel - 1);
-													break;
-												}
-											}
 										}
 										unitsToDraw.emplace_back(
 										    obj, revealWholeMap || objectVisible,
@@ -1842,18 +1745,30 @@ void BattleTileView::render()
 				}
 			}
 
-			// Draw stuff
-			for (auto &obj : targetLocationsToDraw)
+			// Draw orders over the map, under the unit icons, on all three level ranges.
+			for (const auto &entry : unitsToDraw)
 			{
-				static const auto offsetLine = Vec2<int>{3, 3};
-				static const auto offsetStrat = Vec2<int>{-1, -1};
-				static const auto lineColor = Colour(255, 255, 0, 255);
-				// Draw line from unit to target tile
-				r.drawLine(tileToOffsetScreenCoords(std::get<0>(obj)) + offsetLine,
-				           tileToOffsetScreenCoords(std::get<1>(obj)) + offsetLine, lineColor);
-				// Draw location image at target tile
-				r.draw(std::get<2>(obj) ? targetTacticalThisLevel : targetTacticalOtherLevel,
-				       tileToOffsetScreenCoords(std::get<0>(obj)) + offsetStrat);
+				if (!std::get<3>(entry))
+					continue;
+				const auto &object = std::get<0>(entry);
+				const auto u = std::static_pointer_cast<TileObjectBattleUnit>(object)->getUnit();
+				for (const auto &m : u->missions)
+				{
+					if (m->type != BattleUnitMission::Type::ReachGoal &&
+					    (m->type != BattleUnitMission::Type::GotoLocation ||
+					     m->currentPlannedPath.empty()))
+						continue;
+					const auto p = m->targetLocation;
+					if (!map.tileIsValid(p))
+						break;
+					const auto at = pathAnchor(p, u->isLarge());
+					drawLink(r, at, object->getCenter(), {255, 255, 0});
+					const auto &icon = p.z == battle.battleViewZLevel - 1
+					                       ? targetTacticalThisLevel
+					                       : targetTacticalOtherLevel;
+					r.draw(icon, tileToOffsetScreenCoords(at) - Vec2<float>(icon->size) / 2.f);
+					break;
+				}
 			}
 			for (auto &obj : unitsToDraw)
 			{
@@ -1919,22 +1834,19 @@ std::optional<Vec3<float>> BattleTileView::nearestFire() const
 // What the classic loop draws between the tiles: the cursor with its costs, where units are
 // going and their marks. The arrows over selected and targeted units are only collected here.
 void BattleTileView::renderSceneOverlay(Renderer &r, int zFrom, int zTo,
-                                        const std::set<Vec3<int>> &targets,
-                                        const std::set<Vec3<int>> &waypoints,
+                                        const std::map<Vec3<int>, bool> &targets,
+                                        const std::map<Vec3<int>, bool> &waypoints,
                                         const std::vector<sp<Image>> &waypointImages,
                                         std::list<std::pair<sp<BattleUnit>, bool>> &selected,
                                         std::list<std::pair<sp<TileObject>, bool>> &focused)
 {
 	const int step = iconAnimationTicksAccumulated / TARGET_ICONS_ANIMATION_DELAY;
-	const auto icons = [&](const std::set<Vec3<int>> &places, const std::vector<sp<Image>> &images)
+	const auto icons =
+	    [&](const std::map<Vec3<int>, bool> &places, const std::vector<sp<Image>> &images)
 	{
-		for (const auto &p : places)
-			if (p.z >= zFrom && p.z < zTo)
-			{
-				const Vec3<float> at{p.x + .5f, p.y + .5f, map.getTile(p)->getRestingPosition().z};
-				const auto &image = images[step];
-				r.draw(image, tileToOffsetScreenCoords(at) - Vec2<float>(image->size) / 2.f);
-			}
+		for (const auto &[p, large] : places)
+			if (p.z >= zFrom && p.z < zTo && map.tileIsValid(p))
+				r.draw(images[step], pathIconPosition(p, large));
 	};
 	icons(waypoints, waypointImages);
 	icons(targets, targetLocationIcons);
@@ -1991,7 +1903,7 @@ void BattleTileView::renderSceneOverlay(Renderer &r, int zFrom, int zTo,
 	            hostile ? Colour{240, 60, 40}
 	            : shown ? Colour{248, 220, 72}
 	                    : Colour{104, 232, 104},
-	            shown, hostile);
+	            shown, hostile ? unit.get() : nullptr);
 	std::vector<sp<Image>> text;
 	if (calculatedAttackCost != static_cast<int>(CalculatedAttackCostSpecial::NONE))
 	{

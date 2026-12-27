@@ -188,7 +188,7 @@ struct View
 	// The last picture, what it showed and how each object was drawn.
 	const Colour *pixels = nullptr;
 	std::vector<double> shown;
-	std::vector<int32_t> drawnAs;
+	std::vector<std::pair<int32_t, Vec3<float>>> drawnAs;
 	uint64_t revision = 0;
 
 	explicit View(const char *directory) : directory(directory) {}
@@ -417,7 +417,12 @@ struct View
 		if (pixels && still && now == shown)
 		{
 			for (int i = 0; i < frame.objectCount; i++)
-				frame.objects[i].drawn = drawnAs[i];
+			{
+				auto &object = frame.objects[i];
+				const auto &[kind, at] = drawnAs[i];
+				object.drawn = kind;
+				std::copy_n(&at.x, 3, object.drawCenter);
+			}
 			image = picture(frame);
 			return true;
 		}
@@ -543,7 +548,11 @@ struct View
 		shown = still ? std::move(now) : std::vector<double>{};
 		drawnAs.clear();
 		for (int i = 0; i < frame.objectCount; i++)
-			drawnAs.push_back(frame.objects[i].drawn);
+		{
+			const auto &object = frame.objects[i];
+			const auto *at = object.drawCenter;
+			drawnAs.emplace_back(object.drawn, Vec3<float>{at[0], at[1], at[2]});
+		}
 		++revision;
 		image = picture(frame);
 		return true;
