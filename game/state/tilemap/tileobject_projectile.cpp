@@ -30,10 +30,7 @@ void TileObjectProjectile::draw(Renderer &r, TileTransform &transform, Vec2<floa
 	auto sprite_it = projectile->projectile_sprites.begin();
 	for (auto &point : projectile->spritePositions)
 	{
-		// Trail samples can lag the head by up to one sprite interval.
-		auto pos = screenPosition;
-		if (&point != &projectile->spritePositions.front())
-			pos += transform.tileToScreenCoords(point - projectile->position);
+		auto pos = screenPosition + transform.tileToScreenCoords(point - projectile->position);
 
 		if (sprite_it == projectile->projectile_sprites.end())
 		{

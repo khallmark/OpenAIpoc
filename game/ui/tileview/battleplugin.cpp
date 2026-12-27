@@ -793,7 +793,9 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		{
 			release(o.release, shot->firerUnit.id, shot->firingWeapon, shot->launchPosition,
 			        shot->launch.tip, shot->launch.tipKnown);
-			if (o.release.firer || o.release.tipKnown)
+			// The aim of a guided shot follows its target, which may be out of sight by now.
+			if (!shot->trackedUnit && !shot->trackedVehicle &&
+			    (o.release.firer || o.release.tipKnown))
 				o.aimDistance = glm::length((shot->targetPosition - shot->launchPosition) * TEXELS);
 			// Projectile age is distance in velocity units, not game ticks.
 			if (const float speed = glm::length(shot->velocity); speed > 0)
@@ -923,7 +925,11 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 			// Give adjoining stretches the same displacement at their shared endpoint.
 			launch(firstPart);
 			for (int i = 1; i < parts; i++)
-				shots[shots.size() - parts + i].release = firstPart.release;
+			{
+				auto &part = shots[shots.size() - parts + i];
+				part.release = firstPart.release;
+				part.aimDistance = firstPart.aimDistance;
+			}
 		}
 		tracers++;
 		// One light spans all colours. Its straight path can cut across a bend in the shot.
