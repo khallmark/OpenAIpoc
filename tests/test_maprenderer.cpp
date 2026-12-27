@@ -151,8 +151,21 @@ int main(int argc, char **argv)
 		check(!r.input({}), "input is optional");
 		r.hide();
 		check(!r.ray({0, 0}), "a hidden image has no camera");
+	}
+	{
+		table = good;
+		table.input = [](void *, const OAInput *event)
+		{
+			check(event->kind == OA_KEY_DOWN, "a failed module receives no key release");
+			return 1;
+		};
+		MapRenderer r;
+		r.start(&table, "");
+		check(r.input({OA_KEY_DOWN, 'q', 0, 0, 0, 0}), "the module takes a held key");
 		status = OA_MAP_FAILED;
 		check(!r.render(frame()) && r.problem() == "no models", "the module's own reason");
+		r.releaseKeys();
+		check(!r.input({}), "Classic keeps input after focus loss");
 		status = OA_MAP_DRAWN;
 	}
 	check(live == 0, "every instance is destroyed");

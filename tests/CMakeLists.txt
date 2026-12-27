@@ -14,6 +14,7 @@ add_executable(test_maprenderer test_maprenderer.cpp
 target_link_libraries(test_maprenderer OpenApoc_Framework)
 add_dependencies(test_maprenderer plan)
 add_test(NAME test_maprenderer COMMAND test_maprenderer $<TARGET_FILE:plan>)
+set_tests_properties(test_maprenderer PROPERTIES TIMEOUT 30)
 
 add_executable(test_mapscene test_mapscene.cpp
 		${CMAKE_SOURCE_DIR}/game/ui/tileview/mapscene.cpp

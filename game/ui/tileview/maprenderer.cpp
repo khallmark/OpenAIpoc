@@ -76,6 +76,8 @@ void MapRenderer::fail(const UString &why)
 {
 	failed = true;
 	shownFrame = 0;
+	// A failed module cannot receive the key-ups that normally drain this set on focus loss.
+	held.clear();
 	reason = why;
 	LogWarning("Keeping the Classic map: {0}", why);
 }
