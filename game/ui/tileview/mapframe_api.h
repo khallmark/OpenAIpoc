@@ -190,7 +190,7 @@ extern "C"
 		int32_t originKnown;
 		float origin[3]; // where the shot was fired, when the player may know
 		float position[3];
-		float age; // 0 to 1 of its life. For fire, its stage in the game's animation.
+		float age; // 0 to 1 of its life. For hazards, 1 minus the current strength (fire or gas).
 		OAMapSprite sprite;
 	} OAEffect;
 

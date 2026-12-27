@@ -258,7 +258,7 @@ void BattleModule::draw(const OAMapFrame &frame, const CityCamera &camera, bool 
 		cloud.seed = std::fmod(at.x * .37f + at.y * .71f, 1.f);
 		if (effect.kind == OA_EFFECT_FIRE)
 		{
-			const float strength = std::max(0.f, 1 - std::abs(effect.age / 10 - 1) / 11);
+			const float strength = 1 - effect.age;
 			cloud.kind = FireCloud;
 			cloud.radius = 11 + 5 * strength;
 			put(cloud.color, flame);
@@ -277,8 +277,8 @@ void BattleModule::draw(const OAMapFrame &frame, const CityCamera &camera, bool 
 			cloud.kind = SmokeCloud;
 			cloud.radius = 15;
 			put(cloud.color, color * light);
-			cloud.alpha = 1 - effect.age * .6f;
-			cloud.age = 1 - cloud.alpha;
+			cloud.alpha = 1 - effect.age;
+			cloud.age = effect.age;
 			clouds.push_back(cloud);
 			continue;
 		}

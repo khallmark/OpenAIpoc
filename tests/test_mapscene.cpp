@@ -4,12 +4,14 @@
 #include "framework/palette.h"
 #include "game/state/battle/battle.h"
 #include "game/state/battle/battledoor.h"
+#include "game/state/battle/battlehazard.h"
 #include "game/state/battle/battlemappart.h"
 #include "game/state/battle/battlescanner.h"
 #include "game/state/battle/battleunit.h"
 #include "game/state/city/agentmission.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/battle/battlemapparttype.h"
+#include "game/state/rules/doodadtype.h"
 #include "game/state/shared/agent.h"
 #include "game/state/shared/organisation.h"
 #include "game/state/shared/projectile.h"
@@ -36,7 +38,8 @@ int main(int argc, char **argv)
 	TileMap map{{4, 3, 2},
 	            {24, 24, 20},
 	            {24, 24, 20},
-	            {{TileObject::Type::Ground, TileObject::Type::Unit, TileObject::Type::Projectile}}};
+	            {{TileObject::Type::Ground, TileObject::Type::Unit, TileObject::Type::Projectile,
+	              TileObject::Type::Hazard}}};
 	auto battle = mksp<Battle>();
 	state->current_battle = battle;
 	battle->size = {4, 3, 2};
@@ -159,6 +162,31 @@ int main(int argc, char **argv)
 	battle->visibleUnits[me].clear();
 	read(true);
 	TEST_REQUIRE(frame.unitCount == 2, "the debug option shows everyone");
+
+	// The same value is a table index for fire and a density for gas.
+	state->fireHazardPowerTable = {0, 60};
+	state->doodad_types["DOODAD_TEST"] = mksp<DoodadType>();
+	auto hazardType = mksp<HazardType>();
+	hazardType->doodadType = {state.get(), "DOODAD_TEST"};
+	state->hazard_types["HAZARD_TEST"] = hazardType;
+	auto hazard = mksp<BattleHazard>();
+	hazard->hazardType = {state.get(), "HAZARD_TEST"};
+	hazard->position = {3.5f, 1.5f, 0.5f};
+	hazard->value = 1;
+	hazard->sprite = mksp<PaletteImage>(Vec2<unsigned>{2, 2}, 9);
+	map.addObjectToMap(hazard);
+	battle->hazards.insert(hazard);
+	hazardType->fire = true;
+	read();
+	TEST_REQUIRE(frame.effectCount == 2 && frame.effects[1].kind == OA_EFFECT_FIRE &&
+	                 std::abs(frame.effects[1].age - .2f) < .001f &&
+	                 frame.effects[1].sprite.pixels[0] == 9,
+	             "fire must use current power and the Classic picture");
+	hazardType->fire = false;
+	read();
+	TEST_REQUIRE(frame.effects[1].kind == OA_EFFECT_GAS &&
+	                 std::abs(frame.effects[1].age - 62.f / 63) < .001f,
+	             "a thin cloud must stay faint");
 	// This battle was never set up, so the game cannot finish it.
 	state->current_battle = nullptr;
 	return EXIT_SUCCESS;

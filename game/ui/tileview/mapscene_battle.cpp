@@ -142,7 +142,7 @@ void MapScene::battle(OAMapFrame &frame, const GameState &state, const Palette &
 		shown.flags = (u.owner == player ? OA_UNIT_OWNED : 0) | (u.isLarge() ? OA_UNIT_LARGE : 0) |
 		              (u.isCloaked() ? OA_UNIT_CLOAKED : 0) |
 		              (u.tileObject->getOwningTile()->hasLift ? OA_UNIT_ON_LIFT : 0) |
-		              (u.fireDebuffTicksRemaining > 0 ? OA_UNIT_BURNING : 0);
+		              (u.fireIntensity > 0 ? OA_UNIT_BURNING : 0);
 		put(shown.position, u.position + u.tileObject->getDrawCenter() - u.tileObject->getCenter());
 		shown.facing = std::atan2(float(u.facing.x), float(-u.facing.y));
 		const float ground = u.shadowObject ? u.shadowObject->getPosition().z : 0;
@@ -220,11 +220,10 @@ void MapScene::battle(OAMapFrame &frame, const GameState &state, const Palette &
 		shown.kind = h->hazardType->fire ? OA_EFFECT_FIRE : OA_EFFECT_GAS;
 		shown.type = h->hazardType.id.c_str();
 		put(shown.position, h->position);
-		// Fire counts its stage in `age`. Other hazards live for `lifetime`.
-		shown.age = h->hazardType->fire ? float(h->age)
-		                                : std::min(1.0f, float(h->age) / std::max(1u, h->lifetime));
-		shown.sprite = sprite(h->hazardType->getFrame(h->age, h->frame),
-		                      Vec2<float>(h->hazardType->doodadType->imageOffset));
+		const float strength =
+		    h->isFire() ? h->getFirePower(state) / 75.f : float(h->value) / BattleHazard::MAX_VALUE;
+		shown.age = 1 - strength;
+		shown.sprite = sprite(h->sprite, Vec2<float>(h->hazardType->doodadType->imageOffset));
 		effects.push_back(shown);
 	}
 	finish(frame, palette);
