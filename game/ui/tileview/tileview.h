@@ -82,6 +82,10 @@ class TileView : public Stage, public TileTransform
 	Vec3<int> selectedTilePosition;
 
 	bool debugHotkeyMode = false;
+	std::chrono::steady_clock::time_point fpsStart{};
+	unsigned fpsFrames = 0;
+	sp<Image> fpsLabel;
+	void drawFPS();
 	up<TilePlugin> tilePlugin;
 	// The city's optional 3D view. Its angle and zoom replace the isometric projection
 	// below, so scrolling, clicks and overlays all follow it. Its center stays zero:

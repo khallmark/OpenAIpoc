@@ -1453,6 +1453,8 @@ void BattleView::render()
 	{
 		fw().renderer->drawFilledRect({0, 0}, fw().displayGetSize(), Colour{0, 0, 0, 128});
 	}
+	else
+		drawFPS();
 }
 
 void BattleView::setUpdateSpeed(BattleUpdateSpeed updateSpeed)
