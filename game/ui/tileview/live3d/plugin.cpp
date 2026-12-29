@@ -317,9 +317,9 @@ struct View
 				               }
 				               loadCityTiles(mesh, tiles.data(), lots.data(), int(lots.size() / 4));
 				               mesh.layout = layout;
-				               mesh.build();
+				               mesh.build(untouched);
 				               for (const auto &item : mesh.scene.instances)
-					               if (item.emitsCurtain(untouched))
+					               if (item.emitsCurtain())
 						               next->walls.push_back(item);
 				               cover(mesh);
 				               next->owner = owners(mesh);

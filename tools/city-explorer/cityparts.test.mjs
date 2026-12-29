@@ -26,6 +26,25 @@ function assemble(tiles,files=models){
   return {instances,modules,ids,architecture,authored};`)(layout,files.map(m=>m.toString('base64')),cityParts);
 }
 
+test('round towers keep their trim without changing the perimeter or emitting a curtain',()=>{
+ const tiles=new Uint16Array(10102);
+ for(const z of [0,10000]){
+  tiles.set([114,115,0,114],z);
+  tiles.set([116,117],z+100);
+ }
+ const {modules}=assemble(tiles);
+ for(const [p,level] of [[10101,'lower'],[20101,'top']]){
+  const corner=modules.get(p+3).shape;
+  assert.equal(corner.vertices.length,48*parts.get(`wall-bent-outer-${level}`).length);
+  assert.equal(Boolean(corner.wall),level==='top');
+  for(const offset of [0,1,100,101]){
+   const tower=modules.get(p+offset).shape;
+   assert.equal(tower.vertices.length,48*parts.get(`round-tower-${level}`).length);
+   assert.equal(tower.wall,undefined);
+  }
+ }
+});
+
 test('the City files hold no pictures',()=>{
  assert.ok(files.includes('city-slums.glb'));
  for(const file of models){

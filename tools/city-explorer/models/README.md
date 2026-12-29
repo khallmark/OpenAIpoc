@@ -36,6 +36,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `city-street.glb` | The street lamps and the lift shaft, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-plants.glb` | The park gardens, the monument and the groves, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-wall.glb` | The sections of the city wall, see [City parts](#city-parts). The file is the source, no script makes it |
+| `city-round-tower.glb` | The ringed quarters of Hard's freestanding towers. Only the complete 114/115 over 116/117 tile pattern uses these instead of shield wall bends. |
 | `city-streets.glb`, `city-lanes.glb`, `city-bridges.glb`, `city-hills.glb` | The streets, worn streets, bridges with their ramps, and grass banks, see [City parts](#city-parts). `source/city_*_parts.py` makes them |
 | `curtain.glb` | The city wall's transparent air seal. `straight` and `bend` share the filament texture. Their origins sit on the cap, 14 units above the tile base. Rebuild `models.dat` with `tools/bake_live3d.py` after editing this file. |
 | `../fields.js` | Shields and cloaks, for this page, City, Battlescape and their ray tracers |
