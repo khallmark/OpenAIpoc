@@ -67,8 +67,12 @@ def build():
     m.lathe([(y(608), 0.86), (y(606.5), 1.00), (y(600), 1.02), (y(597), 0.90)], RUBBER, at=(0, 0, z(138.5)), sides=24, power=0.7, squash=(0.56, 1.0))
     m.prism(P.outline([(562, 149), (562, 152.5), (588, 153), (591.5, 160), (599.5, 160), (599.5, 149)]), -0.26, 0.26, DARK, bevel=0.05)
 
-    # Near the rear of the fore-end, within reach of a shouldered rifle.
-    finish(m, P.at(496, 148), P.at(351, 133), CRADLE)
+    # Fit the 256 px blueprint to half a standing agent (8 visual voxels).
+    # Scale about the grip, including the turned parts with fixed radii.
+    scale = 8 * (26.1 / 16) / r(256)
+    for vertex in m.verts:
+        vertex *= scale
+    finish(m, Vector(P.at(496, 148)) * scale, Vector(P.at(351, 133)) * scale, CRADLE)
 
 
 USES = ["handheld_parts.py"]
