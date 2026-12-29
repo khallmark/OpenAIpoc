@@ -82,7 +82,7 @@ class CityMesh
 	std::vector<Tile> tiles{1}; // Zero is empty space.
 	std::vector<int> layout = std::vector<int>(100 * 100 * 10);
 	std::vector<Face> faces;
-	void build();
+	void build(const std::vector<int> &original = {});
 	const City3D::Quad *groundSide(int tile, int direction);
 	// Add the surfaces of a cell's own tile that face a neighbour with this tile, or with -1
 	// those within the cell. They show this cut, only where `kept` allows it: by column, then row.

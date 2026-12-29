@@ -138,7 +138,7 @@ struct Instance
 	// tile that it stands for, or zero when it spans several tiles.
 	int levels = 0;
 	Point world(Point p) const { return Vec3<float>(center + rotate(p.x, p.y, p.z, rotation)); }
-	bool emitsCurtain(const std::vector<int> &layout) const;
+	bool emitsCurtain() const { return model->wall != Model::Wall::None; }
 	// List the cells that its surfaces pass through, in order.
 	void visit(std::vector<int> &cells) const;
 };
@@ -182,7 +182,7 @@ class Builder
 	int domeCount = 0;
 	void rotunda(Model &m, const Rows &rows);
 	void district(Model &m, const Rows &rows, int type);
-	void modules();
+	void modules(const std::vector<int> &original);
 	void roads();
 	Pictures paving; // Of the roads and hills
 	void buildings();
@@ -222,7 +222,7 @@ class Builder
 	                Part kind = Part::Module);
 
   public:
-	explicit Builder(CityMesh &mesh);
+	explicit Builder(CityMesh &mesh, const std::vector<int> &original = {});
 	int opposite(int pos, int axis, int d, int along, int level) const;
 };
 } // namespace City3D

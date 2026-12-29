@@ -381,7 +381,8 @@ Sheet Builder::composite(const Rows &rows, int size)
 	return s;
 }
 
-Builder::Builder(CityMesh &mesh) : mesh(mesh), scene(mesh.scene), footprints(10000), group(100000)
+Builder::Builder(CityMesh &mesh, const std::vector<int> &original)
+    : mesh(mesh), scene(mesh.scene), footprints(10000), group(100000)
 {
 	scene = {};
 	scene.parts.resize(100000);
@@ -396,7 +397,7 @@ Builder::Builder(CityMesh &mesh) : mesh(mesh), scene(mesh.scene), footprints(100
 				footprints[y * 100 + x] = i + 1;
 	}
 	pairFacades();
-	modules();
+	modules(original.empty() ? mesh.layout : original);
 	buildings();
 	vegetation();
 	transit();

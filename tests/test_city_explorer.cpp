@@ -684,43 +684,43 @@ static bool groundDestination()
 // inside, because on the same edge they show through the wall as a dark line at some zooms.
 static bool wallEnds()
 {
-	for (std::string shape : {"straight", "bent"})
-		for (std::string side : {"outer", "inner"})
-			for (std::string level : {"lower", "top"})
+	for (std::string shape : {"wall-straight-outer", "wall-straight-inner", "wall-bent-outer",
+	                          "wall-bent-inner", "round-tower"})
+		for (std::string level : {"lower", "top"})
+		{
+			const auto name = shape + "-" + level;
+			double first = 0, second = 0;
+			const auto model = City3D::authored(
+			    name, {{"steel", [](double u, double v) { return City3D::UV(u, v); }}});
+			for (const auto &q : model->quads)
 			{
-				const auto name = "wall-" + shape + "-" + side + "-" + level;
-				double first = 0, second = 0;
-				const auto model = City3D::authored(
-				    name, {{"steel", [](double u, double v) { return City3D::UV(u, v); }}});
-				for (const auto &q : model->quads)
+				const auto &p = q.points;
+				const auto on = [&](int axis, double at)
 				{
-					const auto &p = q.points;
-					const auto on = [&](int axis, double at)
-					{
-						return std::all_of(p.begin(), p.end(), [&](const auto &v)
-						                   { return std::abs(v[axis] - at) < 1e-3; });
-					};
-					const double area = glm::length(glm::cross(p[2] - p[0], p[3] - p[1])) / 2;
-					if (on(1, -16))
-						first += area;
-					if (shape == "bent" ? on(0, -16) : on(1, 16))
-						second += area;
-				}
-				// 32 wide and 16 high, less the slanted corners and a groove of 2.5 by .5. The
-				// foot, 28 wide, reaches .1 into the storey below.
-				double outline = (level == "top" ? 495.25 : 496.5) + 2.8;
-				if (shape == "bent" && side == "outer")
-				{
-					// Tower quarters have a .75-deep recess between projecting rims, a
-					// 30-wide foot and a raised roof with a narrower red groove.
-					outline = 32 * 16 - 8 - .75 * 13 + 30 * .1;
-					if (level == "top")
-						outline += 30 * 1.35 - 1.6 * .35;
-				}
-				for (double area : {first, second})
-					TEST_REQUIRE(area > outline - 4 && area < outline - 1,
-					             "The ends of " + name + " do not fit its outline");
+					return std::all_of(p.begin(), p.end(), [&](const auto &v)
+					                   { return std::abs(v[axis] - at) < 1e-3; });
+				};
+				const double area = glm::length(glm::cross(p[2] - p[0], p[3] - p[1])) / 2;
+				if (on(1, -16))
+					first += area;
+				if (shape.find("straight") == std::string::npos ? on(0, -16) : on(1, 16))
+					second += area;
 			}
+			// 32 wide and 16 high, less the slanted corners and a groove of 2.5 by .5. The
+			// foot, 28 wide, reaches .1 into the storey below.
+			double outline = (level == "top" ? 495.25 : 496.5) + 2.8;
+			if (shape == "round-tower")
+			{
+				// Tower quarters have a .75-deep recess between projecting rims, a
+				// 30-wide foot and a raised roof with a narrower red groove.
+				outline = 32 * 16 - 8 - .75 * 13 + 30 * .1;
+				if (level == "top")
+					outline += 30 * 1.35 - 1.6 * .35;
+			}
+			for (double area : {first, second})
+				TEST_REQUIRE(area > outline - 4 && area < outline - 1,
+				             "The ends of " + name + " do not fit its outline");
+		}
 	return true;
 }
 
@@ -908,15 +908,31 @@ static bool wallCurtains()
 	for (int i = 0; i < 4; i++)
 	{
 		int p = 10101 + i % 2 + 100 * (i / 2);
-		mesh.layout[p] = 114 + i;
+		mesh.layout[p] = mesh.layout[p + 10000] = 114 + i;
 		mesh.layout[p + 4] = 110 + i;
 	}
-	mesh.layout[10109] = 114;
+	mesh.layout[10109] = mesh.layout[20109] = 114;
 	Builder builder(mesh);
-	TEST_REQUIRE(mesh.scene.instances.size() == 9, "Expected nine wall caps");
+	TEST_REQUIRE(mesh.scene.instances.size() == 14, "Expected two levels of tower and corner");
 	for (const auto &item : mesh.scene.instances)
-		TEST_REQUIRE(item.emitsCurtain(mesh.layout) == (item.center.x > 96),
-		             "Only the closed outer tower should be bare");
+	{
+		const bool tower = item.center.x < 96, inner = !tower && item.center.x < 256;
+		const bool top = inner || item.center.z == 32;
+		const std::string shape = tower   ? "round-tower"
+		                          : inner ? "wall-bent-inner"
+		                                  : "wall-bent-outer";
+		const auto expected = authored(shape + (top ? "-top" : "-lower"),
+		                               {{"steel", [](double u, double v) { return UV(u, v); }}});
+		TEST_REQUIRE(item.model->quads.size() == expected->quads.size(), "Wrong mesh for " + shape);
+		TEST_REQUIRE(item.emitsCurtain() == (top && !tower),
+		             "Only the perimeter caps should emit a curtain");
+	}
+	const auto original = mesh.layout;
+	mesh.layout[20101] = 0;
+	Builder damaged(mesh, original);
+	for (const auto &item : mesh.scene.instances)
+		if (item.center.x < 96)
+			TEST_REQUIRE(!item.emitsCurtain(), "A broken tower must not gain a shield");
 	return true;
 }
 

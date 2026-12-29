@@ -45,19 +45,11 @@ void main(){
 }`];
 }
 
-// Four outer bends meeting at one corner form a tower, not a run of wall.
 function curtainEmitters(instances){
- const corners=new Map(),walls=[];
+ const walls=[];
  instances.forEach(({shape:{wall},x,y,z,k},id)=>{
-  if(!wall)return;
-  const cap={id,x,y,z,k,bend:wall==='bent'||wall==='outer',vent:wall==='vent'};
-  if(wall==='outer'){
-   const [dx,dy]=turnXY(-16,-16,k),key=`${x+dx},${y+dy},${z}`;
-   if(!corners.has(key))corners.set(key,[]);
-   corners.get(key).push(cap);
-  }else walls.push(cap);
+  if(wall)walls.push({id,x,y,z,k,bend:wall==='bent',vent:wall==='vent'});
  });
- for(const group of corners.values())if(group.length!==4)walls.push(...group);
  return walls;
 }
 

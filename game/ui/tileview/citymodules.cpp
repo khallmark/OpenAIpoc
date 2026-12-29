@@ -4,21 +4,7 @@
 
 namespace OpenApoc::City3D
 {
-bool Instance::emitsCurtain(const std::vector<int> &layout) const
-{
-	if (model->wall != Model::Wall::Bent)
-		return model->wall != Model::Wall::None;
-	// Four outer bends around one corner form a closed tower, not a run of wall.
-	const auto corner = world({-16, -16, 0});
-	const int x = int(corner.x / 32), y = int(corner.y / 32);
-	if (x <= 0 || y <= 0 || x >= 100 || y >= 100)
-		return true;
-	const int p = int(corner.z / 16) * 10000 + y * 100 + x;
-	return layout[p - 101] != 114 || layout[p - 100] != 115 || layout[p - 1] != 116 ||
-	       layout[p] != 117;
-}
-
-void Builder::modules()
+void Builder::modules(const std::vector<int> &original)
 {
 	// The city wall is smooth steel, not mottled like the stone in the same greys. Read
 	// down its side in the original: a dark lip, a white shine below the cap, then
@@ -55,7 +41,7 @@ void Builder::modules()
 	                                      {"ventnorth", stack({133, 127, 123})}}));
 	clad(*vent);
 	vent->wall = Model::Wall::Vent;
-	std::map<int, sp<Model>> walls;
+	std::map<std::string, sp<Model>> walls;
 	int bases[] = {132, 133, 131, 130}, rotation[] = {2, 3, 1, 0};
 	for (int p = 10000; p < 100000; p++)
 	{
@@ -66,13 +52,23 @@ void Builder::modules()
 		if (t < 110 || t > 121)
 			continue;
 		bool bend = t < 118, inside = t < 114, top = tile(p + 10000) < 110 || tile(p + 10000) > 133;
-		auto &m = walls[4 * bend + 2 * inside + top];
+		// The same outer bends form a round tower when all four meet. Use the undamaged
+		// storey so a missing quarter never turns the others into shield emitters.
+		const int origin = p - (t - 114) % 2 - (t - 114) / 2 * 100;
+		const bool tower = bend && !inside && origin >= 10000 && origin % 100 < 99 &&
+		                   origin / 100 % 100 < 99 && original[origin] == 114 &&
+		                   original[origin + 1] == 115 && original[origin + 100] == 116 &&
+		                   original[origin + 101] == 117;
+		std::string name = tower    ? "round-tower"
+		                   : inside ? "wall-bent-inner"
+		                   : bend   ? "wall-bent-outer"
+		                            : "wall-straight-outer";
+		name += top ? "-top" : "-lower";
+		auto &m = walls[name];
 		if (!m)
 		{
-			m = authored(std::string("wall-") + (bend ? "bent" : "straight") +
-			                 (inside ? "-inner" : "-outer") + (top ? "-top" : "-lower"),
-			             {{"steel", sheen}});
-			if (top)
+			m = authored(name, {{"steel", sheen}});
+			if (top && !tower)
 				m->wall = bend ? Model::Wall::Bent : Model::Wall::Straight;
 			steel(*m);
 			clad(*m);

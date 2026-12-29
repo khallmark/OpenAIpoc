@@ -222,13 +222,13 @@ void loadCityTiles(CityMesh &mesh, const OACityTile *tiles, const int32_t *lots,
 		mesh.lots.emplace_back(lots[0], lots[1], lots[2], lots[3]);
 }
 
-void CityMesh::build()
+void CityMesh::build(const std::vector<int> &original)
 {
 	std::vector<std::array<int, 2>> layers(tiles.size(), {-1, -1});
 	std::map<std::tuple<int, int, int>, std::vector<Patch>> cache;
 	faces.clear();
 	colours.clear();
-	City3D::Builder builder(*this);
+	City3D::Builder builder(*this, original);
 	std::vector<bool> used(tiles.size());
 	for (int p = 0; p < (int)layout.size(); p++)
 	{
