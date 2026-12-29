@@ -222,6 +222,8 @@ up<BattlePlugin> BattlePlugin::load()
 		return nullptr;
 	}
 	plugin->library = library;
+	plugin->setMetalFrame = reinterpret_cast<decltype(&openapoc_metal_frame_v1)>(
+	    SDL_LoadFunction(library, "openapoc_metal_frame_v1"));
 	return plugin;
 }
 
@@ -1028,14 +1030,22 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	frame.breaks = breaks.data();
 	frame.breakCount = int(breaks.size());
 	OATileImage result{};
-	if (!api->scene(instance, &frame, &result) || !result.rgba || result.width != size.x ||
-	    result.height != size.y)
+	const auto queue = setMetalFrame ? r.beginMetalFrame() : nullptr;
+	OAMetalFrame metal{queue, nullptr};
+	if (queue)
+		setMetalFrame(&metal);
+	const int drawn = api->scene(instance, &frame, &result);
+	if (queue)
+		setMetalFrame(nullptr);
+	auto sceneFailed = [&]()
 	{
 		LogWarning("The live 3D battle cannot be drawn, using the classic view");
 		failed = !retry.again();
 		return false;
-	}
-	retry.success();
+	};
+	if (!drawn || (!metal.texture && !result.rgba) || result.width != size.x ||
+	    result.height != size.y)
+		return sceneFailed();
 	count = {int(parts.size()),
 	         int(moving.size()),
 	         int(units.size()),
@@ -1059,6 +1069,10 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	};
 	if (!whole(units) || !whole(items))
 		return false;
+	const bool onGPU = metal.texture && r.drawMetalFrame(metal.texture, size);
+	if (!onGPU && !result.rgba)
+		return sceneFailed();
+	retry.success();
 	for (const auto &[tip, knownTip, index] : launches)
 	{
 		const auto &unit = units[index];
@@ -1075,6 +1089,8 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		centers.emplace(shownUnits[i], Vec3<float>{p[0], p[1], p[2]} / TEXELS);
 	}
 	count.models = int(units.size());
+	if (onGPU)
+		return true;
 	auto image = mksp<RGBImage>(Vec2<unsigned>(size));
 	{
 		RGBImageLock lock(image);

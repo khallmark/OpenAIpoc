@@ -75,6 +75,12 @@ class Renderer
 	virtual uint64_t takeSpriteCount() { return 0; }
 
 	virtual sp<Surface> getDefaultSurface() = 0;
+
+	// Submit earlier draws before lending the Metal queue to a scene renderer. Other
+	// backends return null and keep using the module's CPU image.
+	virtual void *beginMetalFrame() { return nullptr; }
+	// Sample a borrowed, bottom-up RGBA8 texture as an opaque scene at the origin.
+	virtual bool drawMetalFrame(void *, Vec2<int>) { return false; }
 };
 
 class RendererSurfaceBinding

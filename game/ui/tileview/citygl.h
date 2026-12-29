@@ -83,6 +83,9 @@ class CityGL
 	static void nearby(unsigned program, const CityLight &light);
 	bool render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> size,
 	            const std::vector<Colour> &palette, Colour *pixels, Settings settings);
+#ifdef LIVE3D_METAL
+	bool publish() const;
+#endif
 #ifdef CITY_FLIGHT
 	bool renderCraft(int model, int facing, double bank, double pitch, Vec2<int> size,
 	                 Colour *pixels);

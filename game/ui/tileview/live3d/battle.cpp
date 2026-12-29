@@ -1,6 +1,9 @@
 #include "game/ui/tileview/live3d/battle.h"
 #include "battlestamps.h"
 #include "game/ui/tileview/citylight.h"
+#ifdef LIVE3D_METAL
+#include "game/ui/tileview/explorergl.h"
+#endif
 #include "game/ui/tileview/live3d/effects.h"
 #include <SDL_filesystem.h>
 #include <SDL_stdinc.h>
@@ -118,8 +121,13 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 	{ drawn = people->draw(frame, camera, size, stage, fx, true) && drawn; };
 	if (People::twice(frame))
 		camera.riders = &riders;
-	pixels.resize(size_t(size.x) * size.y);
-	if (!gpu->render(tiles->map, camera, size, pixels.data()) || !drawn)
+	size_t count = size_t(size.x) * size.y;
+#ifdef LIVE3D_METAL
+	if (ExplorerGL::sharing())
+		count = 0;
+#endif
+	pixels.resize(count);
+	if (!gpu->render(tiles->map, camera, size, count ? pixels.data() : nullptr) || !drawn)
 	{
 		// Coats are released after upload. Reload them and every context-owned handle.
 		people.reset();
@@ -142,7 +150,12 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 	}
 	for (auto &pixel : pixels)
 		pixel.a = 255;
-	image = {reinterpret_cast<const uint8_t *>(pixels.data()), size.x, size.y, 0, 0, 0};
+	image = {count ? reinterpret_cast<const uint8_t *>(pixels.data()) : nullptr,
+	         size.x,
+	         size.y,
+	         0,
+	         0,
+	         0};
 	return true;
 }
 } // namespace OpenApoc

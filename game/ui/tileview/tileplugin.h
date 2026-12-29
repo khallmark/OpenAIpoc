@@ -3,6 +3,7 @@
 #include "game/state/city/city.h"
 #include "game/ui/tileview/cityfade.h"
 #include "game/ui/tileview/cityinput.h"
+#include "game/ui/tileview/metalframe.h"
 #include "library/sp.h"
 #include "library/strings.h"
 #include "library/vec.h"
@@ -29,6 +30,7 @@ class TilePlugin
 	void *library = nullptr, *instance = nullptr;
 	const OATileRendererV1 *api = nullptr;
 	const OATileRendererV5 *api2 = nullptr;
+	decltype(&openapoc_metal_frame_v1) setMetalFrame = nullptr;
 	CityInput human, alien;
 	CityFade fade;
 	uint64_t revision = 0;

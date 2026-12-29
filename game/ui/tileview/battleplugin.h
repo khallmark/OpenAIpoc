@@ -3,6 +3,7 @@
 #include "game/state/rules/battle/battlemapparttype.h"
 #include "game/ui/tileview/battlerenderer.h"
 #include "game/ui/tileview/live3d/retry.h"
+#include "game/ui/tileview/metalframe.h"
 #include "library/sp.h"
 #include "library/strings.h"
 #include "library/vec.h"
@@ -61,6 +62,7 @@ class BattlePlugin
   private:
 	void *library = nullptr, *instance = nullptr;
 	const OABattleRendererV4 *api = nullptr;
+	decltype(&openapoc_metal_frame_v1) setMetalFrame = nullptr;
 
 	struct Part
 	{

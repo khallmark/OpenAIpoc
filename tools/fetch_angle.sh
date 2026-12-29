@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetch ANGLE (OpenGL ES 3 over Metal) for the live3d mod on an Apple silicon Mac.
+# Fetch optional ANGLE for the separate voxel mod on an Apple silicon Mac. Live3D uses Metal.
 #
 #   tools/fetch_angle.sh [DIR]     # default: build/angle
 #

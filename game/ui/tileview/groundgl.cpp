@@ -428,6 +428,9 @@ struct GroundGL::State : ExplorerGL
 			}
 			glDrawBuffers(outputs(), colors);
 			glGenFramebuffers(1, &sceneResolve);
+#ifdef LIVE3D_METAL
+			metalResolveTo(scene, sceneResolve);
+#endif
 			glBindFramebuffer(GL_FRAMEBUFFER, sceneResolve);
 		}
 		glDrawBuffers(outputs(), colors);
@@ -618,6 +621,9 @@ struct GroundGL::State : ExplorerGL
 	void resolveScene()
 	{
 		glDisable(GL_SCISSOR_TEST);
+#ifdef LIVE3D_METAL
+		metalFinishResolve();
+#else
 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneResolve);
 		for (int i = 0; i < outputs(); i++)
 		{
@@ -629,6 +635,7 @@ struct GroundGL::State : ExplorerGL
 			                  GL_COLOR_BUFFER_BIT | (i ? 0 : GL_DEPTH_BUFFER_BIT), GL_NEAREST);
 		}
 		glDrawBuffers(outputs(), colors);
+#endif
 	}
 
 	// Green and blue of a lift's field. People Tubes paints it in one plain green.

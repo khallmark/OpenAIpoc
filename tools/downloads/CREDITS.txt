@@ -13,7 +13,7 @@ Ruined Toronto (toronto.bin):
 - Highway height from Natural Resources Canada's CanElevation, under the Open Government
   Licence - Canada. https://open.canada.ca/en/open-government-licence-canada
 
-The Mac and Windows downloads use ANGLE to draw 3D, under a BSD-style license. All downloads
+The Windows download uses ANGLE to draw 3D, under a BSD-style license. All downloads
 include SDL (zlib license), Boost (Boost Software License), Ogg and Vorbis (BSD) and, in the kit
 that prepares 3D battles, Python, NumPy, Pillow, pycdlib and Node.js under their own licenses.
 The Windows and Linux launchers use Qt under the GNU LGPL, version 3.

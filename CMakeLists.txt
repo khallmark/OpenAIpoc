@@ -160,7 +160,7 @@ target_link_libraries(${CMAKE_PROJECT_NAME} OpenApoc_GameUI)
 if(IOS AND IOS_LIVE3D)
 	# The SDL loader looks these up in the signed executable, not a downloaded module.
 	target_link_options(OpenApoc PRIVATE "LINKER:-export_dynamic")
-	foreach(entry tile_renderer_v5 tile_fire_v1 model_preview_v1 battle_renderer_v4)
+	foreach(entry tile_renderer_v5 tile_fire_v1 model_preview_v1 battle_renderer_v4 metal_frame_v1)
 		target_link_options(OpenApoc PRIVATE "LINKER:-u,_openapoc_${entry}")
 	endforeach()
 endif()
