@@ -11,6 +11,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 
@@ -973,6 +974,91 @@ const People::Relief &People::relief(const OABattleUnit &u, const Outfit &outfit
 	top = around(around(peaks, [](float a, float b, int) { return std::max(a, b); }),
 	             [](float a, float b, int n) { return a + (b - a) / n; });
 	return top;
+}
+
+People::Figure People::preview(const OAPreview &view, glm::vec3 &middle, float &span)
+{
+	OABattleUnit unit{};
+	unit.type = view.type;
+	unit.look = view.look;
+	std::copy_n(view.armour, 5, unit.armour);
+	const auto clothes = outfit(unit);
+	auto *body = clothes.body;
+	auto ready = [&](Model *model)
+	{
+		if (!model || !model->size || !load(*model))
+			return false;
+		model->level = 0;
+		return true;
+	};
+	if (!ready(body))
+		return {};
+	for (int i = 0; i < 5; i++)
+		if (view.armour[i] && (!ready(clothes.worn[i]) || !clothes.worn[i]->humanoid))
+			return {};
+	struct Held
+	{
+		Model *model;
+		Pose rest;
+		int grip;
+		const char *part;
+	};
+	std::vector<Held> held;
+	std::optional<glm::vec3> support;
+	for (int side = 0; side < 2; side++)
+	{
+		if (!view.hands[side])
+			continue;
+		auto *item = find(view.hands[side]);
+		if (!ready(item))
+			return {};
+		auto grip = std::find_if(body->nodes.begin(), body->nodes.end(), [&](const Node &n)
+		                         { return names.at(n.name) == (side ? "grip_l" : "grip_r"); });
+		if (grip == body->nodes.end())
+			return {};
+		auto rest = pose(*item, {}, 0, nullptr);
+		if (side == 0 && !view.hands[1] && item->hands == 2)
+			for (size_t i = 0; i < rest.size(); i++)
+				if (names.at(item->nodes[i].name) == "support")
+					support = glm::vec3(rest[i][3]);
+		const int piece = view.piece[side];
+		held.push_back({item, std::move(rest), int(grip - body->nodes.begin()),
+		                piece > 0 && piece <= 5 ? ARMOUR[piece - 1] : nullptr});
+	}
+	const int hands = support ? 2 : view.hands[0] ? 1 : 0;
+	auto posed = pose(*body, steps(unit, *body, hands, 0), 0, support ? &*support : nullptr);
+	const auto &[low, high] = box(*body, posed, nullptr);
+	const auto extent = high - low;
+	// The diagonal keeps oblong items inside the frame even when turned end-on.
+	span = body->humanoid ? extent.y : glm::length(extent);
+	if (!(span > 0))
+		return {};
+	// Match stand() facing -Y, using the city camera's vertical scale. The agent's
+	// right hand is on the viewer's left, like the equipment slots.
+	const glm::mat4 place(-1, 0, 0, 0, 0, 0, std::sqrt(1.5f), 0, 0, -1, 0, 0, 0, 0, 0, 1);
+	middle = glm::vec3(place * glm::vec4((low + high) * .5f, 1));
+	return [this, clothes, body, place, posed = std::move(posed),
+	        held = std::move(held)](GLuint shader, const glm::vec4 &)
+	{
+		if (body->humanoid)
+			for (int i = 0; i < 5; i++)
+			{
+				auto *part = clothes.worn[i] ? clothes.worn[i] : body;
+				render(*part, posed, place, 1, ARMOUR[i], part == body ? nullptr : body, shader);
+			}
+		else
+			render(*body, posed, place, 1, nullptr, nullptr, shader);
+		for (auto &item : held)
+		{
+			auto grip = place * posed[item.grip];
+			if (item.part)
+			{
+				const auto &bounds = box(*item.model, item.rest, item.part);
+				grip = glm::translate(grip, -.5f * (bounds[0] + bounds[1]));
+			}
+			render(*item.model, item.rest, grip, 1, item.part, nullptr, shader);
+		}
+	};
 }
 
 People::Figure People::figure(const char *type, const char *action, float time, bool fraction,

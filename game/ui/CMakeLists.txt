@@ -65,6 +65,7 @@ set (GAMEUI_SOURCE_FILES
 	components/agentassignment.cpp
 	components/basegraphics.cpp
 	components/controlgenerator.cpp
+	components/modelpreview.cpp
 	components/equipscreen.cpp
 	components/locationscreen.cpp
 
@@ -150,6 +151,7 @@ set (GAMEUI_HEADER_FILES
 	components/agentassignment.h
 	components/basegraphics.h
 	components/controlgenerator.h
+	components/modelpreview.h
 	components/equipscreen.h
 	components/locationscreen.h
 

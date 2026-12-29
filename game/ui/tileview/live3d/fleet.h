@@ -36,6 +36,7 @@ class Fleet
 {
   public:
 	explicit Fleet(const std::string &pack);
+	bool preview(const OAPreview &view, Vec2<int> size, People *actors);
 	using Fire = std::map<const OAMount *, const OAFire *>;
 	bool muzzle(const OASceneObject &object, const OAFire &fire, const Ground &ground,
 	            float *tip) const;
@@ -187,7 +188,7 @@ class Fleet
 	                            float shot);
 	// Where a part is now, or nothing if it does not show.
 	std::optional<glm::mat4> placed(const Piece &piece, const Part &part) const;
-	bool assemble(const OASceneObject &object, double scale, const Ground &ground,
+	bool assemble(const OASceneObject &object, double scale, const Ground *ground,
 	              std::vector<Piece> &pieces, glm::vec3 &floor, const Fire &fire, bool &shadowOnly);
 	// Add the light of a craft's engines, weapons and devices.
 	void work(const OASceneObject &object, const std::vector<Piece> &pieces, size_t first,

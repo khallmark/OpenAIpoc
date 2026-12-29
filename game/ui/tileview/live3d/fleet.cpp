@@ -445,7 +445,7 @@ void Fleet::report(const std::string &problem)
 }
 
 // The floor under it is a plane: slopes along X and Y, and the height at the map's corner.
-static glm::mat4 hullPose(const OASceneObject &object, float lowest, const Ground &ground,
+static glm::mat4 hullPose(const OASceneObject &object, float lowest, const Ground *ground,
                           glm::vec3 &floor)
 {
 	// Library axes: X to port, Y up and the nose along Z. See craft.js.
@@ -454,15 +454,15 @@ static glm::mat4 hullPose(const OASceneObject &object, float lowest, const Groun
 	const float r = sqrt(1.5f);
 	float z = object.position[2], pitch = object.pitch, under = object.shadow;
 	floor = {0, 0, under};
-	if (object.road)
+	if (object.road && ground)
 	{
 		// Stand on what is drawn below the front and the back.
 		constexpr double reach = 6;
 		const Vec3<double> middle{object.position[0], object.position[1],
 		                          object.walker ? under : z},
 		    ahead{-v * reach, u * reach, 0};
-		const auto front = ground.height(middle + ahead), back = ground.height(middle - ahead),
-		           here = ground.height(middle);
+		const auto front = ground->height(middle + ahead), back = ground->height(middle - ahead),
+		           here = ground->height(middle);
 		if (front && back)
 		{
 			const float slope = (*front - *back) / float(2 * reach);
@@ -539,7 +539,7 @@ bool Fleet::muzzle(const OASceneObject &object, const OAFire &fire, const Ground
 	glm::vec3 floor;
 	const auto &body = hull->second;
 	const auto place =
-	    hullPose(object, body.mesh ? body.lowest : std::min(0.f, body.low.y), ground, floor);
+	    hullPose(object, body.mesh ? body.lowest : std::min(0.f, body.low.y), &ground, floor);
 	if (const auto port = body.ports.find(fire.mount->slot); port != body.ports.end())
 	{
 		const auto at = place * glm::vec4(port->second, 1);
@@ -562,7 +562,7 @@ bool Fleet::muzzle(const OASceneObject &object, const OAFire &fire, const Ground
 
 // Put the hull and everything on its open mounts together. An item without a model or a
 // socket fails the whole craft: a hull with the wrong equipment would be a lie.
-bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &ground,
+bool Fleet::assemble(const OASceneObject &object, double scale, const Ground *ground,
                      std::vector<Piece> &pieces, glm::vec3 &floor, const Fire &fire,
                      bool &shadowOnly)
 {
@@ -1034,6 +1034,80 @@ void Fleet::setLight(const OASceneFrame &frame, const CityLight *light)
 	glUniform3f(at(surface, "focus"), frame.center[0], frame.center[1], frame.center[2]);
 }
 
+bool Fleet::preview(const OAPreview &view, Vec2<int> size, People *actors)
+{
+	if (empty() || !prepare())
+		return false;
+	OASceneFrame frame{};
+	frame.city.width = size.x;
+	frame.city.height = size.y;
+	frame.yaw = view.yaw;
+	frame.pitch = view.pitch;
+	std::vector<Piece> pieces;
+	People::Figure figure;
+	CityCamera camera;
+	glm::vec3 middle(0);
+	float span = 0;
+	if (actors)
+	{
+		figure = actors->preview(view, middle, span);
+		if (!figure)
+			return false;
+		frame.scale = (view.equipment ? size.y * .91 : std::min(size.x, size.y) * .84) / span;
+	}
+	else
+	{
+		OASceneObject object{};
+		object.type = view.type;
+		object.health = 1;
+		object.shadow = -1;
+		object.mounts = view.mounts;
+		object.mountCount = view.count;
+		glm::vec3 floor;
+		bool shadowOnly = false;
+		if (!assemble(object, 10, nullptr, pieces, floor, {}, shadowOnly))
+			return false;
+		// The Valkyrie's two sockets line up with slots 112 pixels apart.
+		if (view.equipment)
+			frame.scale = 112.0 / 10.2;
+		else
+		{
+			const auto &hull = *pieces.front().model;
+			middle = glm::vec3(pieces.front().place * glm::vec4((hull.high + hull.low) * .5f, 1));
+			span = glm::length(hull.high - hull.low);
+			if (!(span > 0))
+				return false;
+			frame.scale = std::min(size.x, size.y) * .91 / span;
+		}
+	}
+	frame.scale *= view.zoom;
+	camera.center = {middle.x, middle.y, middle.z};
+	glViewport(0, 0, size.x, size.y);
+	glClearColor(0, 0, 0, 0);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	glEnable(GL_DEPTH_TEST);
+	setCamera(surface, frame, camera, nullptr);
+	setLight(frame, nullptr);
+	const double yaw = frame.yaw * City3D::pi / 180, pitch = frame.pitch * City3D::pi / 180;
+	glUniform3f(at(surface, "eye"), cos(yaw) * cos(pitch), sin(yaw) * cos(pitch), sin(pitch));
+	glUniform1i(at(surface, "skinned"), 0);
+	glUniformMatrix4fv(at(surface, "local"), 1, false, glm::value_ptr(glm::mat4(1)));
+	if (figure)
+		figure(surface, glm::vec4(1));
+	for (auto &piece : pieces)
+	{
+		if (!piece.model->size || piece.model->parts.empty())
+			return false;
+		// Look through the plan from underneath so the wings don't hide the weapons.
+		// Reflect depth alone: port must still line up with the left equipment slot.
+		if (view.equipment)
+			piece.place = glm::scale(glm::mat4(1), glm::vec3(1, 1, -1)) * piece.place;
+		piece.level = 0;
+		drawModel(piece, frame.scale, glm::vec4(1));
+	}
+	return glGetError() == GL_NO_ERROR;
+}
+
 bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight *light,
                  const Ground &ground, const Fire &fire, const std::vector<int> &replacements)
 {
@@ -1105,7 +1179,7 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 			                                                       : "idle";
 			const bool idle = walker.action == OA_WALKER_IDLE && object.health > 0;
 			// City models use the hull's axes and scale, with the origin at the soles.
-			const auto place = hullPose(object, 0, ground, floor);
+			const auto place = hullPose(object, 0, &ground, floor);
 			if (people)
 				figure = people->figure(object.type, action, idle ? float(seconds) : walker.phase,
 				                        !idle, frame.scale, place);
@@ -1113,7 +1187,7 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 				report(std::string("no model of ") + object.type);
 		}
 		if (figure || (!object.walker && !isGate(object) && !isWreckPlume(object) &&
-		               assemble(object, frame.scale, ground, pieces, floor, fire, shadowOnly)))
+		               assemble(object, frame.scale, &ground, pieces, floor, fire, shadowOnly)))
 		{
 			object.drawn = shadowOnly ? OA_DRAWN_SPRITE : OA_DRAWN_MODEL;
 			if (!shadowOnly && !figure)

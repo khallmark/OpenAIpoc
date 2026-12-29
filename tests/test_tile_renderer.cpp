@@ -126,7 +126,10 @@ static void writeModels(const std::filesystem::path &directory)
 	    << "model LEVELS" << mesh << part << "part 1 .1 0 6 0 0 1 0 0 1 0 0 0 0 0\n";
 	for (auto shape : {"flame", "flash", "shield"})
 		out << "model effect:" << shape << " 152 4 128 6 280 0\n";
-	out << "people 280\n\n";
+	// A textured square with a socket five units to port and one internal socket.
+	out << "model PREVIEW 152 4 128 6 280 2\npart 0 0 0 6 1 1 1 1 0 1 0 0 0 0 0\n"
+	       "slot 3 0 1 0 0 0 0 1 0 0 0 0 1 0 5 0 0 1\nslot 4 1"
+	    << place << "people 301\n\n";
 	for (int i = 0; i < 4; i++)
 	{
 		const float vertex[] = {i & 1 ? 8.f : -8.f, 4, i & 2 ? 8.f : -8.f, 0, 1, 0, 0, 0};
@@ -141,6 +144,11 @@ static void writeModels(const std::filesystem::path &directory)
 		            vertex[] = {u * 2 - 1, 0, v * 2 - 1, 0, 1, 0, u, v};
 		out.write(reinterpret_cast<const char *>(vertex), sizeof(vertex));
 	}
+
+	// RGB colour (2x2 and 1x1), surface and normal (1x1 each).
+	for (int i = 0; i < 5; ++i)
+		out.write("\xff\0\0", 3);
+	out.write("\0\xff\0\x80\x80\xff", 6);
 
 	// A small red plate on one bone, four units above its feet. Walk moves it forward
 	// fourteen units in two seconds. Slam and death lower it to the ground.
@@ -237,6 +245,38 @@ static bool checkScene(const char *path)
 	const Folder owned;
 	const auto &folder = owned.path;
 	writeModels(folder);
+	{
+		auto preview = reinterpret_cast<decltype(&openapoc_model_preview_v1)>(
+		    SDL_LoadFunction(library.get(), "openapoc_model_preview_v1"));
+		TEST_REQUIRE(preview && preview(), "Missing offscreen model preview");
+		auto service = preview();
+		std::unique_ptr<void, decltype(service->destroy)> context(
+		    service->create(folder.string().c_str()), service->destroy);
+		TEST_REQUIRE(context, "Preview should open before the map");
+		std::vector<uint8_t> pixels(258 * 315 * 4);
+		const OAMount kit[] = {{"INTERNAL", 4, -1}, {"PREVIEW", 3, -1}};
+		OAPreview view{};
+		view.type = "PREVIEW";
+		view.equipment = 1;
+		view.yaw = 90;
+		view.pitch = 124;
+		view.zoom = 1;
+		auto draw = [&](const OAMount *items, int count)
+		{
+			view.mounts = items;
+			view.count = count;
+			return service->draw(context.get(), &view, 258, 315, pixels.data());
+		};
+		auto alpha = [&](int x) { return pixels[(157 * 258 + x) * 4 + 3]; };
+		TEST_REQUIRE(draw(kit, 2) && alpha(74) && alpha(129) && !alpha(184),
+		             "The fitted weapon should appear only to port");
+		TEST_REQUIRE(draw(kit, 1) && !alpha(74) && alpha(129),
+		             "Removing the weapon should leave just the hull");
+		view.yaw += 180;
+		TEST_REQUIRE(draw(kit, 2) && !alpha(74) && alpha(184),
+		             "Rotation should reverse the visible mount");
+		TEST_REQUIRE(!draw(&unknown, 1), "A missing external weapon must keep Classic art");
+	}
 	{
 		std::unique_ptr<void, decltype(api->destroy)> view(api->create(folder.string().c_str()),
 		                                                   api->destroy);

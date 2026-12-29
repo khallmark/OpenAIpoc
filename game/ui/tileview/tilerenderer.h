@@ -78,6 +78,27 @@ extern "C"
 		float shot;       // seconds since this weapon fired; negative when long ago
 	} OAMount;
 
+	// Optional offscreen model view. Inputs live only for this call. On success the caller's
+	// buffer holds width * height top-down premultiplied RGBA pixels. Zero keeps Classic art.
+	typedef struct OAPreview
+	{
+		const char *type, *look;
+		const OAMount *mounts;
+		int32_t count, equipment;
+		const char *armour[5]; // body, helmet, left arm, right arm, legs
+		const char *hands[2];  // right, left
+		int32_t piece[2];      // armour region (1..5), zero for whole items
+		float yaw, pitch, zoom;
+	} OAPreview;
+	typedef struct OAModelPreviewV1
+	{
+		void *(*create)(const char *modDirectory);
+		void (*destroy)(void *instance);
+		int (*draw)(void *instance, const OAPreview *view, int32_t width, int32_t height,
+		            uint8_t *pixels);
+	} OAModelPreviewV1;
+	const OAModelPreviewV1 *openapoc_model_preview_v1(void);
+
 	typedef struct OASprite
 	{
 		const uint8_t *rgba; // straight alpha; null when there is no picture

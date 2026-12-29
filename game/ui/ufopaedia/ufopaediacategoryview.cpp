@@ -129,6 +129,8 @@ void UfopaediaCategoryView::finish() {}
 
 void UfopaediaCategoryView::eventOccurred(Event *e)
 {
+	if (preview.event(e, *menuform))
+		return;
 	menuform->eventOccured(e);
 
 	if (e->type() == EVENT_KEY_DOWN)
@@ -215,10 +217,12 @@ void UfopaediaCategoryView::render()
 {
 	fw().stageGetPrevious(this->shared_from_this())->render();
 	menuform->render();
+	preview.render(*menuform);
 }
 
 void UfopaediaCategoryView::setFormData()
 {
+	preview.clear();
 	UString title;
 	UString description;
 	sp<Image> background;
@@ -230,9 +234,29 @@ void UfopaediaCategoryView::setFormData()
 	}
 	else
 	{
-		title = (*this->position_iterator)->title;
-		description = (*this->position_iterator)->description;
-		background = (*this->position_iterator)->background->getRealImage();
+		const auto &entry = *position_iterator;
+		title = entry->title;
+		description = entry->description;
+		background = entry->background->getRealImage();
+		if (entry->data_type == UfopaediaEntry::Data::Vehicle)
+		{
+			auto type = state->vehicle_types.find(entry->data_id);
+			if (type != state->vehicle_types.end())
+				background = preview.background(background, type->first, *type->second);
+		}
+		else if (entry->data_type == UfopaediaEntry::Data::VehicleEquipment)
+			background = preview.article(background, entry->data_id, false);
+		else if (entry->data_type == UfopaediaEntry::Data::Equipment)
+			background = preview.article(background, entry->data_id, true);
+		else if (entry->data_type == UfopaediaEntry::Data::Nothing &&
+		         entry.id.find("PAEDIAENTRY_") == 0)
+		{
+			// Only an exact living species ID, never an autopsy or a translated title.
+			const auto id = "AGENTTYPE_" + entry.id.substr(12);
+			if (state->agent_types.count(id) && id != "AGENTTYPE_MULTIWORM_EGG" &&
+			    id != "AGENTTYPE_CHRYSALIS")
+				background = preview.article(background, id, true);
+		}
 	}
 	menuform->findControlTyped<Graphic>("BACKGROUND_PICTURE")->setImage(background);
 	menuform->findControlTyped<Label>("TEXT_INFO")->setText(description);

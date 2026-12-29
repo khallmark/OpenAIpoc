@@ -56,6 +56,8 @@ AEquipScreen::AEquipScreen(sp<GameState> state, sp<Agent> firstAgent)
 
 	this->paperDoll = formMain->createChild<EquipmentPaperDoll>(
 	    paperDollPlaceholder->Location, paperDollPlaceholder->Size, EQUIP_GRID_SLOT_SIZE);
+	paperDoll->agentPreview = [this]() -> sp<Image>
+	{ return selectedAgents.empty() ? nullptr : preview.agent(*selectedAgents.front()); };
 
 	inventoryControl = formMain->findControlTyped<Graphic>("INVENTORY");
 	inventoryScrollBar = formMain->findControlTyped<ScrollBar>("INVENTORY_SCROLLBAR");
@@ -631,6 +633,7 @@ void AEquipScreen::pause() {}
 
 void AEquipScreen::resume()
 {
+	paperDoll->updateEquipment();
 	modifierLCtrl = false;
 	modifierRCtrl = false;
 	modifierLShift = false;
@@ -641,6 +644,8 @@ void AEquipScreen::finish() {}
 
 void AEquipScreen::eventOccurred(Event *e)
 {
+	if (!draggedEquipment && preview.event(e, *formMain))
+		return;
 	formMain->eventOccured(e);
 
 	// Modifiers
@@ -980,6 +985,8 @@ void AEquipScreen::render()
 		auto &sprite = this->draggedEquipment->type->equipscreen_sprite;
 		fw().renderer->drawScaled(sprite, equipmentPos, uiToDisplay(sprite->size, uiScale));
 	}
+	else
+		preview.render(*formMain);
 }
 
 bool AEquipScreen::isTransition() { return false; }

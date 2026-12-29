@@ -38,10 +38,11 @@ Vec2<int> EquipmentPaperDoll::getScreenPositionFromSlotPosition(const Vec2<float
 	       Vec2<int>(slot.x * slotSizePixels.x * s, slot.y * slotSizePixels.y * s);
 }
 
-void EquipmentPaperDoll::setObject(sp<EquippableObject> newObject)
+void EquipmentPaperDoll::setObject(sp<EquippableObject> newObject, bool previewWeapons)
 {
 	this->object = newObject;
-	this->setDirty();
+	weaponsInPreview = previewWeapons;
+	updateEquipment();
 }
 
 void EquipmentPaperDoll::setHighlightColours(const std::array<Colour, 2> &colours)
@@ -109,6 +110,13 @@ void EquipmentPaperDoll::onRender()
 	{
 		return;
 	}
+	if (agentPreview && equipmentChanged)
+	{
+		agentImage = agentPreview();
+		equipmentChanged = false;
+	}
+	if (agentImage)
+		fw().renderer->draw(agentImage, {80, 48});
 	// Draw all equipment after slot lines to ensure they're on top
 	const auto &slotList = this->object->getSlots();
 	if (object->drawLines())
@@ -167,6 +175,8 @@ void EquipmentPaperDoll::onRender()
 
 		sp<Image> image;
 
+		if (weaponsInPreview && slot->type == EquipmentSlotType::VehicleWeapon)
+			continue;
 		switch (slot->type)
 		{
 			case EquipmentSlotType::ArmorBody:
@@ -174,6 +184,8 @@ void EquipmentPaperDoll::onRender()
 			case EquipmentSlotType::ArmorLeftHand:
 			case EquipmentSlotType::ArmorLegs:
 			case EquipmentSlotType::ArmorRightHand:
+				if (agentImage)
+					continue;
 				image = equipment->getEquipmentArmorImage();
 				pos = {70, 40};
 				break;
@@ -211,6 +223,10 @@ void EquipmentPaperDoll::onRender()
 	}
 }
 
-void EquipmentPaperDoll::updateEquipment() { this->setDirty(); }
+void EquipmentPaperDoll::updateEquipment()
+{
+	equipmentChanged = true;
+	this->setDirty();
+}
 
 } // namespace OpenApoc

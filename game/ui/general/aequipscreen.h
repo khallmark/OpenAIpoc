@@ -4,6 +4,7 @@
 
 #include "framework/stage.h"
 #include "game/state/stateobject.h"
+#include "game/ui/components/modelpreview.h"
 #include "library/rect.h"
 #include "library/sp.h"
 #include "library/vec.h"
@@ -61,6 +62,7 @@ class AEquipScreen : public Stage
 	std::list<sp<Agent>> selectedAgents;
 
 	sp<EquipmentPaperDoll> paperDoll;
+	ModelPreview preview;
 	sp<Graphic> inventoryControl;
 
 	Vec2<int> draggedEquipmentOffset;

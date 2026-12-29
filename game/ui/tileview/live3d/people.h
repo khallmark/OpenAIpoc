@@ -4,6 +4,7 @@
 #include "game/ui/tileview/groundfx.h"
 #include "game/ui/tileview/groundgl.h"
 #include "game/ui/tileview/live3d/effects.h"
+#include "game/ui/tileview/tilerenderer.h"
 #include <GLES3/gl3.h>
 #include <array>
 #include <fstream>
@@ -28,6 +29,7 @@ class People
 	// One pose for the city's surface, shadow and cloak passes. The caller supplies the
 	// active program and owns blending. An empty function asks for the classic sprite.
 	using Figure = std::function<void(GLuint, const glm::vec4 &)>;
+	Figure preview(const OAPreview &view, glm::vec3 &middle, float &span);
 	Figure figure(const char *type, const char *action, float time, bool fraction, double scale,
 	              const glm::mat4 &place);
 	bool empty() const { return models.empty(); }

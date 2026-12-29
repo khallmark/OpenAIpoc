@@ -2,6 +2,7 @@
 
 #include "framework/stage.h"
 #include "game/state/stateobject.h"
+#include "game/ui/components/modelpreview.h"
 #include "library/sp.h"
 #include <list>
 #include <vector>
@@ -21,6 +22,7 @@ class UfopaediaCategoryView : public Stage
 	sp<Form> menuform;
 	sp<GameState> state;
 	sp<UfopaediaCategory> category;
+	ModelPreview preview;
 	std::vector<sp<Label>> orgLabels, orgValues;
 	std::vector<sp<Label>> statsLabels, statsValues;
 	int baseY, baseH;

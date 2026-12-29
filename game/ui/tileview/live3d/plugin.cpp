@@ -1,6 +1,7 @@
 #include "game/ui/tileview/burning.h"
 #include "game/ui/tileview/citygl.h"
 #include "game/ui/tileview/cityinput.h"
+#include "game/ui/tileview/explorergl.h"
 #include "game/ui/tileview/live3d/air.h"
 #include "game/ui/tileview/live3d/alien.h"
 #include "game/ui/tileview/live3d/fleet.h"
@@ -20,6 +21,50 @@ namespace
 using namespace OpenApoc;
 using City3D::Point;
 using namespace std::chrono_literals;
+
+// These forms can open without a City scene. Keep the context and uploaded meshes for
+// the lifetime of the form, independent of the map.
+struct Preview
+{
+	ExplorerGL gl;
+	Fleet fleet;
+	std::string pack;
+	std::unique_ptr<People> people;
+	explicit Preview(const char *directory)
+	    : fleet(std::string(directory) + "/models.dat"),
+	      pack(std::string(directory) + "/battle/models.dat")
+	{
+	}
+};
+
+void *createPreview(const char *directory)
+try
+{
+	auto preview = std::make_unique<Preview>(directory);
+	return preview->fleet.empty() ? nullptr : preview.release();
+}
+catch (...)
+{
+	return nullptr;
+}
+
+int drawPreview(void *instance, const OAPreview *view, int32_t width, int32_t height,
+                uint8_t *pixels)
+try
+{
+	auto &preview = *static_cast<Preview *>(instance);
+	RestoreContext restore;
+	const Vec2<int> size{width, height};
+	if (view->look && !preview.people)
+		preview.people = std::make_unique<People>(preview.pack);
+	return preview.gl.open() && preview.gl.resize(size, 4) &&
+	       preview.fleet.preview(*view, size, view->look ? preview.people.get() : nullptr) &&
+	       preview.gl.read(reinterpret_cast<Colour *>(pixels));
+}
+catch (...)
+{
+	return 0;
+}
 
 // Hand-made shapes reach past the parts they stand for, into empty cells and over parts that
 // they leave alone. Find the nearest of their own parts for what is there.
@@ -656,5 +701,12 @@ extern "C" OA_EXPORT const OATileRendererV5 *openapoc_tile_renderer_v5()
 extern "C" OA_EXPORT const OATileFireV1 *openapoc_tile_fire_v1()
 {
 	static const OATileFireV1 api{muzzle, firingScene};
+	return &api;
+}
+
+extern "C" OA_EXPORT const OAModelPreviewV1 *openapoc_model_preview_v1()
+{
+	static const OAModelPreviewV1 api{createPreview, [](void *instance)
+	                                  { delete static_cast<Preview *>(instance); }, drawPreview};
 	return &api;
 }

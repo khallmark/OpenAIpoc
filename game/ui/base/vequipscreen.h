@@ -6,6 +6,7 @@
 #include "framework/stage.h"
 #include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/stateobject.h"
+#include "game/ui/components/modelpreview.h"
 #include "library/colour.h"
 #include "library/rect.h"
 #include "library/sp.h"
@@ -33,6 +34,8 @@ class VEquipScreen : public Stage
 	sp<ListBox> vehicleSelectBox;
 
 	sp<Vehicle> selected;
+	ModelPreview preview;
+	bool previewDirty = false;
 	// Harness introspection: the inventory item rects live only in this screen, computed per
 	// frame, so a driver cannot find a weapon to fit without asking the screen itself.
 	HarnessQueryFunction previousHarnessHandler;

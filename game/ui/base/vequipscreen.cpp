@@ -198,6 +198,7 @@ void VEquipScreen::pause() {}
 
 void VEquipScreen::resume()
 {
+	previewDirty = true;
 	modifierLShift = false;
 	modifierRShift = false;
 }
@@ -206,6 +207,8 @@ void VEquipScreen::finish() {}
 
 void VEquipScreen::eventOccurred(Event *e)
 {
+	if (!draggedEquipment && preview.event(e, *form))
+		return;
 	form->eventOccured(e);
 
 	// Modifiers
@@ -373,7 +376,7 @@ void VEquipScreen::eventOccurred(Event *e)
 			// Return the equipment to the inventory
 			this->selected->removeEquipment(equipment);
 			equipment->unequipToBase(*state, base);
-			this->paperDoll->updateEquipment();
+			previewDirty = true;
 
 			// Immediate action: put to the base
 			if ((modifierLShift || modifierRShift) &&
@@ -411,7 +414,7 @@ void VEquipScreen::eventOccurred(Event *e)
 					if (e)
 					{
 						e->equipFromBase(*state, base);
-						this->paperDoll->updateEquipment();
+						previewDirty = true;
 					}
 					this->draggedEquipment = nullptr;
 				}
@@ -451,7 +454,7 @@ void VEquipScreen::eventOccurred(Event *e)
 				auto e =
 				    this->selected->addEquipment(*state, equipmentGridPos, this->draggedEquipment);
 				e->equipFromBase(*state, base);
-				this->paperDoll->updateEquipment();
+				previewDirty = true;
 				// FIXME: Add ammo to equipment
 			}
 			this->draggedEquipment = nullptr;
@@ -468,6 +471,15 @@ void VEquipScreen::render()
 	fw().stageGetPrevious(this->shared_from_this())->render();
 
 	fw().renderer->setPalette(this->pal);
+
+	if (previewDirty)
+	{
+		const auto &type = selected->type;
+		auto image = preview.background(type->equipment_screen, type.id, *type, selected.get());
+		form->findControlTyped<Graphic>("BACKGROUND")->setImage(image);
+		paperDoll->setObject(selected, image != type->equipment_screen);
+		previewDirty = false;
+	}
 
 	// Now draw the form, the actual equipment is then drawn on top
 	form->render();
@@ -588,6 +600,8 @@ void VEquipScreen::render()
 		auto &sprite = this->draggedEquipment->equipscreen_sprite;
 		fw().renderer->drawScaled(sprite, equipmentPos, uiToDisplay(sprite->size, uiScale));
 	}
+	else
+		preview.render(*form);
 }
 
 bool VEquipScreen::isTransition() { return false; }
@@ -609,10 +623,7 @@ void VEquipScreen::setSelectedVehicle(sp<Vehicle> vehicle)
 		         vehicle->type->name);
 	}
 
-	auto backgroundControl = form->findControlTyped<Graphic>("BACKGROUND");
-	backgroundControl->setImage(backgroundImage);
-
-	this->paperDoll->setObject(vehicle);
+	previewDirty = true;
 }
 
 void VEquipScreen::setHighlightedSlotType(EquipmentSlotType type)
