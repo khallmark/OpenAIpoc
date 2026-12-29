@@ -49,7 +49,10 @@ class Toronto
 		std::vector<Vertex> vertices;
 		// Where the walls that face east, west, south and north start and end. What comes before
 		// shows from every side.
-		std::array<int, 5> walls;
+		std::array<int, 5> walls, distantWalls;
+		// Both meshes share the transport, trees and roofline. The coarser rubble and walls
+		// start after walls[4]. Falling pieces and landmarks have no second mesh.
+		int shared = 0;
 		int landmark = -1;
 		double drop = 0;      // how far it has come down, for what is falling
 		uint64_t version = 0; // another number when the vertices are others
