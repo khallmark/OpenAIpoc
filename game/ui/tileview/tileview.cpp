@@ -31,7 +31,7 @@ ConfigOptionString mapRendererPath("Game", "MapRenderer",
                                    "Absolute path of a trusted native map renderer");
 ConfigOptionBool showFPS("Game", "ShowFPS", "Show rendered frames per second in City and Battle",
                          false);
-}
+} // namespace
 
 TileView::TileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> stratTileSize,
                    TileViewMode initialMode)
