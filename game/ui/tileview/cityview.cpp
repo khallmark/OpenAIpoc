@@ -2052,6 +2052,8 @@ void CityView::render()
 		return;
 	}
 	renderCityScene();
+	if (!Tour::running())
+		drawFPS();
 }
 
 void CityView::renderCityScene()

@@ -1,8 +1,11 @@
 #include "game/ui/tileview/tileview.h"
+#include "forms/ui.h"
 #include "framework/configfile.h"
 #include "framework/event.h"
+#include "framework/font.h"
 #include "framework/framefilter.h"
 #include "framework/framework.h"
+#include "framework/image.h"
 #include "framework/keycodes.h"
 #include "framework/options.h"
 #include "framework/renderer.h"
@@ -26,6 +29,8 @@ namespace
 {
 ConfigOptionString mapRendererPath("Game", "MapRenderer",
                                    "Absolute path of a trusted native map renderer");
+ConfigOptionBool showFPS("Game", "ShowFPS", "Show rendered frames per second in City and Battle",
+                         false);
 }
 
 TileView::TileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> stratTileSize,
@@ -42,6 +47,36 @@ TileView::TileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> stratTileSize,
 }
 
 TileView::~TileView() = default;
+
+void TileView::drawFPS()
+{
+	if (!showFPS.get())
+		return;
+	const auto now = std::chrono::steady_clock::now();
+	if (fpsStart == std::chrono::steady_clock::time_point{})
+	{
+		fpsStart = now;
+		return;
+	}
+	// Count intervals between draws, including time waiting for the display and simulation.
+	++fpsFrames;
+	const double elapsed = std::chrono::duration<double>(now - fpsStart).count();
+	if (elapsed >= .5)
+	{
+		auto font = ui().getFont("smallset");
+		fpsLabel = font->getString(format("{0} FPS", std::lround(fpsFrames / elapsed)))
+		               ->toRGBImage(font->getPalette());
+		fpsStart = now;
+		fpsFrames = 0;
+	}
+	if (!fpsLabel)
+		return;
+	const float scale = fw().uiGetScale();
+	const auto size = Vec2<float>(fpsLabel->size) * scale;
+	auto &r = *fw().renderer;
+	r.drawFilledRect({6 * scale, 6 * scale}, size + Vec2<float>{8, 4} * scale, {0, 0, 0, 210});
+	r.drawScaled(fpsLabel, {10 * scale, 8 * scale}, size, Renderer::Scaler::Nearest);
+}
 
 Vec3<float> TileView::vehicleAnchor(const Vehicle &vehicle) const
 {
