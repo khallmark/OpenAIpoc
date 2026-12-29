@@ -160,7 +160,7 @@ struct TexturedUniforms
 {
 	float2 tex_size;
 	int uses_palette;
-	int pad;
+	int scene_frame;
 };
 
 struct TexturedInOut
@@ -178,6 +178,9 @@ vertex TexturedInOut textured_vertex(uint vid [[vertex_id]],
 	const float2 p = float2(verts[vid].position);
 	out.position = float4(p.x, -p.y, 0.0, 1.0);
 	out.texcoord = float2(verts[vid].texcoord) * u.tex_size;
+	// The scene module keeps GL's bottom-up row order, unlike a framework surface.
+	if (u.scene_frame)
+		out.texcoord.y = u.tex_size.y - out.texcoord.y;
 	out.tint = float4(verts[vid].tint) / 255.0;
 	return out;
 }
@@ -205,6 +208,8 @@ fragment float4 textured_fragment(TexturedInOut in [[stage_in]],
 		// Normalised here rather than in the vertex shader so the Scaler choice (which picks
 		// the sampler) is the only thing that varies between nearest and linear draws.
 		colour = rgb_texture.sample(rgb_sampler, in.texcoord / u.tex_size);
+		if (u.scene_frame)
+			colour.a = 1.0;
 	}
 	return colour * in.tint;
 }
@@ -267,7 +272,7 @@ struct TexturedUniforms
 {
 	float tex_size[2];
 	int32_t uses_palette;
-	int32_t pad;
+	int32_t scene_frame;
 };
 static_assert(sizeof(TexturedUniforms) == 16, "TexturedUniforms must match the MSL layout");
 
@@ -707,6 +712,30 @@ struct GpuTimer
 	std::mutex mutex;
 	double totalMs = 0.0;
 	uint64_t samples = 0;
+	double lastPresent = 0.0, elapsed = 0.0, longest = 0.0;
+	int intervals = 0;
+
+	void presented(double time, int every)
+	{
+		std::lock_guard<std::mutex> lock(this->mutex);
+		if (time <= lastPresent)
+			return;
+		if (lastPresent > 0)
+		{
+			const double interval = time - lastPresent;
+			elapsed += interval;
+			longest = std::max(longest, interval);
+			if (++intervals >= every)
+			{
+				LogWarning(
+				    "Metal presented {0} frames: {1:.2f} fps, mean {2:.2f} ms, worst {3:.2f} ms",
+				    intervals, intervals / elapsed, elapsed * 1000 / intervals, longest * 1000);
+				elapsed = longest = 0;
+				intervals = 0;
+			}
+		}
+		lastPresent = time;
+	}
 
 	void add(double ms)
 	{
@@ -880,7 +909,7 @@ class TexturedMachine
 	            id<MTLTexture> palette, id<MTLTexture> dummyPaletted, id<MTLTexture> dummyRGB,
 	            id<MTLSamplerState> sampler, Vec2<float> texSize, Vec2<float> screenPos,
 	            Vec2<float> screenSize, Vec2<float> rotationCenter, float rotationAngleRadians,
-	            Vec2<unsigned int> viewport, Colour tint)
+	            Vec2<unsigned int> viewport, Colour tint, bool sceneFrame = false)
 	{
 		static const Vec2<float> identity_quad[4] = {{0, 0}, {0, 1}, {1, 0}, {1, 1}};
 		TexturedVertex verts[4];
@@ -909,7 +938,7 @@ class TexturedMachine
 		TexturedUniforms u;
 		setVec2(u.tex_size, texSize);
 		u.uses_palette = paletted ? 1 : 0;
-		u.pad = 0;
+		u.scene_frame = sceneFrame;
 
 		[enc setRenderPipelineState:this->pipeline];
 		[enc setVertexBytes:verts length:sizeof(verts) atIndex:0];
@@ -1010,6 +1039,7 @@ class MetalRenderer final : public Renderer
 	CAMetalLayer *layer;
 	// Set by Framework::redrawForLiveResize for the frames drawn during a window-edge drag.
 	bool liveResize = false;
+	bool loggedMetalFrame = false;
 
 	id<MTLCommandBuffer> commandBuffer;
 	id<MTLRenderCommandEncoder> encoder;
@@ -1426,6 +1456,39 @@ class MetalRenderer final : public Renderer
 		this->drawScaled(frame, {0, 0}, size, Scaler::Nearest);
 	}
 
+	void *beginMetalFrame() override
+	{
+		// Submit any reads of the previous scene before the module reuses its texture.
+		// The module commits on this same queue, so no CPU wait is needed in either direction.
+		this->commitPending();
+		return (__bridge void *)this->queue;
+	}
+
+	bool drawMetalFrame(void *handle, Vec2<int> size) override
+	{
+		id<MTLTexture> texture = (__bridge id<MTLTexture>)handle;
+		if (texture.device != this->device || texture.textureType != MTLTextureType2D ||
+		    texture.pixelFormat != MTLPixelFormatRGBA8Unorm ||
+		    texture.width != NSUInteger(size.x) || texture.height != NSUInteger(size.y))
+			return false;
+
+		this->flush();
+		auto enc = this->ensureEncoder();
+		if (!enc)
+			return false;
+		this->texturedMachine->encode(enc, false, texture, this->dummyRGB, this->dummyPaletted,
+		                              this->dummyRGB, this->nearestSampler, size, {0, 0}, size,
+		                              {0, 0}, 0.0f, this->current_surface->size,
+		                              {255, 255, 255, 255}, true);
+		this->drawCalls++;
+		if (!this->loggedMetalFrame)
+		{
+			LogInfo("Live 3D Metal GPU handoff: sampling a shared {0}x{1} texture", size.x, size.y);
+			this->loggedMetalFrame = true;
+		}
+		return true;
+	}
+
 	void drawRotated(const sp<Image> &i, Vec2<float> center, Vec2<float> position,
 	                 float angle) override
 	{
@@ -1642,6 +1705,14 @@ class MetalRenderer final : public Renderer
 		}
 		else
 		{
+			const int every = Options::profileFrames.get();
+			if (every > 0)
+			{
+				auto timer = this->gpuTimer;
+				[drawable addPresentedHandler:^(id<MTLDrawable> frame) {
+				  timer->presented(frame.presentedTime, every);
+				}];
+			}
 			[this->commandBuffer presentDrawable:drawable];
 			this->commitCommandBuffer();
 		}

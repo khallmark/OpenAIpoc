@@ -362,7 +362,7 @@ struct View
 				if (built[i] && latest[i] && built[i] != latest[i])
 					replacements.push_back(i);
 			this->city->light->updateLamps(gone);
-			pixels = nullptr;
+			shown.clear();
 		}
 		return this->city && !failed;
 	}
@@ -458,10 +458,15 @@ struct View
 		if (failed || !ready(frame))
 			return false;
 		if (toronto && toronto->advance(frame.seconds))
-			pixels = nullptr;
+			shown.clear();
 		auto now = contents(frame, fire);
 		const bool still = !frame.dynamic || (frame.weather == OA_CLEAR && !alien);
-		if (pixels && still && now == shown)
+		bool cached = still && now == shown;
+#ifdef LIVE3D_METAL
+		if (cached && !pixels)
+			cached = gpu.publish();
+#endif
+		if (cached)
 		{
 			for (int i = 0; i < frame.objectCount; i++)
 			{
@@ -573,7 +578,8 @@ struct View
 		                 &gone, &city->owner, &falling, frame.faded, &fades, toronto.get()}) ||
 		    !drawn || !finished)
 		{
-			std::cerr << "Live 3D: GLES3 pass unavailable, using the classic view\n";
+			std::cerr << "Live 3D: scene unavailable, using the classic view\n";
+			shown.clear();
 			pixels = nullptr;
 			air = Air{};
 			murk = Murk{};

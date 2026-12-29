@@ -127,11 +127,10 @@ jobs:
           node-version: 24
       - name: Install dependencies
         run: |
-          brew install ninja pkg-config dylibbundler
+          brew install ninja pkg-config glslang spirv-cross
           git clone -q https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
           "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
-          tools/fetch_angle.sh
       - name: Build
         run: |
           cmake -S . -B build -GNinja -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTS=OFF -DEXTRACT_DATA=OFF \

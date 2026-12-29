@@ -36,9 +36,6 @@ cp "$root/tools/downloads/README.txt" "$out/README.txt"
 
 case $system in
 macos)
-	cp "$build"/angle/lib/*.dylib "$libs/"
-	cp "$build/angle/LICENSES.chromium.html" "$home/"
-	install_name_tool -add_rpath @executable_path/../Frameworks "$mod"/tiles.*
 	cp "$root"/tools/downloads/macos/*.command "$out/"
 	chmod +x "$out"/*.command
 	# Without a Developer ID this is only good for the Mac that opens it on purpose.

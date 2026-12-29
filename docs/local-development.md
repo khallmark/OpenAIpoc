@@ -182,7 +182,8 @@ or later. Developer ID certificates cannot install on iOS.
 
 ### Live3D on an iPad
 
-Add `-DIOS_LIVE3D=ON` to the device configure command above. Node must be on the host path.
+Install the host shader tools with `brew install node glslang spirv-cross`, then add
+`-DIOS_LIVE3D=ON` to the device configure command above. Live3D uses native Metal.
 The signed executable includes the renderer. Install the app first, then prepare the data
 from the same checkout and your own disc. Allow about 4 GiB on the device.
 

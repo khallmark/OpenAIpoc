@@ -3,7 +3,7 @@
 #include "game/ui/tileview/explorergles.h"
 #include "library/colour.h"
 #include "library/vec.h"
-#ifndef OPENAPOC_IOS_GLES
+#ifndef LIVE3D_METAL
 #include <EGL/egl.h>
 #include <SDL.h>
 #endif
@@ -13,8 +13,9 @@ namespace OpenApoc
 // Restore the caller's thread-local context even when a render pass fails.
 struct RestoreContext
 {
-#ifdef OPENAPOC_IOS_GLES
+#ifdef LIVE3D_METAL
 	void *previous;
+	void *pool;
 	RestoreContext(const RestoreContext &) = delete;
 	RestoreContext &operator=(const RestoreContext &) = delete;
 #else
@@ -28,7 +29,7 @@ struct RestoreContext
 
 struct ExplorerGL
 {
-#ifdef OPENAPOC_IOS_GLES
+#ifdef LIVE3D_METAL
 	void *context = nullptr;
 	ExplorerGL() = default;
 	ExplorerGL(const ExplorerGL &) = delete;
@@ -41,14 +42,20 @@ struct ExplorerGL
 #endif
 	Vec2<int> viewport{};
 	GLuint frame = 0, color = 0, depth = 0, resolve = 0, resolvedColor = 0;
+#ifndef LIVE3D_METAL
 	GLuint transfer = 0;
 	void *lent = nullptr;
 	GLsizeiptr lentSize = 0;
+	const Colour *lend(GLuint from);
+#else
+	bool publish() const;
+	const Colour *presentMetal();
+	static bool sharing();
+#endif
 	~ExplorerGL();
 	bool open();
 	bool resize(Vec2<int> size, int samples = 0);
 	bool read(Colour *pixels);
-	const Colour *lend(GLuint from);
 	static GLuint link(const char *vertex, const char *fragment);
 };
 } // namespace OpenApoc

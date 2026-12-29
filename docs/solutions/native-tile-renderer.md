@@ -74,7 +74,8 @@ separate from the actual battle and never determine a live unit's appearance.
 
 `live3d` draws the running city with one depth buffer: scenery, vehicle models
 and the equipment fitted to the player's own vehicles. The game still owns
-routes, orders, clicks, visibility and saves. Build it with EGL, GLES3 and Node:
+routes, orders, clicks, visibility and saves. Install Node and the EGL and GLES3 development
+libraries on Linux or Windows. On Mac, use `brew install node glslang spirv-cross` instead:
 
 ```sh
 cmake -S . -B build -DCITY_RENDERER_JS="$PWD/tools/city-explorer/renderer.js"
@@ -82,10 +83,13 @@ cmake --build build --target OpenApoc OpenApoc_Live3d
 uv run tools/bake_live3d.py build/mods/live3d/models.dat
 ```
 
-macOS has no EGL, so an Apple silicon Mac needs ANGLE, which draws over Metal. Run
-`tools/fetch_angle.sh` before the first command. It fills `build/angle`; another
-folder needs `-DANGLE_DIR`. Only the modules link ANGLE. The game builds and runs
-without it, and a module that cannot find it leaves the view Classic.
+Mac and iPad render the same scenes with Metal. `tools/bake_live3d_metal.py` translates the
+shared shader sources and reflects their bindings at build time. Change the shared shaders,
+not the generated header. A new scene command needs a corresponding Metal implementation.
+The Metal renderer lends the module its command queue and samples the resulting texture
+directly. Model previews and non-Metal hosts still receive pixels. With
+`--Framework.ProfileFrames=30`, look for `Live 3D Metal GPU handoff` followed by `Metal
+presented` in the log. The latter measures display intervals, including missed refreshes.
 
 Copy `build/mods/live3d` beside `base/` under `Game.ModPath`, or into the folder that
 **Mods > Open mods folder** shows, and tick **3D view** in the Mods screen. A launch with

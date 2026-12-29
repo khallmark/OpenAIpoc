@@ -33,7 +33,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#ifdef OPENAPOC_IOS_GLES
+#ifdef OPENAPOC_IOS_LIVE3D
 #include <dlfcn.h>
 #endif
 #include <glm/glm.hpp>
@@ -96,7 +96,7 @@ UString toldFailure;
 
 bool TilePlugin::provides(const UString &path)
 {
-#ifdef OPENAPOC_IOS_GLES
+#ifdef OPENAPOC_IOS_LIVE3D
 	return !path.empty() && path == findModPath("live3d");
 #else
 	std::error_code error;
@@ -144,7 +144,7 @@ void *TilePlugin::open(UString &path)
 		return nullptr;
 	}
 	path = findModPath(name);
-#ifdef OPENAPOC_IOS_GLES
+#ifdef OPENAPOC_IOS_LIVE3D
 	if (name != "live3d" || path.empty())
 	{
 		reportFailure(nullptr, tr("The built-in 3D view needs the live3d data folder."));
@@ -184,6 +184,8 @@ up<TilePlugin> TilePlugin::load()
 			return nullptr;
 		}
 		plugin->api2 = api;
+		plugin->setMetalFrame = reinterpret_cast<decltype(&openapoc_metal_frame_v1)>(
+		    SDL_LoadFunction(plugin->library, "openapoc_metal_frame_v1"));
 		LogInfo("Loaded v5 tile renderer {0}", name);
 		return plugin;
 	}
@@ -999,10 +1001,18 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	                   int(ruinHits.size()),
 	                   collapsing};
 	OATileImage result{};
+	const auto queue = setMetalFrame ? r.beginMetalFrame() : nullptr;
+	OAMetalFrame metal{queue, nullptr};
+	if (queue)
+		setMetalFrame(&metal);
 	const int drawn =
 	    fire ? fire->scene(instance, &frame, &result, firing.data(), int(firing.size()))
 	         : api2->scene(instance, &frame, &result);
-	if (!drawn || !result.rgba || result.width != size.x || result.height != size.y)
+	if (queue)
+		setMetalFrame(nullptr);
+	const bool valid = drawn && result.width == size.x && result.height == size.y;
+	const bool onGPU = valid && metal.texture && r.drawMetalFrame(metal.texture, size);
+	if (!valid || (!onGPU && !result.rgba))
 	{
 		reportFailure(library);
 		return false;
@@ -1020,6 +1030,8 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			count.models += object.drawn == OA_DRAWN_MODEL;
 			count.sprites += object.drawn == OA_DRAWN_SPRITE;
 		}
+	if (onGPU)
+		return true;
 	// A picture that has not changed is still on the GPU.
 	if (!sceneImage || sceneImage->size != Vec2<unsigned>(size) || !result.revision ||
 	    result.revision != revision)

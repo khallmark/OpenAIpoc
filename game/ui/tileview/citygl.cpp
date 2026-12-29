@@ -20,7 +20,7 @@
 namespace OpenApoc
 {
 using namespace City3D;
-#ifndef OPENAPOC_IOS_GLES
+#ifndef LIVE3D_METAL
 RestoreContext::RestoreContext()
 {
 	if (context)
@@ -38,6 +38,7 @@ RestoreContext::~RestoreContext()
 
 namespace
 {
+#ifndef LIVE3D_METAL
 bool attach(GLuint program, GLenum kind, const char *source)
 {
 	auto shader = glCreateShader(kind);
@@ -56,6 +57,7 @@ bool attach(GLuint program, GLenum kind, const char *source)
 	glDeleteShader(shader);
 	return compiled;
 }
+#endif
 
 template <typename T> void buffer(GLenum target, GLuint &name, const std::vector<T> &data)
 {
@@ -76,6 +78,7 @@ void attributes(GLenum type, int stride)
 }
 } // namespace
 
+#ifndef LIVE3D_METAL
 GLuint ExplorerGL::link(const char *vertex, const char *fragment)
 {
 	auto program = glCreateProgram();
@@ -87,6 +90,7 @@ GLuint ExplorerGL::link(const char *vertex, const char *fragment)
 	glGetProgramiv(program, GL_LINK_STATUS, &linked);
 	return linked ? program : 0;
 }
+#endif
 
 namespace
 {
@@ -106,7 +110,7 @@ void main(){
 })";
 } // namespace
 
-#ifndef OPENAPOC_IOS_GLES
+#ifndef LIVE3D_METAL
 ExplorerGL::~ExplorerGL()
 {
 	// All GL objects are private to this context. The display may be shared.
@@ -188,6 +192,9 @@ bool ExplorerGL::resize(Vec2<int> size, int samples)
 		{
 			glGenFramebuffers(1, &resolve);
 			glGenRenderbuffers(1, &resolvedColor);
+#ifdef LIVE3D_METAL
+			metalResolveTo(frame, resolve);
+#endif
 		}
 	}
 	if (samples)
@@ -213,6 +220,7 @@ bool ExplorerGL::resize(Vec2<int> size, int samples)
 	return true;
 }
 
+#ifndef LIVE3D_METAL
 // Lend the picture, bottom row first, until the next call. The GPU puts the pixels in
 // order: reading straight into the caller's memory leaves that to the CPU on some drivers.
 const Colour *ExplorerGL::lend(GLuint from)
@@ -250,6 +258,7 @@ bool ExplorerGL::read(Colour *pixels)
 		std::copy_n(picture + size_t(size.y - 1 - y) * size.x, size.x, pixels + size_t(y) * size.x);
 	return picture;
 }
+#endif
 
 struct CityGL::State : ExplorerGL
 {
@@ -431,9 +440,8 @@ struct CityGL::State : ExplorerGL
 			double low = INFINITY, high = -INFINITY;
 		};
 		std::unordered_map<const Model *, Shape> shapes;
-#ifdef OPENAPOC_IOS_GLES
-		// A single ushort has a two-byte stride. Give Apple's ES driver a native
-		// float instead so it need not expand the whole stream on every draw.
+#ifdef LIVE3D_METAL
+		// Keep the vertex stream four-byte aligned on Metal.
 		std::vector<float> ids;
 		constexpr GLenum idType = GL_FLOAT;
 #else
@@ -1017,8 +1025,10 @@ void main(){
 			if (!backdrop)
 				return nullptr;
 			glGenVertexArrays(1, &screen);
+#ifndef LIVE3D_METAL
 			glGenFramebuffers(1, &upright);
 			glGenRenderbuffers(1, &uprightColor);
+#endif
 		}
 		glUseProgram(backdrop);
 		glUniform2f(glGetUniformLocation(backdrop, "size"), viewport.x, viewport.y);
@@ -1035,6 +1045,9 @@ void main(){
 		glEnable(GL_DEPTH_TEST);
 		glUseProgram(program);
 
+#ifdef LIVE3D_METAL
+		return presentMetal();
+#else
 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, upright);
 		if (uprightSize != viewport)
 		{
@@ -1047,6 +1060,7 @@ void main(){
 		glBlitFramebuffer(0, 0, viewport.x, viewport.y, 0, viewport.y, viewport.x, 0,
 		                  GL_COLOR_BUFFER_BIT, GL_NEAREST);
 		return lend(upright);
+#endif
 	}
 
 	bool beginLit(Vec2<int> size)
@@ -1882,14 +1896,17 @@ void main(){
 		glActiveTexture(GL_TEXTURE0);
 		glDisable(GL_CULL_FACE);
 		std::vector<std::pair<double, size_t>> order;
+		// A block's radius is horizontal. Only its projection along the ground
+		// contributes to screen height; low and high already include its height.
+		const double tilt = std::abs(sin(camera.pitch * pi / 180));
 		for (size_t i = 0; i < ruins.size(); i++)
 		{
 			const auto &block = toronto->blocks[i];
 			const auto low = camera.project({block.x, block.y, 0}),
 			           high = camera.project({block.x, block.y, block.height + 16});
 			const double r = block.radius * camera.scale;
-			if (std::abs(low.x) < viewport.x * .5 + r && low.y > viewport.y * -.5 - r &&
-			    high.y < viewport.y * .5 + r)
+			if (std::abs(low.x) < viewport.x * .5 + r && low.y > viewport.y * -.5 - r * tilt &&
+			    high.y < viewport.y * .5 + r * tilt)
 				order.push_back({-camera.depth({block.x, block.y, 0}), i});
 		}
 		const Vec3<double> toward(camera.toward());
@@ -1943,6 +1960,17 @@ void main(){
 		glActiveTexture(GL_TEXTURE3);
 		glBindTexture(GL_TEXTURE_2D, dryness);
 		glActiveTexture(GL_TEXTURE0);
+#ifdef LIVE3D_METAL
+		// Apple GPUs remove hidden opaque surfaces on tile. A damaged or fading city
+		// still needs the separate coverage pass to mask individual cells.
+		if (!pierced && !apart)
+		{
+			glDepthFunc(GL_LESS);
+			draw(&camera, false, nullptr, 0, nullptr, part);
+			surroundings(camera);
+			return;
+		}
+#endif
 		lookFirst(camera, [&] { draw(&camera, false, nullptr, 0, nullptr, part); });
 		glUniform1i(uniform("parted"), apart);
 		glDepthFunc(GL_EQUAL);
@@ -2448,9 +2476,20 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 		glUseProgram(s.program);
 	}
 	if (opaque)
-		return *opaque = s.present();
+	{
+		*opaque = s.present();
+#ifdef LIVE3D_METAL
+		return *opaque || s.publish();
+#else
+		return *opaque;
+#endif
+	}
 	return s.read(pixels);
 }
+
+#ifdef LIVE3D_METAL
+bool CityGL::publish() const { return state && state->publish(); }
+#endif
 
 void CityGL::nearby(unsigned program, const CityLight &light)
 {
