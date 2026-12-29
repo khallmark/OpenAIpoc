@@ -89,12 +89,7 @@ class CityTileView : public TileView
 	bool want3d = true;
 	bool dynamicLight = true;
 	int weather = OA_CLEAR;
-	bool resetOrbit = false;
-	double zoomBy = 1;
-	Vec2<int> zoomAt{};
-	std::chrono::steady_clock::time_point lastOrbit{};
 	bool sceneKey(int key, bool down);
-	void applyOrbit();
 	GameState &state;
 	sp<Image> selectedTileImageBack;
 	sp<Image> selectedTileImageFront;

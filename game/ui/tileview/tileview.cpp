@@ -427,6 +427,20 @@ void TileView::handleFinger(Event *e)
 	const auto before = middle();
 	moved->second = {finger.X, finger.Y};
 	const auto drag = middle() - before;
+	if (scene3d && viewMode == TileViewMode::Isometric && fingers.size() == 2)
+	{
+		// Drag both fingers to turn and tilt, and pinch about their midpoint. Queue both
+		// alongside keyboard and wheel input so picking still uses the displayed camera.
+		orbitDrag += drag;
+		const auto distance = spread();
+		if (pinchSpread > 1 && distance > 1)
+		{
+			zoomBy *= static_cast<double>(distance) / pinchSpread;
+			zoomAt = Vec2<int>(middle());
+		}
+		pinchSpread = distance;
+		return;
+	}
 	if (viewMode == TileViewMode::Isometric)
 	{
 		setScreenCenterTile(centerPos - scrolled(drag));
@@ -458,6 +472,31 @@ void TileView::handleFinger(Event *e)
 		}
 		showStrategyMap(false);
 	}
+}
+
+void TileView::applyOrbit()
+{
+	constexpr double DEGREES_PER_SECOND = 90;
+	const auto now = std::chrono::steady_clock::now();
+	const double dt = std::min(0.1, std::chrono::duration<double>(now - lastOrbit).count());
+	lastOrbit = now;
+	if (resetOrbit)
+	{
+		orbit.resetAngles();
+		orbit.scale = CLASSIC_SCALE;
+		resetOrbit = false;
+	}
+	orbit.orbit(orbitKeys.x * dt * DEGREES_PER_SECOND + orbitDrag.x * .36,
+	            orbitKeys.y * dt * DEGREES_PER_SECOND / 2 + orbitDrag.y * .27);
+	orbitDrag = {0, 0};
+	if (zoomBy == 1)
+		return;
+	// Keep what is under the pointer where it is.
+	const auto local = [&]() { return Vec2<float>(zoomAt) - this->viewOffset(); };
+	const auto before = this->screenToTileCoords(local(), centerPos.z);
+	orbit.scale = std::clamp(orbit.scale * zoomBy, CLASSIC_SCALE / 4, 18.0);
+	zoomBy = 1;
+	this->setScreenCenterTile(centerPos + before - this->screenToTileCoords(local(), centerPos.z));
 }
 
 void TileView::showStrategyMap(bool show)

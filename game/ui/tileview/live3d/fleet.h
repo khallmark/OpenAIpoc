@@ -1,9 +1,9 @@
 #pragma once
 
 #include "game/ui/tileview/citylight.h"
+#include "game/ui/tileview/explorergles.h"
 #include "game/ui/tileview/live3d/people.h"
 #include "game/ui/tileview/tilerenderer.h"
-#include <GLES3/gl3.h>
 #include <fstream>
 #include <glm/mat4x4.hpp>
 #include <map>

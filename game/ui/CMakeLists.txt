@@ -238,7 +238,8 @@ endif()
 
 # Build the optional city pass from the WebGL viewer's shader source. Keep the
 # CPU path available without EGL or Node, including the Metal build.
-find_file(CITY_RENDERER_JS renderer.js PATHS "${CMAKE_SOURCE_DIR}/tools/city-explorer" NO_DEFAULT_PATH)
+find_file(CITY_RENDERER_JS renderer.js PATHS "${CMAKE_SOURCE_DIR}/tools/city-explorer"
+	NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 if(CITY_RENDERER_JS)
 	find_package(OpenGL QUIET COMPONENTS EGL GLES3)
 	if((APPLE AND NOT IOS) OR WIN32)
@@ -261,7 +262,15 @@ if(CITY_RENDERER_JS)
 		endif()
 	endif()
 	find_program(CITY_NODE node)
-	if(CITY_NODE AND TARGET OpenGL::EGL AND TARGET OpenGL::GLES3)
+	if(IOS)
+		option(IOS_LIVE3D "Link the Live3D renderer for locally installed packs" OFF)
+		if(IOS_LIVE3D)
+			find_program(CITY_NODE node REQUIRED)
+			find_package(SDL2 REQUIRED)
+			find_library(IOS_GLES OpenGLES REQUIRED)
+		endif()
+	endif()
+	if(CITY_NODE AND ((TARGET OpenGL::EGL AND TARGET OpenGL::GLES3) OR IOS_LIVE3D))
 		get_filename_component(city_dir "${CITY_RENDERER_JS}" DIRECTORY)
 		set(shader_baker "${CMAKE_SOURCE_DIR}/tools/bake_viewer_shaders.mjs")
 		set(shader_inputs "${shader_baker}" "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs"
@@ -295,8 +304,13 @@ if(CITY_RENDERER_JS)
 			target_compile_definitions(OpenApoc_Voxel PRIVATE CITY_GLES)
 			target_link_libraries(OpenApoc_Voxel PRIVATE OpenGL::GLES3 OpenGL::EGL SDL2::SDL2)
 		endif()
-		if(TARGET OpenApoc_Voxel AND EXISTS "${city_dir}/models/live.js")
-			# The live city in 3D. It needs EGL, so it is built only with the GLES pass.
+		if((TARGET OpenApoc_Voxel OR IOS_LIVE3D) AND EXISTS "${city_dir}/models/live.js")
+			set(live_type MODULE)
+			set(live_gl OpenGL::GLES3 OpenGL::EGL)
+			if(IOS_LIVE3D)
+				set(live_type STATIC)
+				set(live_gl ${IOS_GLES})
+			endif()
 			set(live3d_dir "${CMAKE_BINARY_DIR}/mods/live3d")
 			set(model_shaders "${CMAKE_CURRENT_BINARY_DIR}/live3d/modelshaders.h")
 			set(live_shaders "${CMAKE_CURRENT_BINARY_DIR}/live3d/cityshaders.h")
@@ -312,7 +326,7 @@ if(CITY_RENDERER_JS)
 				DEPENDS "${CITY_RENDERER_JS}" "${city_dir}/models/live.js" "${city_dir}/reflections.js"
 					"${city_dir}/portals.js" "${city_dir}/curtain.js"
 					${shader_inputs} VERBATIM)
-			add_library(OpenApoc_Live3d MODULE EXCLUDE_FROM_ALL tileview/live3d/plugin.cpp
+			add_library(OpenApoc_Live3d ${live_type} EXCLUDE_FROM_ALL tileview/live3d/plugin.cpp
 				tileview/live3d/air.cpp tileview/live3d/alien.cpp tileview/live3d/fleet.cpp
 				tileview/live3d/gates.cpp tileview/live3d/toronto.cpp
 				tileview/citybaked.cpp tileview/citygl.cpp
@@ -322,7 +336,15 @@ if(CITY_RENDERER_JS)
 				"${CMAKE_CURRENT_BINARY_DIR}")
 			target_compile_definitions(OpenApoc_Live3d PRIVATE CITY_GLES)
 			target_link_libraries(OpenApoc_Live3d PRIVATE OpenApoc_Library OpenApoc_Miniz OpenApoc_LibLodepng
-				Threads::Threads OpenGL::GLES3 OpenGL::EGL SDL2::SDL2)
+				Threads::Threads ${live_gl} SDL2::SDL2)
+			if(IOS_LIVE3D)
+				target_sources(OpenApoc_Live3d PRIVATE tileview/explorergl_ios.mm)
+				set_source_files_properties(tileview/explorergl_ios.mm PROPERTIES
+					LANGUAGE OBJCXX COMPILE_FLAGS "-fobjc-arc")
+				target_compile_definitions(OpenApoc_Live3d PRIVATE OPENAPOC_IOS_GLES GLES_SILENCE_DEPRECATION)
+				target_compile_definitions(OpenApoc_GameUI PRIVATE OPENAPOC_IOS_GLES)
+				target_link_libraries(OpenApoc_GameUI PRIVATE OpenApoc_Live3d)
+			endif()
 			set_target_properties(OpenApoc_Live3d PROPERTIES OUTPUT_NAME tiles PREFIX ""
 				LIBRARY_OUTPUT_DIRECTORY "$<1:${live3d_dir}>")
 			configure_file(tileview/live3d/modinfo.xml "${live3d_dir}/modinfo.xml" COPYONLY)

@@ -109,12 +109,7 @@ class BattleTileView : public TileView
 	// The optional 3D view and its input, applied when the next frame is drawn.
 	up<BattlePlugin> battlePlugin;
 	bool want3d = true, wallsShown = true;
-	bool resetOrbit = false;
-	double zoomBy = 1;
-	Vec2<int> zoomAt{};
-	std::chrono::steady_clock::time_point lastOrbit{};
 	bool sceneKey(int key, bool down);
-	void applyOrbit();
 	// The floors on the screen, from x up to but not including y.
 	Vec2<int> floorsShown() const;
 	// The brackets around a tile, which the classic pictures show from one side only.

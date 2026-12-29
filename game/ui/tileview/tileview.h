@@ -89,6 +89,12 @@ class TileView : public Stage, public TileTransform
 	// click always uses the projection on the screen.
 	bool scene3d = false;
 	Vec2<int> orbitKeys{};
+	Vec2<float> orbitDrag{};
+	bool resetOrbit = false;
+	double zoomBy = 1;
+	Vec2<int> zoomAt{};
+	std::chrono::steady_clock::time_point lastOrbit{};
+	void applyOrbit();
 	CityCamera orbit{45, 30, {0, 0, 0}, CLASSIC_SCALE};
 	// The size of a tile in that projection. A battle has taller floors than its voxels say.
 	Vec3<double> sceneTile;

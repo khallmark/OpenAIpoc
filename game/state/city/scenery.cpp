@@ -1134,6 +1134,8 @@ UString Scenery::getSupportString() const { return format("{0}", supportHardness
 
 void Scenery::setPosition(const Vec3<float> &pos)
 {
+	if (!falling && Vec3<int>(currentPosition) != Vec3<int>(pos))
+		++city->sceneryRevision;
 	currentPosition = pos;
 	if (!this->tileObject)
 	{
@@ -1273,6 +1275,7 @@ void Scenery::becomeDamaged(GameState &state, StateRef<SceneryTileType> damagedT
 		overlayDoodad = nullptr;
 	}
 	type = damagedType;
+	++city->sceneryRevision;
 	if (type->overlaySprite)
 	{
 		overlayDoodad =
@@ -1285,6 +1288,7 @@ void Scenery::becomeDamaged(GameState &state, StateRef<SceneryTileType> damagedT
 
 void Scenery::becomeRubble(StateRef<SceneryTileType> rubbleType)
 {
+	++city->sceneryRevision;
 	type = rubbleType;
 	rubble = damaged = true;
 	destroyed = falling = false;
@@ -1301,6 +1305,7 @@ void Scenery::becomeRubble(StateRef<SceneryTileType> rubbleType)
 
 void Scenery::startFalling(GameState &state)
 {
+	++city->sceneryRevision;
 	falling = true;
 	if (overlayDoodad)
 	{
@@ -1467,6 +1472,7 @@ void Scenery::die(GameState &state, bool forced)
 	// Destroy if destroyed
 	else if (destroyed)
 	{
+		++city->sceneryRevision;
 		city->notifyRoadChange(initialPosition, false);
 		if (this->overlayDoodad)
 		{
@@ -1498,6 +1504,7 @@ void Scenery::collapse(GameState &state)
 	else
 	{
 		LogInfo("Scenery at {0} type {1} now falling", currentPosition, type.id);
+		++city->sceneryRevision;
 		falling = true;
 		activate();
 		// state.current_battle->queueVisionRefresh(position);
@@ -1700,6 +1707,7 @@ bool Scenery::canRepair() const
 
 void Scenery::repair(GameState &state)
 {
+	++city->sceneryRevision;
 	auto &map = *city->map;
 	if (this->isAlive() && !damaged)
 	{
