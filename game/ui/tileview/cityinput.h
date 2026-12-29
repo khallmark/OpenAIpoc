@@ -8,8 +8,11 @@ namespace OpenApoc
 {
 class GameState;
 class CityMesh;
+class City;
 struct CityInput
 {
+	const City *source = nullptr;
+	uint64_t sceneryRevision = 0;
 	std::vector<OACityTile> tiles;
 	std::vector<int32_t> lots, layout;
 	// The layout before any damage.

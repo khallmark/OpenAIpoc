@@ -875,6 +875,7 @@ void City::repairScenery(GameState &state, bool debugRepair)
 			owner->balance -= initialType->value;
 			s->damaged = false;
 			s->type = initialType;
+			++sceneryRevision;
 			if (s->type->tile_type == SceneryTileType::TileType::Road)
 			{
 				notifyRoadChange(s->initialPosition, true);

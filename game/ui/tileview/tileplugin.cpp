@@ -33,6 +33,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#ifdef OPENAPOC_IOS_GLES
+#include <dlfcn.h>
+#endif
 #include <glm/glm.hpp>
 #include <iterator>
 
@@ -93,8 +96,12 @@ UString toldFailure;
 
 bool TilePlugin::provides(const UString &path)
 {
+#ifdef OPENAPOC_IOS_GLES
+	return !path.empty() && path == findModPath("live3d");
+#else
 	std::error_code error;
 	return !path.empty() && fs::exists(path + "/tiles" TILE_PLUGIN_SUFFIX, error);
+#endif
 }
 
 UString TilePlugin::chosen() { return rendererMod.get(); }
@@ -137,9 +144,20 @@ void *TilePlugin::open(UString &path)
 		return nullptr;
 	}
 	path = findModPath(name);
+#ifdef OPENAPOC_IOS_GLES
+	if (name != "live3d" || path.empty())
+	{
+		reportFailure(nullptr, tr("The built-in 3D view needs the live3d data folder."));
+		return nullptr;
+	}
+	auto library = dlopen(nullptr, RTLD_NOW);
+	if (!library)
+		reportFailure(nullptr, dlerror());
+#else
 	auto library = SDL_LoadObject((path + "/tiles" TILE_PLUGIN_SUFFIX).c_str());
 	if (!library)
 		reportFailure(nullptr, SDL_GetError());
+#endif
 	return library;
 }
 

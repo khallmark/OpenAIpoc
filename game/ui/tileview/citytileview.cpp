@@ -174,29 +174,6 @@ std::optional<Vec3<float>> CityTileView::landAt(Vec2<float> screen, const Collis
 	return at;
 }
 
-void CityTileView::applyOrbit()
-{
-	constexpr double DEGREES_PER_SECOND = 90;
-	const auto now = std::chrono::steady_clock::now();
-	const double dt = std::min(0.1, std::chrono::duration<double>(now - lastOrbit).count());
-	lastOrbit = now;
-	if (resetOrbit)
-	{
-		orbit.resetAngles();
-		orbit.scale = CLASSIC_SCALE;
-		resetOrbit = false;
-	}
-	orbit.orbit(orbitKeys.x * dt * DEGREES_PER_SECOND, orbitKeys.y * dt * DEGREES_PER_SECOND / 2);
-	if (zoomBy == 1)
-		return;
-	// Keep what is under the pointer where it is.
-	const auto local = [&]() { return Vec2<float>(zoomAt) - this->viewOffset(); };
-	const auto before = this->screenToTileCoords(local(), centerPos.z);
-	orbit.scale = clamp(orbit.scale * zoomBy, CLASSIC_SCALE / 4, 18.0);
-	zoomBy = 1;
-	this->setScreenCenterTile(centerPos + before - this->screenToTileCoords(local(), centerPos.z));
-}
-
 void CityTileView::eventOccurred(Event *e)
 {
 	if (e->type() == EVENT_KEY_DOWN)

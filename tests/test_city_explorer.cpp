@@ -1,4 +1,6 @@
+#include "game/state/city/scenery.h"
 #include "game/state/city/vehicle.h"
+#include "game/state/rules/city/scenerytiletype.h"
 #include "game/ui/tileview/cityfade.h"
 #include "game/ui/tileview/cityinput.h"
 #include "game/ui/tileview/citymesh.h"
@@ -28,6 +30,40 @@
 
 using namespace OpenApoc;
 using namespace OpenApoc::TestHelpers;
+
+static bool sceneryChanges()
+{
+	GameState state;
+	auto city = mksp<City>();
+	city->id = "CITYMAP_HUMAN";
+	city->size = {24, 24, 5};
+	state.cities[city->id] = city;
+	state.current_city = {&state, city->id};
+	for (auto id : {"CITYTILE_CITYMAP_31", "CITYTILE_CITYMAP_215"})
+	{
+		auto type = mksp<SceneryTileType>();
+		type->tile_type = SceneryTileType::TileType::General;
+		type->connection.assign(4, false);
+		type->hill.assign(4, false);
+		type->tube.assign(6, false);
+		state.scenery_tile_types[id] = type;
+	}
+	auto part = mksp<Scenery>();
+	part->initialPosition = {22, 21, 2};
+	part->currentPosition = part->initialPosition;
+	part->type = {&state, "CITYTILE_CITYMAP_31"};
+	city->initial_tiles[part->initialPosition] = part->type;
+	city->scenery.push_back(part);
+	city->initCity(state);
+	CityInput input;
+	constexpr int cell = 10102;
+	TEST_REQUIRE(input.update(state) && input.layout[cell] == 31, "Missing intact part");
+	part->becomeRubble({&state, "CITYTILE_CITYMAP_215"});
+	TEST_REQUIRE(input.update(state) && input.layout[cell] == 215, "Missing rubble");
+	part->repair(state);
+	TEST_REQUIRE(input.update(state) && input.layout[cell] == 31, "Repair left rubble behind");
+	return true;
+}
 
 static bool overspawnPose()
 {
@@ -984,6 +1020,7 @@ int main(int argc, char **argv)
 	if (config().parseOptions(argc, argv))
 		return EXIT_FAILURE;
 	return runTestSuite({{"Orbit and zoom", cameraProjection},
+	                     {"Scenery damage and repair", sceneryChanges},
 	                     {"Overspawn animation", overspawnPose},
 	                     {"Blasts on a falling craft", fallingCraftBlasts},
 #ifdef TEST_GROUND_LIGHTING

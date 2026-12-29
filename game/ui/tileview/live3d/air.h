@@ -1,8 +1,8 @@
 #pragma once
 
 #include "game/ui/tileview/citylight.h"
+#include "game/ui/tileview/explorergles.h"
 #include "game/ui/tileview/tilerenderer.h"
-#include <GLES3/gl3.h>
 #include <array>
 #include <functional>
 #include <random>

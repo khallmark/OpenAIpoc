@@ -1,11 +1,11 @@
 #pragma once
 
 #include "game/ui/tileview/battlerenderer.h"
+#include "game/ui/tileview/explorergles.h"
 #include "game/ui/tileview/groundfx.h"
 #include "game/ui/tileview/groundgl.h"
 #include "game/ui/tileview/live3d/effects.h"
 #include "game/ui/tileview/tilerenderer.h"
-#include <GLES3/gl3.h>
 #include <array>
 #include <fstream>
 #include <functional>

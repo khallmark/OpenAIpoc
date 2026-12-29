@@ -1,9 +1,9 @@
 #pragma once
 
 #include "game/ui/tileview/battlerenderer.h"
+#include "game/ui/tileview/explorergles.h"
 #include "game/ui/tileview/groundgl.h"
 #include "library/xorshift.h"
-#include <GLES3/gl3.h>
 #include <array>
 #include <glm/gtc/quaternion.hpp>
 #include <map>

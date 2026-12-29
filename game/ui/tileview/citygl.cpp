@@ -20,6 +20,7 @@
 namespace OpenApoc
 {
 using namespace City3D;
+#ifndef OPENAPOC_IOS_GLES
 RestoreContext::RestoreContext()
 {
 	if (context)
@@ -33,6 +34,7 @@ RestoreContext::~RestoreContext()
 	if (context)
 		SDL_GL_MakeCurrent(window, context);
 }
+#endif
 
 namespace
 {
@@ -104,6 +106,7 @@ void main(){
 })";
 } // namespace
 
+#ifndef OPENAPOC_IOS_GLES
 ExplorerGL::~ExplorerGL()
 {
 	// All GL objects are private to this context. The display may be shared.
@@ -170,6 +173,7 @@ bool ExplorerGL::open()
 	}
 	return true;
 }
+#endif
 
 bool ExplorerGL::resize(Vec2<int> size, int samples)
 {

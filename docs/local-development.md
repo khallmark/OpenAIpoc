@@ -180,6 +180,28 @@ the app's folder as `cd.iso` beforehand: in Finder, select the device, open File
 OpenApoc. The same binary targets iPhone and iPad (`UIDeviceFamily` 1,2), landscape only, iOS 16
 or later. Developer ID certificates cannot install on iOS.
 
+### Live3D on an iPad
+
+Add `-DIOS_LIVE3D=ON` to the device configure command above. Node must be on the host path.
+The signed executable includes the renderer. Install the app first, then prepare the data
+from the same checkout and your own disc. Allow about 4 GiB on the device.
+
+```sh
+pack=build-ios/mods/live3d
+mkdir -p "$pack/battle"
+uv run tools/bake_live3d.py "$pack/models.dat"
+uv run tools/bake_battle3d.py data/cd.iso "$pack/battle"
+uv run tools/bake_battle_models.py "$pack/battle/models.dat"
+xcrun devicectl device copy to --device DEVICE_ID --domain-type appDataContainer \
+  --domain-identifier YOUR_BUNDLE_ID --source "$PWD/$pack" \
+  --destination 'Library/Application Support/OpenApoc/mods/live3d'
+```
+
+In **Mods**, enable **3D view**. Drag with one finger to pan. Drag two fingers horizontally
+to rotate or vertically to tilt, and pinch to zoom. The strategy map still uses its flat view.
+Keep the generated files private. There is no need to copy a desktop module or the ISO into
+the mod folder.
+
 ## Testing
 
 Default `openapoc: configure` keeps `-DENABLE_TESTS=OFF` so the first boot stays short. Any game-logic change must reconfigure with tests on:

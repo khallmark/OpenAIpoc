@@ -91,6 +91,9 @@ using namespace std::chrono_literals;
 bool CityInput::update(const GameState &state)
 {
 	const auto &city = *state.current_city;
+	// Falling pieces move independently and can leave the layout between frames.
+	if (source == &city && sceneryRevision == city.sceneryRevision && !falling)
+		return true;
 	const bool alien = state.current_city.id == "CITYMAP_ALIEN";
 	const UStringView prefix = alien ? "CITYTILE_ALIENMAP_" : "CITYTILE_CITYMAP_";
 	// Where a tile lies in the layout, or -1 in the border around it.
@@ -119,6 +122,8 @@ bool CityInput::update(const GameState &state)
 		}
 		layout[cell] = id;
 	}
+	source = supported ? &city : nullptr;
+	sceneryRevision = city.sceneryRevision;
 	if (!tiles.empty())
 		return supported;
 	// Read the entire catalogue: reconstructed facades also sample tiles that
