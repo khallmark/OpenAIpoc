@@ -104,6 +104,13 @@ node versions.mjs
 `shots.py` needs Pillow and Chrome, and redraws only the models that changed.
 `python3 shots.py --level 2 OUTPUT megapol` draws a model at one level of detail
 instead, to compare the levels.
+
+`python3 zoom_audit.py OUTPUT gym-rings desk-fan` compares the last two levels
+at the scale where the viewer switches while zooming out. It saves transparent
+before/after PNGs for eight directions and ranks changes in `OUTPUT/zoom-out.csv`.
+Use Node 22.12+ and the same dependencies as `shots.py`. See the
+[112-model sample](../../../docs/glb-audit/zoom-out.md) for how to interpret the numbers.
+
 `tiers.py` makes the levels of detail of new and changed models, which takes a
 few seconds for a pod and up to two minutes for a person. After a change to the
 script itself it makes all of them again, in about 20 minutes on eight cores.
