@@ -224,7 +224,7 @@ Toronto::Block Toronto::build(Piece piece) const
 	block.top = piece.top;
 	block.vertices = std::move(piece.lines);
 	auto &out = block.vertices;
-	std::array<std::vector<Vertex>, 4> walls;
+	std::array<std::vector<Vertex>, 4> walls, distant;
 	constexpr int N = SIDE, W = WIDE;
 	const int x0 = piece.left * CHUNK, y0 = piece.top * CHUNK;
 	const float size = float(level.cell);
@@ -268,9 +268,9 @@ Toronto::Block Toronto::build(Piece piece) const
 
 	constexpr int ways[5][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}};
 	constexpr int ends[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
-	for (int z = 0; z < height; z++)
-		for (int y = 0; y < N; y++)
-			for (int x = 0; x < N; x++)
+	for (int y = 0; y < N; y++)
+		for (int x = 0; x < N; x++)
+			for (int z = 0; z < height; z++)
 			{
 				if (cell(x, y, z) != 2)
 					continue;
@@ -305,39 +305,60 @@ Toronto::Block Toronto::build(Piece piece) const
 						              uint8_t(a && b ? 0 : 255 - (a + b + d) * 85),
 						              beyond ? (up ? Broken : Torn) : (up ? Roof : Wall), 0, 0});
 					}
+					if (up || piece.heaps.empty())
+						continue;
+					// At city scale a floor is less than two pixels tall. Keep each opening and
+					// change of material, but join consecutive floors along this face.
+					auto &strip = distant[side];
+					if (cell(x, y, z - 1) == 2 && cell(X, Y, z - 1) == beyond)
+					{
+						const int top = axis == 0 ? 3 : 1;
+						strip[strip.size() - 4 + top] = to[to.size() - 4 + top];
+						strip[strip.size() - 2] = to[to.size() - 2];
+					}
+					else
+						strip.insert(strip.end(), to.end() - 4, to.end());
 				}
 			}
 
+	block.shared = int(out.size());
 	const auto &heaps = piece.heaps;
-	for (int y = 0; y < N && !heaps.empty(); y++)
-		for (int x = 0; x < N; x++)
-		{
-			std::array<Vertex, 4> corners;
-			float most = 0;
-			for (int i = 0; i < 4; i++)
-			{
-				const int X = x + ends[i][0], Y = y + ends[i][1];
-				const float h = heaps[Y * (N + 1) + X];
-				most = std::max(most, h);
-				const float loose = h > .3f ? .6f * size : 0;
-				corners[i] = {
-				    quarter((X + x0) * size + loose * (chance(X + x0, Y + y0, 5) - .5f) - MIDDLE),
-				    quarter((Y + y0) * size + loose * (chance(X + x0, Y + y0, 6) - .5f) - MIDDLE),
-				    quarter(h),
-				    255,
-				    Rubble,
-				    0,
-				    0};
-			}
-			if (most > size * .06f)
-				out.insert(out.end(), corners.begin(), corners.end());
-		}
-	for (int i = 0; i < 4; i++)
+	const auto append = [&](int step, auto &sides, auto &offsets)
 	{
-		block.walls[i] = int(out.size());
-		out.insert(out.end(), walls[i].begin(), walls[i].end());
-	}
-	block.walls[4] = int(out.size());
+		for (int y = 0; y < N && !heaps.empty(); y += step)
+			for (int x = 0; x < N; x += step)
+			{
+				std::array<Vertex, 4> corners;
+				float most = 0;
+				for (int i = 0; i < 4; i++)
+				{
+					const int X = x + step * ends[i][0], Y = y + step * ends[i][1];
+					const float h = heaps[Y * (N + 1) + X];
+					most = std::max(most, h);
+					const float loose = h > .3f ? .6f * size : 0;
+					corners[i] = {quarter((X + x0) * size +
+					                      loose * (chance(X + x0, Y + y0, 5) - .5f) - MIDDLE),
+					              quarter((Y + y0) * size +
+					                      loose * (chance(X + x0, Y + y0, 6) - .5f) - MIDDLE),
+					              quarter(h),
+					              255,
+					              Rubble,
+					              0,
+					              0};
+				}
+				if (most > size * .06f)
+					out.insert(out.end(), corners.begin(), corners.end());
+			}
+		for (int i = 0; i < 4; i++)
+		{
+			offsets[i] = int(out.size());
+			out.insert(out.end(), sides[i].begin(), sides[i].end());
+		}
+		offsets[4] = int(out.size());
+	};
+	append(1, walls, block.walls);
+	if (!heaps.empty())
+		append(2, distant, block.distantWalls);
 
 	float low[2] = {INFINITY, INFINITY}, high[3] = {-INFINITY, -INFINITY, 0};
 	for (const auto &v : out)

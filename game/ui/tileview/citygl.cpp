@@ -1516,6 +1516,7 @@ void main(){
 	{
 		GLuint array = 0, data = 0, indices = 0, atlas = 0;
 		uint64_t version = 0;
+		bool distant = false;
 	};
 	int landHits = 0;
 	std::vector<Ruins> ruins;
@@ -1701,7 +1702,9 @@ void main(){
 			glActiveTexture(GL_TEXTURE0);
 			return;
 		}
-		const auto &walls = toronto->blocks[i].walls;
+		const auto &block = toronto->blocks[i];
+		const bool distant = !shadow && ruins[i].distant;
+		const auto &walls = distant ? block.distantWalls : block.walls;
 		const auto draw = [](int from, int to)
 		{
 			if (from < to)
@@ -1714,7 +1717,9 @@ void main(){
 		if (falls)
 			sink(toronto->blocks[i].drop);
 		glBindVertexArray(ruins[i].array);
-		int from = 0, to = walls[0];
+		if (distant)
+			draw(0, block.shared);
+		int from = distant ? block.walls[4] : 0, to = walls[0];
 		const std::array<double, 4> faces{toward.x, -toward.x, toward.y, -toward.y};
 		for (int k = 0; k < 4; k++)
 		{
@@ -1905,6 +1910,13 @@ void main(){
 			const auto low = camera.project({block.x, block.y, 0}),
 			           high = camera.project({block.x, block.y, block.height + 16});
 			const double r = block.radius * camera.scale;
+			// Orthographic projection: turning alone must not change detail. Stagger the
+			// transition by distance to the focus and keep the same mesh through all passes.
+			const double distance =
+			    std::hypot(block.x - camera.center.x, block.y - camera.center.y);
+			const double threshold = std::min(.52, .25 + distance / 10000.);
+			ruins[i].distant = block.distantWalls[4] > block.walls[4] &&
+			                   camera.scale < threshold + (ruins[i].distant ? .02 : -.02);
 			if (std::abs(low.x) < viewport.x * .5 + r && low.y > viewport.y * -.5 - r * tilt &&
 			    high.y < viewport.y * .5 + r * tilt)
 				order.push_back({-camera.depth({block.x, block.y, 0}), i});

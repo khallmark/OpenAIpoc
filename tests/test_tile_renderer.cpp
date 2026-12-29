@@ -953,6 +953,9 @@ static bool checkScene(const char *path)
 				         30;
 			return count * 4. / double(a.size());
 		};
+		frame.scale = .2;
+		const auto wideWhole = draw(view.get());
+		frame.scale = 1;
 		const auto whole = draw(view.get());
 		Vec3<float> at;
 		// A hit through the station lobby or stadium arcade opens that bay all the way
@@ -1005,6 +1008,9 @@ static bool checkScene(const char *path)
 				             "The same hits left other ruins at {0}, {1}", x, y);
 		// The view that saw it fall ends with the same picture.
 		const auto broken = draw(later.get());
+		frame.scale = .2;
+		const auto wideBroken = draw(later.get());
+		frame.scale = 1;
 		later.reset();
 		TEST_REQUIRE(differ(whole, broken) > .01, "The picture does not show the collapse");
 		const auto deadline = std::chrono::steady_clock::now() + 60s;
@@ -1016,6 +1022,11 @@ static bool checkScene(const char *path)
 			frame.seconds += .5;
 			std::this_thread::sleep_for(20ms);
 		}
+		frame.scale = .2;
+		TEST_REQUIRE(!wideWhole.empty() && differ(wideWhole, wideBroken) > .001 &&
+		                 differ(draw(view.get()), wideBroken) < .001,
+		             "Zooming out must still show the same collapse as the reloaded city");
+		frame.scale = 1;
 		frame.untouched = layout.data();
 		frame.ruinHits = nullptr;
 		frame.ruinHitCount = 0;
