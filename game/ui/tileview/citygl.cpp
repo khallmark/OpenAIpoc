@@ -431,7 +431,15 @@ struct CityGL::State : ExplorerGL
 			double low = INFINITY, high = -INFINITY;
 		};
 		std::unordered_map<const Model *, Shape> shapes;
+#ifdef OPENAPOC_IOS_GLES
+		// A single ushort has a two-byte stride. Give Apple's ES driver a native
+		// float instead so it need not expand the whole stream on every draw.
+		std::vector<float> ids;
+		constexpr GLenum idType = GL_FLOAT;
+#else
 		std::vector<uint16_t> ids;
+		constexpr GLenum idType = GL_UNSIGNED_SHORT;
+#endif
 		size_t count = 0;
 		for (auto &item : items)
 			count += item.model->quads.size() * 6;
@@ -480,7 +488,7 @@ struct CityGL::State : ExplorerGL
 		{
 			buffer(GL_ARRAY_BUFFER, buffers[2], ids);
 			glEnableVertexAttribArray(0);
-			glVertexAttribPointer(0, 1, GL_UNSIGNED_SHORT, GL_FALSE, 0, nullptr);
+			glVertexAttribPointer(0, 1, idType, GL_FALSE, 0, nullptr);
 			glDeleteTextures(1, &modelTexture);
 			glGenTextures(1, &modelTexture);
 			glActiveTexture(GL_TEXTURE4);
