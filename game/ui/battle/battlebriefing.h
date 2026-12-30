@@ -11,11 +11,13 @@ namespace OpenApoc
 class GameState;
 class Organisation;
 class Form;
+class Image;
 
 class BattleBriefing : public Stage
 {
   private:
 	sp<Form> menuform;
+	sp<Image> detailedScene;
 	std::shared_future<void> loading_task;
 
 	sp<GameState> state;

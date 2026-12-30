@@ -8,6 +8,7 @@
 #include "framework/event.h"
 #include "framework/framework.h"
 #include "framework/keycodes.h"
+#include "framework/renderer.h"
 #include "game/state/city/base.h"
 #include "game/state/city/building.h"
 #include "game/state/gamestate.h"
@@ -38,12 +39,12 @@ BattleBriefing::BattleBriefing(sp<GameState> state,
 	    ->setText(format("{0}      {1}", state->gameTime.getLongDateString(),
 	                     state->gameTime.getShortTimeString()));
 
-	// FIXME: Read and store briefing text and image properly
+	// FIXME: Read and store briefing text properly
+	UString artwork;
 	UString briefing = "";
 	if (!isBuilding)
 	{
-		menuform->findControlTyped<Graphic>("BRIEFING_IMAGE")
-		    ->setImage(fw().data->loadImage("xcom3/tacdata/brief3.pcx"));
+		artwork = "brief3";
 		briefing = "You must lorem ipisum etc. (Here be briefing text) (Text: UFO Assault)";
 	}
 	else
@@ -51,8 +52,7 @@ BattleBriefing::BattleBriefing(sp<GameState> state,
 		auto building = StateRef<Building>(&*state, location);
 		if (building->base && building->owner == state->getPlayer())
 		{
-			menuform->findControlTyped<Graphic>("BRIEFING_IMAGE")
-			    ->setImage(fw().data->loadImage("xcom3/tacdata/brief4.pcx"));
+			artwork = "brief4";
 			bool lastBase = state->player_bases.size() == 1;
 			briefing = lastBase ? "You must lorem ipisum etc. (Here be briefing text) (Text: "
 			                      "Building Last Base Assault)"
@@ -61,8 +61,7 @@ BattleBriefing::BattleBriefing(sp<GameState> state,
 		}
 		else if (!isRaid && building->owner != state->getAliens())
 		{
-			menuform->findControlTyped<Graphic>("BRIEFING_IMAGE")
-			    ->setImage(fw().data->loadImage("xcom3/tacdata/brief.pcx"));
+			artwork = "brief";
 			briefing = "You must lorem ipisum etc. (Here be briefing text) (Text: Building Alien "
 			           "Extermination)";
 		}
@@ -70,17 +69,14 @@ BattleBriefing::BattleBriefing(sp<GameState> state,
 		{
 			if (building->owner != state->getAliens())
 			{
-				menuform->findControlTyped<Graphic>("BRIEFING_IMAGE")
-				    ->setImage(fw().data->loadImage("xcom3/tacdata/brief2.pcx"));
+				artwork = "brief2";
 				briefing =
 				    "You must lorem ipisum etc. (Here be briefing text) (Text: Building Raid)";
 			}
 			else
 			{
 				int briefingID = alienFunctionMap.at(building->function->name);
-				menuform->findControlTyped<Graphic>("BRIEFING_IMAGE")
-				    ->setImage(
-				        fw().data->loadImage(format("xcom3/tacdata/alienm{0}.pcx", briefingID)));
+				artwork = format("alienm{0}", briefingID);
 				switch (briefingID)
 				{
 					case 1:
@@ -126,6 +122,15 @@ BattleBriefing::BattleBriefing(sp<GameState> state,
 				}
 			}
 		}
+	}
+	menuform->findControlTyped<Graphic>("BRIEFING_IMAGE")
+	    ->setImage(fw().data->loadImage(format("xcom3/tacdata/{0}.pcx", artwork)));
+	menuform->findControlTyped<Graphic>("MISSION_SCENE")
+	    ->setImage(fw().data->loadImage(format("ui/briefing/{0}.png", artwork)));
+	const auto detailedPath = format("ui/briefing/{0}-hd.png", artwork);
+	if (fw().data->fs.open(detailedPath))
+	{
+		detailedScene = fw().data->loadImage(detailedPath);
 	}
 	menuform->findControlTyped<Label>("TEXT_BRIEFING")->setText(briefing);
 	/*menuform->findControlTyped<Label>("TEXT_BRIEFING")
@@ -201,6 +206,14 @@ void BattleBriefing::update()
 void BattleBriefing::render()
 {
 	menuform->render();
+	// Forms compose at their logical size and are then enlarged, so artwork with more detail
+	// than that has to be drawn over the form at display resolution.
+	auto scene = menuform->findControlTyped<Graphic>("MISSION_SCENE");
+	if (detailedScene && scene->getSizeOnDisplay() != scene->Size)
+	{
+		fw().renderer->drawScaled(detailedScene, scene->getLocationOnScreen(),
+		                          scene->getSizeOnDisplay());
+	}
 	// FIXME: Draw "loading" in the bottom ?
 }
 
