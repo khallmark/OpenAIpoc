@@ -2,6 +2,7 @@
 
 #include "framework/stage.h"
 #include "library/sp.h"
+#include <chrono>
 #include <functional>
 #include <future>
 
@@ -18,6 +19,9 @@ class LoadingScreen : public Stage
 	std::function<sp<Stage>()> nextScreenFn;
 	sp<Image> loadingimage;
 	sp<Image> backgroundimage;
+	sp<Image> equipment;
+	std::chrono::steady_clock::time_point shotStart;
+	float shotProgress = 1.0f;
 	float loadingimageangle;
 	bool showRotatingImage = false;
 	int scaleDivisor = 0;
