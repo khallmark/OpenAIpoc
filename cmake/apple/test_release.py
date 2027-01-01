@@ -28,6 +28,12 @@ class AppleRelease(unittest.TestCase):
             "DeveloperCertificates": [b"certificate"],
         }
 
+    def test_landscape_ipad_requires_full_screen(self):
+        info = plistlib.loads((ROOT.parent / "ios/Info.plist.in").read_bytes())
+        orientations = info["UISupportedInterfaceOrientations~ipad"]
+        if len(orientations) < 4:
+            self.assertTrue(info.get("UIRequiresFullScreen"))
+
     def test_distribution(self):
         signed = entitlements(self.profile, BUNDLE, CERT)
         self.assertTrue(signed["beta-reports-active"])
