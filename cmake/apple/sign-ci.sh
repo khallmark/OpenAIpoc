@@ -58,7 +58,7 @@ ditto -x -k "$1.zip" "$work/Payload"
 app="$work/Payload/OpenApoc.app"
 [[ -d $app && ! -L $app && -z $(find "$app" -type l -print -quit) ]]
 if [[ $1 == iOS ]]; then
-    bundle=com.khallmark.OpenAIpoc
+    bundle=com.khallmark.openaipoc
     [[ $(plutil -extract CFBundleIdentifier raw "$app/Info.plist") == "$bundle" ]]
     [[ ! -e "$app/embedded.mobileprovision" ]]
     printf %s "$PROFILE_BASE64" | base64 -D > "$app/embedded.mobileprovision"

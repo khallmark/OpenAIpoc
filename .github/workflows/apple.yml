@@ -75,7 +75,7 @@ jobs:
           compression-level: 0
       - name: Build for iPhone and iPad without provisioning
         run: |
-          cmake --preset ios-device -DAPPLE_BUNDLE_ID=com.khallmark.OpenAIpoc -DAPPLE_REQUIRE_APP_ICON=ON -DOPENAPOC_SERIALIZE_GEN="$PWD/build-signed/bin/OpenApoc_GamestateSerializeGen"
+          cmake --preset ios-device -DAPPLE_BUNDLE_ID=com.khallmark.openaipoc -DAPPLE_REQUIRE_APP_ICON=ON -DOPENAPOC_SERIALIZE_GEN="$PWD/build-signed/bin/OpenApoc_GamestateSerializeGen"
           cmake --build build-ios --target OpenApoc --config Release -- -quiet CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
           app=build-ios/bin/Release/OpenApoc.app
           bash cmake/apple/stamp.sh "$BUILD_UTC" "$app/Info.plist"
