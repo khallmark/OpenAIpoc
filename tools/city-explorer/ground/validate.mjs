@@ -1137,7 +1137,7 @@ assert.deepEqual([...bevels],['51UFO1','52UFO2','53UFO3','54UFO4','55UFO5','56UF
 assert.equal(layouts, 63);
 assert.equal(pads,279);
 assert.equal(props,27077);
-assert.deepEqual(placedObjects,Object.fromEntries(large.map(k=>[k.name,k.placed])));
+assert.deepEqual(placedObjects,Object.fromEntries(large.filter(k=>k.placed).map(k=>[k.name,k.placed])));
 // Sprites of an object that the maps also place on their own keep their old shape.
 assert.deepEqual(loose,Object.assign({},...large.map(k=>k.loose ?? {})),'sprites left over from objects');
 console.log({tilesets: sets.length, sectors, layouts, total, decals, parts, detailed, props, objects:placedObjects});

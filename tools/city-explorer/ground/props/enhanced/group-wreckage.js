@@ -2,7 +2,7 @@
 // ruined_masonry.py, ruined_pier.py, ruined_bathtub.py and burnt_scrap.py in
 // models/source. A third number of 0 in `at` starts a piece at the bottom of its
 // storey, so that a run of girders or piers has no gaps between floors.
-import {wreckage} from '../../remains.js';
+import {wallWreckage, wreckage} from '../../remains.js';
 
 const one=(tag,model,place)=>({cells:{[tag]:[0,0,0]},model,...place});
 const all=models=>Object.entries(models).flatMap(([model,tags])=>tags.split(' ').map(tag=>one(tag,model)));
@@ -82,6 +82,8 @@ export default {
         // The pieces of a gate fill their storey. Their flat sides must stay inside its edges.
         {name:'Wreck of a fight',placed:1495,copies:wreckage.map(([tag,model,yaw])=>
             one(tag,model,{...(yaw && {yaw}),...(model.startsWith('gate-') && {scale:.998})}))},
+        // A heap has a wall's slot in its tile, but the wall is gone. None lies on a map before a fight.
+        {name:'Heap at a wall',wall:true,replaces:true,copies:wallWreckage.map(([tag,model])=>one(tag,model,{mirrored:tag[2]==='R'}))},
         {name:'Ruined bathtub',placed:21,model:'ruined-bathtub',copies:[{cells:{'28F169':[0,0,0],'28F170':[1,0,0]},at:[24,12,1]}]},
         {name:'Brown mound',placed:6,model:'brown-mound',copies:[{cells:{'28F5':[0,0,0]}}]},
     ],

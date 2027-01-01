@@ -514,6 +514,13 @@ const heaps={
 };
 // Every tileset but the UFOs lists the same five at its walls.
 const wallHeaps=['crumbs','ridge','leaning','bank','boulders'].map(name=>`wall-rubble-${name}`);
+// Their pictures follow each other in every tileset. This is the first at the left and at the right
+// walls of each; the Corporate Headquarters and the Space Port share those of the Senate. At right
+// walls the list of tileset 15 begins at its second picture, so each heap there looks one step larger.
+const wallRuns='01L82 01R67 02L102 02R82 03L80 03R59 04L82 04R67 05L77 05R66 06L161 06R117 10L92 10R71 11L74 11R59 '+
+    '12L101 12R77 14L72 14R51 15L84 15R65 18L51 18R45 19L71 19R56 20L66 20R51 21L79 21R61 22L78 22R61 23L80 23R56 '+
+    '25L70 25R63 26L73 26R59 27L82 27R67 28L104 28R84 30L75 30R59 32L56 32R47 33L52 33R41 35L57 35R49 36L134 36R107 '+
+    '37L116 37R97 50L79 50R57';
 
 // The floors, left walls, right walls and props on the maps without a damaged form.
 const brittle={
@@ -567,6 +574,8 @@ export const remainsOf=set=>Object.entries(remains[set] ?? {}).map(([model,runs]
 });
 /** The wrecks and heaps by picture, each with its model and turn. */
 export const wreckage=Object.entries(wrecks).flatMap(([model,tags])=>tags.split(' ').map(tag=>[tag.split('@')[0],model,Number(tag.split('@')[1] ?? 0)]));
+/** The heaps at walls by picture, each with its model. */
+export const wallWreckage=wallRuns.split(' ').flatMap(first=>wallHeaps.map((model,i)=>[first.slice(0,3)+(Number(first.slice(3))+i),model]));
 /** The models of a tileset's heaps by kind of part: 1 and 2 for walls, 3 for the rest. */
 export const heapsOf=set=>heaps[set] ? {...(set<'51' && {1:wallHeaps,2:wallHeaps}),3:heaps[set].split(' ')} : {};
 /** Every rubble model, for the list on the Models page. */

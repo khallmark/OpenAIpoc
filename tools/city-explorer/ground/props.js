@@ -14,7 +14,7 @@ import decor from './props/decor.js';
 import {enhance, enhanceWhole, glowOf} from './enhanced.js';
 import {vehicleMeshes, vehicleTiles} from './props/enhanced/parked-vehicles.js';
 import {groups, kinds} from './props/enhanced/index.js';
-import {brittleOf, heapsOf, remainsOf, wreckage} from './remains.js';
+import {brittleOf, heapsOf, remainsOf, wallWreckage, wreckage} from './remains.js';
 import {packed as sheet} from './packed.js';
 
 export const families=[office,tables,seating,washroom,machines,plants,decor].flat();
@@ -107,7 +107,7 @@ export const bindings=(set,style='vanilla')=>[
 ].sort((a,b)=>a[0]-b[0]);
 // The wrecks and heaps among the parts of a pack. Only the game's packs have them: the web viewer
 // puts them down by remains.js.
-const wreckModel=new Map(wreckage);
+const wreckModel=new Map([...wreckage,...wallWreckage]);
 export const wrecked=({id,parts},style='enhanced')=>{
     if (style!=='enhanced' || !parts) return [];
     const bound=new Set(bindings(id.slice(0,2),style).map(([sprite])=>sprite));

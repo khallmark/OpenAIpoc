@@ -78,6 +78,21 @@ test('a railing that no map of its tileset uses keeps its own shape', () => {
     }
 });
 
+// The game puts down the damaged forms of a tileset as parts of their own.
+test('what falls at a wall is drawn as its heap', () => {
+    const tags = ['01L82', '01L83', '01L84', '01L85', '01L86', '01R67', '01R68', '01R69', '01R70', '01R71'];
+    // The Space Port shares the pictures of the Senate. The first wall is no heap.
+    const {standIns, pictures} = bake('08PORT', ['01L1', ...tags]).props;
+    assert.deepEqual(standIns.map(([tag]) => tag), tags);
+    // The heaps at right walls mirror those at left walls.
+    const sizes = standIns.map(([, [[, count]]]) => count);
+    assert(sizes.every(count => count > 0));
+    assert.deepEqual(sizes.slice(0, 5), sizes.slice(5));
+    assert.equal(new Set(sizes).size, 5);
+    for (const name of ['crumbs', 'ridge', 'leaning', 'bank', 'boulders'])
+        assert(pictures.some(([model]) => model === `wall-rubble-${name}`), name);
+});
+
 // The spare walls of a tileset can come from another one, where the sprite is a railing.
 // This tileset's own list of props doesn't have it, so the wall keeps its painted shape.
 test('a railing that this tileset does not list keeps its painted shape', async () => {
