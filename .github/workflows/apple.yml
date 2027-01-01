@@ -2,6 +2,11 @@ name: Apple builds
 
 on:
   workflow_dispatch:
+    inputs:
+      sign:
+        description: Sign both apps and notarize macOS (develop only)
+        type: boolean
+        default: false
   push:
     branches: [develop, khallmark/apple-builds]
 
@@ -9,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: apple-${{ github.ref }}
+  group: apple-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -71,4 +76,51 @@ jobs:
           name: iOS-arm64
           path: iOS.zip
           if-no-files-found: error
+          compression-level: 0
+
+  sign:
+    needs: apple
+    if: >-
+      github.repository == 'khallmark/OpenAIpoc' &&
+      github.event_name == 'workflow_dispatch' && inputs.sign &&
+      github.ref == 'refs/heads/develop'
+    runs-on: macos-26
+    environment: apple-signing
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: cmake/apple
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: macOS-arm64
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: iOS-arm64
+      - name: Prepare signing tools
+        run: |
+          command -v gpg || brew install gnupg
+          curl -fsS --retry 3 https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o DeveloperIDG2CA.cer
+          echo "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a  DeveloperIDG2CA.cer" | shasum -a 256 -c -
+          curl -fsS --retry 3 https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o AppleWWDRCAG3.cer
+          echo "dcf21878c77f4198e4b4614f03d696d89c66c66008d4244e1b99161aac91601f  AppleWWDRCAG3.cer" | shasum -a 256 -c -
+      - name: Sign, notarize and encrypt downloads
+        env:
+          MACOS_P12_BASE64: ${{ secrets.MACOS_P12_BASE64 }}
+          IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
+          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
+        run: bash cmake/apple/sign-ci.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Apple-signed-encrypted
+          path: |
+            OpenApoc-macOS.zip.gpg
+            OpenApoc-iOS.ipa.gpg
+          if-no-files-found: error
+          retention-days: 7
           compression-level: 0
