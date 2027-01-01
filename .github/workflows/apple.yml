@@ -1,0 +1,74 @@
+name: Apple builds
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop, khallmark/apple-builds]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apple:
+    if: github.repository == 'khallmark/OpenAIpoc'
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: microsoft/vcpkg
+          ref: f63372ebe21062fdd046de6ef1ccf601ba8ee3e2
+          path: .vcpkg
+          persist-credentials: false
+      - name: Set up the Apple toolchain
+        run: |
+          brew install ninja pkg-config
+          .vcpkg/bootstrap-vcpkg.sh -disableMetrics
+          echo "VCPKG_ROOT=$PWD/.vcpkg" >> "$GITHUB_ENV"
+          xcodebuild -version
+      - name: Generate tables and the host serializer
+        run: |
+          curl -fsS --retry 3 http://s2.jonnyh.net/pub/cd_minimal.iso.xz -o "$RUNNER_TEMP/cd.iso.xz"
+          echo "4e0e93a4110c2e52778d1468b96d02bd062324121773c345913ebf6852000631  $RUNNER_TEMP/cd.iso.xz" | shasum -a 256 -c -
+          xz -d "$RUNNER_TEMP/cd.iso.xz"
+          cmake --preset macos-signed -DCMAKE_BUILD_TYPE=Release -DCD_PATH="$RUNNER_TEMP/cd.iso"
+          cmake --build build-signed --target extract-data mod-crashing-vehicles mod-offroad_vehicles
+          test -x build-signed/bin/OpenApoc_GamestateSerializeGen
+          test -e data/mods/base/base_gamestate
+      - name: Build the Apple silicon app
+        run: |
+          cmake --build build-signed --target OpenApoc
+          app=build-signed/bin/OpenApoc.app
+          otool -L "$app/Contents/MacOS/OpenApoc"
+          if otool -L "$app/Contents/MacOS/OpenApoc" | grep -E '(/opt/homebrew|/usr/local|/Users/)'; then
+            exit 1
+          fi
+          ditto -c -k --keepParent "$app" macOS.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: macOS-arm64
+          path: macOS.zip
+          if-no-files-found: error
+          compression-level: 0
+      - name: Build for iPhone and iPad without provisioning
+        run: |
+          cmake --preset ios-device -DOPENAPOC_SERIALIZE_GEN="$PWD/build-signed/bin/OpenApoc_GamestateSerializeGen"
+          cmake --build build-ios --target OpenApoc --config Release -- -quiet CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+          app=build-ios/bin/Release/OpenApoc.app
+          test -x "$app/OpenApoc"
+          test ! -e "$app/embedded.mobileprovision"
+          ditto -c -k --keepParent "$app" iOS.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: iOS-arm64
+          path: iOS.zip
+          if-no-files-found: error
+          compression-level: 0
