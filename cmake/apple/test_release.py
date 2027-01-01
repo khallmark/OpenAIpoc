@@ -11,7 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parent
 entitlements = runpy.run_path(str(ROOT / "ios-entitlements.py"))["entitlements"]
-BUNDLE = "com.khallmark.OpenAIpoc"
+BUNDLE = "com.khallmark.openaipoc"
 CERT = hashlib.sha1(b"certificate").hexdigest().upper()
 
 
