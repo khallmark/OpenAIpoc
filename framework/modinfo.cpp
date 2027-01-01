@@ -46,6 +46,7 @@ std::optional<ModInfo> ModInfo::getInfo(const UString &path)
 	info.setID(readNode("id", infoNode));
 	info.setDataPath(readNode("datapath", infoNode));
 	info.setStatePath(readNode("statepath", infoNode));
+	info.setScriptPath(readNode("script", infoNode));
 	info.setMinVersion(readNode("minversion", infoNode));
 	auto difficultySubmodsNode = infoNode.child("difficulty_submods");
 	if (difficultySubmodsNode)
@@ -148,6 +149,7 @@ bool ModInfo::writeInfo(const UString &path)
 	infoNode.append_child("id").text() = ID.c_str();
 	infoNode.append_child("datapath").text() = dataPath.c_str();
 	infoNode.append_child("statepath").text() = statePath.c_str();
+	infoNode.append_child("script").text() = scriptPath.c_str();
 	infoNode.append_child("minversion").text() = minVersion.c_str();
 
 	auto difficultySubmodsNode = infoNode.append_child("difficulty_submods");

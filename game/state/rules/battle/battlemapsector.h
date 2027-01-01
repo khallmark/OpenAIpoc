@@ -76,6 +76,8 @@ class BattleMapSectorTiles
 	std::map<Vec3<int>, StateRef<BattleMapPartType>> initial_features;
 
 	static UString getMapSectorPath();
+	// The path of a map sector, in the data of the last mod that has it or else the game's
+	static UString findMapSector(const UString &name);
 
 	// high level api for loading map sectors
 	bool loadSector(GameState &state, const UString &path);

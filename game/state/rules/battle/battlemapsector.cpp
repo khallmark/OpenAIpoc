@@ -1,5 +1,7 @@
 #include "game/state/rules/battle/battlemapsector.h"
+#include "framework/filesystem.h"
 #include "framework/framework.h"
+#include "framework/mods.h"
 #include "game/state/gamestate.h"
 
 namespace OpenApoc
@@ -38,4 +40,19 @@ sp<BattleMapSector::LineOfSightBlock> BattleMapSector::LineOfSightBlock::clone(V
 }
 
 UString BattleMapSectorTiles::getMapSectorPath() { return fw().getDataDir() + "/maps"; }
+
+UString BattleMapSectorTiles::findMapSector(const UString &name)
+{
+	auto path = getMapSectorPath() + "/" + name;
+	for (const auto &mod : enabledMods())
+	{
+		const auto inMod = mod.path + "/" + mod.info.getDataPath() + "/maps/" + name;
+		std::error_code error;
+		if (!mod.info.getDataPath().empty() && fs::exists(inMod, error))
+		{
+			path = inMod;
+		}
+	}
+	return path;
+}
 } // namespace OpenApoc

@@ -171,6 +171,10 @@ std::vector<UString> modProblems(const std::vector<Mod> &mods, size_t index)
 	{
 		found.push_back(format(tr("Its rules are missing: {0}"), info.getStatePath()));
 	}
+	if (!info.getScriptPath().empty() && !fs::exists(mod.path + "/" + info.getScriptPath(), error))
+	{
+		found.push_back(format(tr("Its script is missing: {0}"), info.getScriptPath()));
+	}
 	if (!info.getDataPath().empty())
 	{
 		if (!fs::exists(mod.path + "/" + info.getDataPath(), error))

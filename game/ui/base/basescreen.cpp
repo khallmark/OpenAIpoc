@@ -27,6 +27,7 @@
 #include "game/ui/components/basegraphics.h"
 #include "game/ui/general/aequipscreen.h"
 #include "game/ui/general/messagebox.h"
+#include "game/ui/general/scriptmenu.h"
 #include "game/ui/ufopaedia/ufopaediacategoryview.h"
 #include "library/strings_format.h"
 
@@ -145,8 +146,20 @@ void BaseScreen::begin()
 		        }
 		        else
 		        {
-			        fw().stageQueueCommand(
-			            {StageCmd::Command::PUSH, mksp<AlienContainmentScreen>(state)});
+			        const auto open = [this]
+			        {
+				        fw().stageQueueCommand(
+				            {StageCmd::Command::PUSH, mksp<AlienContainmentScreen>(state)});
+			        };
+			        // A script may offer something else to do with them
+			        if (state->scripts && state->scripts->call("containment"))
+			        {
+				        answerScripts(state, open);
+			        }
+			        else
+			        {
+				        open();
+			        }
 		        }
 	        });
 	form->findControlTyped<GraphicButton>("BUTTON_BASE_EQUIPAGENT")

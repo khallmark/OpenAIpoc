@@ -80,7 +80,8 @@ class BattleUnitMission
 		ReachGoal,
 		Teleport,
 		Brainsuck,
-		Jump
+		Jump,
+		Act
 	};
 
 	// Methods (main)
@@ -151,6 +152,10 @@ class BattleUnitMission
 	                               BodyState state = BodyState::Standing,
 	                               bool requireFacing = true);
 
+	// Turn to the target, play the throwing animation and call the event of this name in scripts
+	static BattleUnitMission *act(BattleUnit &u, const UString &action,
+	                              StateRef<BattleUnit> target);
+
 	// Get mission name (for debug output)
 	UString getName();
 
@@ -213,9 +218,16 @@ class BattleUnitMission
 	// [Jump]
 
 	Vec3<float> jumpTarget = {0.0f, 0.0f, 0.0f};
+
+	// [Jump, Act] Whether the unit has done it
+
 	bool jumped = false;
 
-	// [Brainsuck]
+	// [Act] Event to call in scripts
+
+	UString action;
+
+	// [Brainsuck, Act]
 
 	StateRef<BattleUnit> targetUnit;
 	unsigned int brainsuckTicksAccumulated = 0;

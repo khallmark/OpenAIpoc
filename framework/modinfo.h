@@ -21,6 +21,7 @@ class ModInfo
 	std::list<UString> _conflicts;
 	UString dataPath;
 	UString statePath;
+	UString scriptPath;
 	UString minVersion;
 	std::map<int, UString> difficultySubmods;
 
@@ -75,6 +76,10 @@ class ModInfo
 	// everything under a folder named the same as the ID to avoid conflicts)
 	const UString &getDataPath() const { return dataPath; }
 	void setDataPath(const UString &newPath) { dataPath = newPath; }
+
+	// A Lua script (relative to this mod's directory) that runs whenever a game starts or loads
+	const UString &getScriptPath() const { return scriptPath; }
+	void setScriptPath(const UString &newPath) { scriptPath = newPath; }
 
 	// The minimum version of OpenApoc this mod needs to run
 	const UString &getMinVersion() const { return minVersion; }

@@ -173,6 +173,9 @@ set_tests_properties(test_framework_initialization_failure PROPERTIES WILL_FAIL 
 
 add_openapoc_test(test_app_paths)
 add_openapoc_test(test_mods)
+add_openapoc_test(test_scripts ARGS
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
 add_openapoc_test(test_base_die ARGS
 		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
 		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)

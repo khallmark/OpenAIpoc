@@ -6,6 +6,7 @@
 #include "game/state/gamestate.h"
 #include "game/state/rules/aequipmenttype.h"
 #include "game/state/rules/battle/battlecommonsamplelist.h"
+#include "game/state/scripts.h"
 #include "game/state/shared/aequipment.h"
 #include "game/state/tilemap/tileobject_battleitem.h"
 #include "game/state/tilemap/tileobject_battlemappart.h"
@@ -1325,6 +1326,21 @@ BattleUnitMission *BattleUnitMission::brainsuck(BattleUnit &u, StateRef<BattleUn
 	return mission;
 }
 
+BattleUnitMission *BattleUnitMission::act(BattleUnit &u, const UString &action,
+                                          StateRef<BattleUnit> target)
+{
+	auto *mission = new BattleUnitMission();
+	mission->type = Type::Act;
+	mission->action = action;
+	mission->targetUnit = target;
+	mission->targetFacing = getFacing(u, (Vec3<int>)target->position);
+	mission->targetBodyState = u.agent->isBodyStateAllowed(BodyState::Throwing)
+	                               ? BodyState::Throwing
+	                               : u.target_body_state;
+	mission->freeTurn = true;
+	return mission;
+}
+
 BattleUnitMission *BattleUnitMission::jump(BattleUnit &u, Vec3<float> target, BodyState state,
                                            bool requireFacing)
 {
@@ -1425,7 +1441,7 @@ bool BattleUnitMission::getNextFacing(GameState &state, BattleUnit &u, Vec2<int>
 	// Unless we're throwing, in which case it's complicated
 	if (u.current_body_state != targetBodyState)
 	{
-		if (this->type == Type::ThrowItem)
+		if (this->type == Type::ThrowItem || this->type == Type::Act)
 		{
 			// If we are turning, our priority is: [STAND] -> [TURN] -> [THROW]
 			// Therefore, if we're not standing, body takes priority, otherwise turning does
@@ -1442,6 +1458,7 @@ bool BattleUnitMission::getNextFacing(GameState &state, BattleUnit &u, Vec2<int>
 	switch (this->type)
 	{
 		case Type::Turn:
+		case Type::Act:
 		case Type::ThrowItem:
 		case Type::GotoLocation:
 		case Type::ReachGoal:
@@ -1471,7 +1488,8 @@ bool BattleUnitMission::getNextBodyState(GameState &state, BattleUnit &u, BodySt
 		return false;
 	}
 	// If we are throwing and ready to do so then body state change must wait until we turn
-	if (this->type == Type::ThrowItem && u.current_body_state == BodyState::Standing)
+	if ((this->type == Type::ThrowItem || (this->type == Type::Act && !jumped)) &&
+	    u.current_body_state == BodyState::Standing)
 	{
 		if (u.facing != u.goalFacing || u.facing != targetFacing)
 		{
@@ -1482,6 +1500,7 @@ bool BattleUnitMission::getNextBodyState(GameState &state, BattleUnit &u, BodySt
 	switch (this->type)
 	{
 		case Type::Turn:
+		case Type::Act:
 		case Type::ThrowItem:
 		case Type::ChangeBodyState:
 		case Type::GotoLocation:
@@ -1627,6 +1646,18 @@ void BattleUnitMission::update(GameState &state, BattleUnit &u, unsigned int tic
 			}
 			return;
 		}
+		case Type::Act:
+			if (!cancelled && !jumped && u.facing == targetFacing &&
+			    u.current_body_state == targetBodyState && u.target_body_state == targetBodyState)
+			{
+				jumped = true;
+				if (targetBodyState == BodyState::Throwing)
+				{
+					targetBodyState = BodyState::Standing;
+				}
+				state.scripts->call(action, {u.shared_from_this(), targetUnit.getSp()});
+			}
+			return;
 		case Type::ThrowItem:
 			// Half way there - throw the item!
 			if (item && u.current_body_state == BodyState::Throwing &&
@@ -1785,6 +1816,8 @@ bool BattleUnitMission::isFinishedInternal(GameState &, BattleUnit &u)
 				return false;
 			}
 			return true;
+		case Type::Act:
+			return jumped && u.current_body_state == targetBodyState;
 		case Type::Jump:
 			return jumped && !u.falling && u.goalFacing == u.facing &&
 			       u.target_body_state == u.current_body_state;
@@ -1980,6 +2013,9 @@ void BattleUnitMission::start(GameState &state, BattleUnit &u)
 				u.setPosition(state, u.goalPosition);
 				u.atGoal = true;
 			}
+			return;
+		case Type::Act:
+			cancelled = !targetUnit || !targetUnit->tileObject || !state.scripts;
 			return;
 		case Type::Jump:
 			if (!requireGoal)
@@ -2594,6 +2630,9 @@ UString BattleUnitMission::getName()
 			break;
 		case Type::Brainsuck:
 			name = "Brainsuck " + format(" {0}", targetUnit.id);
+			break;
+		case Type::Act:
+			name = "Act " + action + " " + targetUnit.id;
 			break;
 		case Type::Jump:
 			name = "Jump to " + format(" {0}", jumpTarget);

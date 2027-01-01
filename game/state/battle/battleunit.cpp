@@ -16,6 +16,7 @@
 #include "game/state/rules/battle/battlecommonsamplelist.h"
 #include "game/state/rules/battle/battleunitanimationpack.h"
 #include "game/state/rules/battle/damage.h"
+#include "game/state/scripts.h"
 #include "game/state/shared/aequipment.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/collision.h"
@@ -3243,6 +3244,11 @@ void BattleUnit::updateMovementFalling(GameState &state, unsigned int &moveTicks
 			// FIXME: Deal fall damage before nullifying this
 			// FIXME: Play falling sound
 			velocity = {0.0f, 0.0f, 0.0f};
+			if (state.scripts)
+			{
+				const int levels = std::max(0, (int)std::round(fellFrom - position.z));
+				state.scripts->call("land", {shared_from_this(), levels});
+			}
 		}
 	}
 }
@@ -4223,6 +4229,10 @@ void BattleUnit::startFalling(GameState &state)
 		setBodyState(state, BodyState::Standing);
 	}
 	setMovementState(MovementState::None);
+	if (!falling)
+	{
+		fellFrom = position.z;
+	}
 	falling = true;
 	launched = false;
 }
@@ -4335,9 +4345,9 @@ void BattleUnit::launch(GameState &state, Vec3<float> targetPosition, BodyState 
 	beginBodyStateChange(state, bodyState);
 }
 
-bool BattleUnit::canJumpDown(Vec3<int> target, Vec3<float> &landing)
+bool BattleUnit::canJumpDown(Vec3<int> target, Vec3<float> &landing, bool thrown)
 {
-	if (!tileObject || isLarge() || canFly() || !isConscious())
+	if (!tileObject || isLarge() || (!thrown && (canFly() || !isConscious())))
 	{
 		return false;
 	}
@@ -4378,8 +4388,8 @@ bool BattleUnit::canJumpDown(Vec3<int> target, Vec3<float> &landing)
 		return false;
 	}
 	BattleUnitTileHelper helper(map, *this);
-	if (!helper.canEnterTile(nullptr, landingTile) ||
-	    landingTile->getUnitIfPresent(true, true, false, tileObject))
+	if (!thrown && (!helper.canEnterTile(nullptr, landingTile) ||
+	                landingTile->getUnitIfPresent(true, true, false, tileObject)))
 	{
 		return false;
 	}
@@ -4411,6 +4421,23 @@ void BattleUnit::jumpDown(GameState &state, Vec3<float> landing, BodyState bodyS
 	velocity = glm::normalize(targetVectorXY) * 0.5f * VELOCITY_SCALE_BATTLE;
 	collisionIgnoredTicks = (int)ceilf(36.0f / glm::length(velocity / VELOCITY_SCALE_BATTLE)) + 1;
 	beginBodyStateChange(state, bodyState);
+}
+
+void BattleUnit::fling(GameState &state, Vec3<float> landing)
+{
+	const Vec3<float> across = {landing.x - position.x, landing.y - position.y, 0.0f};
+	if (glm::length(across) == 0.0f)
+	{
+		return;
+	}
+	startFalling(state);
+	launchGoal = landing;
+	launched = true;
+	velocity = glm::normalize(across) * 0.5f * VELOCITY_SCALE_BATTLE;
+	// Enough to rise 0.4 of a level first
+	velocity.z =
+	    std::sqrt(2 * 0.4f * FALLING_ACCELERATION_UNIT * TICK_SCALE * VELOCITY_SCALE_BATTLE.z);
+	collisionIgnoredTicks = (int)std::ceil(glm::length(across) * TICK_SCALE / 0.5f) + 1;
 }
 
 void BattleUnit::startMoving(GameState &state)
@@ -6095,6 +6122,7 @@ bool BattleUnit::addMission(GameState &state, BattleUnitMission::Type type)
 		case BattleUnitMission::Type::Turn:
 		case BattleUnitMission::Type::Brainsuck:
 		case BattleUnitMission::Type::Jump:
+		case BattleUnitMission::Type::Act:
 		case BattleUnitMission::Type::GotoLocation:
 		case BattleUnitMission::Type::Teleport:
 			LogError("Cannot add mission by type if it requires parameters");
@@ -6149,6 +6177,7 @@ bool BattleUnit::cancelMissions(GameState &state, bool forced)
 				return false;
 			// Jump can only be cancelled if we have not jumped yet
 			case BattleUnitMission::Type::Jump:
+			case BattleUnitMission::Type::Act:
 				return !missions.front()->jumped;
 			// Drop Item can only be cancelled if item is in agent's inventory
 			case BattleUnitMission::Type::DropItem:
@@ -6227,6 +6256,7 @@ bool BattleUnit::setMission(GameState &state, BattleUnitMission *mission)
 	switch (mission->type)
 	{
 		case BattleUnitMission::Type::Jump:
+		case BattleUnitMission::Type::Act:
 		case BattleUnitMission::Type::Turn:
 			stopAttacking();
 			break;
@@ -6349,6 +6379,7 @@ bool BattleUnit::addMission(GameState &state, BattleUnitMission *mission, bool t
 					// Missions that prevent going to goal
 					case BattleUnitMission::Type::Snooze:
 					case BattleUnitMission::Type::Jump:
+					case BattleUnitMission::Type::Act:
 					case BattleUnitMission::Type::ThrowItem:
 					case BattleUnitMission::Type::ChangeBodyState:
 					case BattleUnitMission::Type::ReachGoal:
@@ -6375,6 +6406,7 @@ bool BattleUnit::addMission(GameState &state, BattleUnitMission *mission, bool t
 		case BattleUnitMission::Type::ThrowItem:
 		case BattleUnitMission::Type::GotoLocation:
 		case BattleUnitMission::Type::Jump:
+		case BattleUnitMission::Type::Act:
 		case BattleUnitMission::Type::Teleport:
 			missions.emplace_back(mission);
 			// Missions added to back normally start only if they are the only mission in the queue

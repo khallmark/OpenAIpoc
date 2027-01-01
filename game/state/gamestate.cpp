@@ -36,6 +36,7 @@
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/rules/doodadtype.h"
+#include "game/state/scripts.h"
 #include "game/state/shared/doodad.h"
 #include "game/state/shared/organisation.h"
 #include "game/state/shared/projectile.h"
@@ -258,6 +259,7 @@ void dropProjectilesOfFirer(City &city, const UString &firerId)
 
 void GameState::initState()
 {
+	scripts = mksp<Scripts>(*this);
 	if (current_battle)
 	{
 		current_battle->initBattle(*this);
@@ -2982,6 +2984,10 @@ void GameState::logEvent(GameEvent *ev)
 	else if (GameSomethingDiedEvent *gsde = dynamic_cast<GameSomethingDiedEvent *>(ev))
 	{
 		location = gsde->location;
+	}
+	else if (GameTextEvent *gte = dynamic_cast<GameTextEvent *>(ev))
+	{
+		location = gte->location;
 	}
 	// TODO: Other event types
 	messages.emplace_back(EventMessage{gameTime, ev->message(), location});

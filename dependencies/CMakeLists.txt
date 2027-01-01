@@ -106,6 +106,45 @@ if(NOT WIN32)
 	target_compile_definitions(OpenApoc_LibLodepng PUBLIC PTHREADS_AVAILABLE)
 endif()
 
+# The scripts of mods. Left out on purpose: the io, os, debug and package libraries, which would let
+# a mod reach the player's files. Built as C++, so that a script error is an exception and the
+# engine's objects on the stack are destroyed.
+set (LUA_SOURCE_FILES
+	lua/lapi.c
+	lua/lauxlib.c
+	lua/lbaselib.c
+	lua/lcode.c
+	lua/lctype.c
+	lua/ldebug.c
+	lua/ldo.c
+	lua/ldump.c
+	lua/lfunc.c
+	lua/lgc.c
+	lua/llex.c
+	lua/lmathlib.c
+	lua/lmem.c
+	lua/lobject.c
+	lua/lopcodes.c
+	lua/lparser.c
+	lua/lstate.c
+	lua/lstring.c
+	lua/lstrlib.c
+	lua/ltable.c
+	lua/ltablib.c
+	lua/ltm.c
+	lua/lundump.c
+	lua/lutf8lib.c
+	lua/lvm.c
+	lua/lzio.c)
+source_group(lua\\sources FILES ${LUA_SOURCE_FILES})
+set_source_files_properties(${LUA_SOURCE_FILES} PROPERTIES LANGUAGE CXX)
+
+list(APPEND ALL_SOURCE_FILES ${LUA_SOURCE_FILES})
+
+add_library(OpenApoc_Lua STATIC ${LUA_SOURCE_FILES})
+
+target_include_directories(OpenApoc_Lua PUBLIC ${CMAKE_SOURCE_DIR})
+
 set(USE_SYSTEM_PHYSFS OFF CACHE BOOL "Use preinstalled physfs")
 
 find_package(PhysFS)

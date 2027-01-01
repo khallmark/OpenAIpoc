@@ -78,6 +78,7 @@
     <member>nextBuildingToSearch</member>
     <member>massAssaultArmed</member>
     <member>ufosOwed</member>
+    <member>scriptData</member>
   </object>
   <object external="true">
     <name>BattleMapTileset</name>
@@ -426,6 +427,7 @@
     <value>None</value>
     <value>VehicleModuleScrapped</value>
     <value>AgentOutOfAmmo</value>
+    <value>ModMessage</value>
     <value>DailyReport</value>
   </enum>
   <enum>
@@ -561,6 +563,7 @@
     <member>jumpTarget</member>
     <member>jumped</member>
     <member>targetUnit</member>
+    <member>action</member>
     <member>brainsuckTicksAccumulated</member>
     <member>brainsuckSoundsPlayed</member>
     <member>cancelled</member>
@@ -705,6 +708,8 @@
     <member>skirmish</member>
     <member>relationshipsBeforeSkirmish</member>
     <member>scoreBeforeSkirmish</member>
+    <member>staged</member>
+    <member>stagedEquipment</member>
     <member>reinforcementsInterval</member>
     <member>ticksUntilNextReinforcement</member>
     <member>battleViewZLevel</member>
@@ -925,6 +930,8 @@
     <member>falling</member>
     <member>launched</member>
     <member>launchGoal</member>
+    <member>fellFrom</member>
+    <member>scripted</member>
     <member>bounced</member>
     <member>collisionIgnoredTicks</member>
     <member>velocity</member>
@@ -1717,6 +1724,7 @@
     <value>Teleport</value>
     <value>Brainsuck</value>
     <value>Jump</value>
+    <value>Act</value>
   </enum>
   <enum>
     <name>VEquipment::WeaponState</name>

@@ -73,6 +73,7 @@
 #include "game/ui/general/ingameoptions.h"
 #include "game/ui/general/mainmenu.h"
 #include "game/ui/general/messagebox.h"
+#include "game/ui/general/scriptmenu.h"
 #include "game/ui/general/messagelogscreen.h"
 #include "game/ui/general/notificationscreen.h"
 #include "game/ui/general/videoscreen.h"
@@ -1881,6 +1882,8 @@ void CityView::begin()
 		baseForm->findControlTyped<Ticker>("NEWS_TICKER")
 		    ->addMessage(tr("Welcome to X-COM Apocalypse"));
 	}
+	// After a battle that a script has staged
+	answerScripts(state);
 }
 
 void CityView::resume()

@@ -98,6 +98,8 @@ class FundingAssessment
 	int nextIncome = 0;
 };
 
+class Scripts;
+
 class GameState : public std::enable_shared_from_this<GameState>
 {
   public:
@@ -330,7 +332,12 @@ class GameState : public std::enable_shared_from_this<GameState>
 
 	void logEvent(GameEvent *ev);
 
+	// What the scripts of mods keep in the save, by mod id and name
+	std::map<UString, UString> scriptData;
+
 	// Following members are not serialized
+	// The scripts of the enabled mods, from initState() on
+	sp<Scripts> scripts;
 	bool newGame = false;
 	// The latest weekly funding assessment, for the report screens.
 	FundingAssessment fundingAssessment;

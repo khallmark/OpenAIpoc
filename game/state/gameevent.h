@@ -121,6 +121,18 @@ class GameSomethingDiedEvent : public GameEvent
 	UString message() override;
 };
 
+// Text that the rules supply, such as a mod's commentary
+class GameTextEvent : public GameEvent
+{
+  public:
+	UString text;
+	Vec3<int> location;
+
+	GameTextEvent(GameEventType type, UString text, Vec3<int> location);
+	~GameTextEvent() override = default;
+	UString message() override;
+};
+
 class GameResearchEvent : public GameEvent
 {
   public:

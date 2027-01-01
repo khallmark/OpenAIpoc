@@ -142,6 +142,7 @@ class BattleView : public BattleTileView
 	std::vector<SquadInfo> squadInfo;
 
 	bool followAgent = false;
+	bool slowMotionFrame = false;
 
 	bool endTurnRequested = false;
 	sp<BattleUnit> unitPendingConfirmation;

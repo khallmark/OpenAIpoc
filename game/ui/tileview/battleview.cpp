@@ -39,6 +39,7 @@
 #include "game/state/rules/battle/damage.h"
 #include "game/state/rules/city/facilitytype.h"
 #include "game/state/savemanager.h"
+#include "game/state/scripts.h"
 #include "game/state/shared/aequipment.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/tileobject_battlehazard.h"
@@ -49,12 +50,15 @@
 #include "game/ui/components/controlgenerator.h"
 #include "game/ui/general/aequipscreen.h"
 #include "game/ui/general/ingameoptions.h"
+#include "game/ui/general/loadingscreen.h"
 #include "game/ui/general/messagebox.h"
 #include "game/ui/general/messagelogscreen.h"
 #include "game/ui/general/savemenu.h"
+#include "game/ui/tileview/cityview.h"
 #include "game/ui/tileview/tour.h"
 #include "library/sp.h"
 #include "library/strings_format.h"
+#include <SDL_keyboard.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -2370,6 +2374,21 @@ void BattleView::update()
 			ticks = 4;
 			break;
 	}
+	if (battle.watchedUnit)
+	{
+		if (!battle.watchedUnit->falling || !battle.watchedUnit->tileObject)
+		{
+			battle.watchedUnit.clear();
+		}
+		else if (ticks > 0)
+		{
+			slowMotionFrame = !slowMotionFrame;
+			ticks = slowMotionFrame ? 1 : 0;
+			const auto &position = battle.watchedUnit->position;
+			setZLevel(std::min((int)std::ceil(position.z) + 1, map.size.z));
+			setScreenCenterTile(position);
+		}
+	}
 	if (hideDisplay)
 	{
 		ticks = 16;
@@ -3984,6 +4003,17 @@ void BattleView::eventOccurred(Event *e)
 
 bool BattleView::handleKeyDown(Event *e)
 {
+	// Scripts of mods come first, so that they can give a key another meaning
+	if (state->scripts && activeTab != notMyTurnTab && !battle.battleViewSelectedUnits.empty())
+	{
+		const auto t = getSelectedTilePosition();
+		if (state->scripts->call("key",
+		                         {UString(SDL_GetKeyName(e->keyboard().KeyCode)),
+		                          battle.battleViewSelectedUnits.front().getSp(), t.x, t.y, t.z}))
+		{
+			return true;
+		}
+	}
 	// Common keys active in both debug and normal mode
 	switch (e->keyboard().KeyCode)
 	{
@@ -5163,6 +5193,19 @@ bool BattleView::handleGameStateEvent(Event *e)
 void BattleView::endBattle()
 {
 	Battle::finishBattle(*state);
+	if (battle.staged)
+	{
+		// This view refers to the battle, so the battle goes only once the view is gone
+		const auto nothing = fw().threadPoolEnqueue([]() -> void {});
+		fw().stageQueueCommand({StageCmd::Command::REPLACEALL,
+		                        mksp<LoadingScreen>(state, nothing,
+		                                            [state = state]() -> sp<Stage>
+		                                            {
+			                                            Battle::exitBattle(*state);
+			                                            return mksp<CityView>(state);
+		                                            })});
+		return;
+	}
 	fw().stageQueueCommand({StageCmd::Command::REPLACEALL, mksp<BattleDebriefing>(state)});
 }
 

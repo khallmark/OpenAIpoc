@@ -350,6 +350,8 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	unsigned int flyingSpeedModifier = 0;
 	// Freefalling
 	bool falling = false;
+	// Height at which the unit began to fall
+	float fellFrom = 0.0f;
 	// Launched (will check launch goal if falling, will travel by parabola if moving)
 	bool launched = false;
 	// Goal we launched for, after reaching this will set xy velocity to 0
@@ -396,6 +398,9 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	// If unit is asked to give way, this list will be filled with facings
 	// in order of priority that should be tried by it
 	std::list<Vec2<int>> giveWayRequestData;
+
+	// A script of a mod gives this unit its orders, instead of the AI
+	bool scripted = false;
 
 	// AI list
 	AIBlockUnit aiList;
@@ -598,9 +603,12 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	            BodyState bodyState = BodyState::Standing);
 	// Returns whether the unit may step off its ledge into the adjacent tile column "target",
 	// filling "landing" with the resting position it would come down on
-	bool canJumpDown(Vec3<int> target, Vec3<float> &landing);
+	// A unit that is thrown need not be conscious, and may come down on units and features
+	bool canJumpDown(Vec3<int> target, Vec3<float> &landing, bool thrown = false);
 	// Step off the ledge towards "landing" at a constant horizontal speed, gravity does the rest
 	void jumpDown(GameState &state, Vec3<float> landing, BodyState bodyState);
+	// Throw the unit off its ledge in an arc that ends at "landing"
+	void fling(GameState &state, Vec3<float> landing);
 	// Start unit's falling routine
 	void startFalling(GameState &state);
 	// Make unit move

@@ -88,6 +88,7 @@ set (GAMESTATE_SOURCE_FILES
 	gametime.cpp
 	message.cpp
 	savemanager.cpp
+	scripts.cpp
 
 	tilemap/collision.cpp
 	tilemap/pathfinding.cpp
@@ -188,6 +189,7 @@ set (GAMESTATE_HEADER_FILES
 	gametime_facet.h
 	message.h
 	savemanager.h
+	scripts.h
 	stateobject.h
 
 	tilemap/collision.h
@@ -217,6 +219,7 @@ add_library(OpenApoc_GameState STATIC ${GAMESTATE_SOURCE_FILES}
 
 target_link_libraries(OpenApoc_GameState PUBLIC OpenApoc_Library)
 target_link_libraries(OpenApoc_GameState PUBLIC OpenApoc_Framework)
+target_link_libraries(OpenApoc_GameState PRIVATE OpenApoc_Lua)
 
 target_link_libraries(OpenApoc_GameState PUBLIC ${Boost_LIBRARIES}
 		Threads::Threads)

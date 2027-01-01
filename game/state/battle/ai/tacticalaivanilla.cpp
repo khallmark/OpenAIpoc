@@ -233,7 +233,7 @@ TacticalAIVanilla::getPatrolMovement(GameState &state, BattleUnit &u)
 		auto sft = u.shared_from_this();
 		for (auto &unit : state.current_battle->forces[u.owner].squads[u.squadNumber].units)
 		{
-			if (unit != sft && unit->isConscious() && unit->getAIType() == AIType::Group &&
+			if (unit != sft && !unit->scripted && unit->isConscious() && unit->getAIType() == AIType::Group &&
 			    unit->agent->type->allowsDirectControl && unit->canMove() &&
 			    unit->visibleEnemies.empty() &&
 			    glm::distance(unit->position, u.position) < SQUAD_RANGE)

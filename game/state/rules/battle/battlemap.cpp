@@ -1012,8 +1012,8 @@ BattleMap::fillMap(std::vector<std::list<std::pair<Vec3<int>, sp<BattleMapPart>>
 				{
 					LogInfo("Loading sector tiles \"{0}\"", sec->sectorTilesName);
 					sec->tiles.reset(new BattleMapSectorTiles());
-					if (!sec->tiles->loadSector(state, BattleMapSectorTiles::getMapSectorPath() +
-					                                       "/" + sec->sectorTilesName))
+					if (!sec->tiles->loadSector(state, BattleMapSectorTiles::findMapSector(
+					                                       sec->sectorTilesName)))
 					{
 						LogError("Failed to load sector tiles \"{0}\"", sec->sectorTilesName);
 					}

@@ -6,6 +6,7 @@
 #include "game/state/gametime.h"
 #include "game/state/rules/agenttype.h"
 #include "game/state/rules/battle/battlemapsector.h"
+#include "game/state/scripts.h"
 #include "game/state/stateobject.h"
 #include "library/sp.h"
 #include "library/vec.h"
@@ -236,6 +237,12 @@ class Battle : public std::enable_shared_from_this<Battle>
 	static constexpr const char *SKIRMISH_BUILDING_ID = "BUILDING_SKIRMISH";
 	static constexpr const char *SKIRMISH_BASE_ID = "BASE_SKIRMISH";
 
+	// Set up by a script. See Scripts::StagedBattle.
+	bool staged = false;
+	// What the soldiers in it carried, by agent
+	std::map<UString, std::list<sp<AEquipment>>> stagedEquipment;
+	static constexpr const char *STAGED_BUILDING_ID = "BUILDING_STAGED";
+
 	// BattleView and BattleTileView settings, saved here so that we can return to them
 
 	// Need separate one because float does not work
@@ -244,6 +251,8 @@ class Battle : public std::enable_shared_from_this<Battle>
 	bool battleViewGroupMove = false;
 	int battleViewSquadIndex = -1;
 	std::list<StateRef<BattleUnit>> battleViewSelectedUnits;
+	// A falling unit that a script wants shown in slow motion. Not saved.
+	StateRef<BattleUnit> watchedUnit;
 
 	// Methods
 
@@ -388,6 +397,8 @@ class Battle : public std::enable_shared_from_this<Battle>
 
 	// To be called when battle must be started, after briefing and squad assign screen
 	static void enterBattle(GameState &state);
+	// To be called instead of beginBattle for a battle that a script sets up
+	static void stageBattle(GameState &state, const Scripts::StagedBattle &setup);
 
 	// Battle End Functions
 

@@ -87,6 +87,7 @@ enum class GameEventType
 	AgentPsiOver,
 	NoLOF,
 	AgentOutOfAmmo,
+	ModMessage,
 
 	// Battle events
 

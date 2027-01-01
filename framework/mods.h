@@ -21,7 +21,7 @@ struct Mod
 	bool changesGame() const
 	{
 		return !info.getStatePath().empty() || !info.getDataPath().empty() ||
-		       !info.getSupportedLanguages().empty();
+		       !info.getScriptPath().empty() || !info.getSupportedLanguages().empty();
 	}
 	const UString &title() const { return info.getName().empty() ? folder : info.getName(); }
 };

@@ -30,6 +30,7 @@
 #include "game/state/rules/battle/battleunitimagepack.h"
 #include "game/state/rules/battle/damage.h"
 #include "game/state/rules/doodadtype.h"
+#include "game/state/scripts.h"
 #include "game/state/shared/aequipment.h"
 #include "game/state/shared/doodad.h"
 #include "game/state/shared/projectile.h"
@@ -2059,6 +2060,11 @@ void Battle::processFireSchedulerIterations(GameState &state, unsigned vanillaTi
 
 void Battle::update(GameState &state, unsigned int ticks)
 {
+	const auto now = state.gameTime.getTicks();
+	if (state.scripts && now / TICKS_PER_SECOND != (now + ticks) / TICKS_PER_SECOND)
+	{
+		state.scripts->call("second");
+	}
 
 	if (missionEndTimer > 0)
 	{
@@ -2931,6 +2937,77 @@ void Battle::beginBattle(GameState &state, bool hotseat, StateRef<Organisation> 
 	state.current_battle = b;
 }
 
+static void returnEquipment(GameState &state, StateRef<Agent> agent,
+                            const std::list<sp<AEquipment>> &items)
+{
+	for (const auto &item : items)
+	{
+		agent->addEquipment(state, item->equippedPosition, item);
+	}
+}
+
+void Battle::stageBattle(GameState &state, const Scripts::StagedBattle &setup)
+{
+	const auto disarm = [&](StateRef<Agent> agent)
+	{
+		const auto equipment = agent->equipment;
+		for (const auto &item : equipment)
+		{
+			agent->removeEquipment(state, item);
+		}
+		return equipment;
+	};
+	// Like the building of a skirmish, it is not a part of the city
+	auto building = mksp<Building>();
+	building->owner = state.getCivilian();
+	building->city = state.current_city;
+	building->battle_map = {&state, setup.map};
+	state.buildings[STAGED_BUILDING_ID] = building;
+
+	std::list<StateRef<Agent>> agents;
+	std::map<UString, std::list<sp<AEquipment>>> equipment;
+	for (const auto &id : setup.soldiers)
+	{
+		agents.emplace_back(&state, id);
+		equipment[id] = disarm(agents.back());
+	}
+	const auto create = [&](const std::vector<UString> &types, StateRef<Organisation> owner)
+	{
+		for (const auto &type : types)
+		{
+			agents.push_back(state.agent_generator.createAgent(state, owner, {&state, type}));
+			disarm(agents.back());
+		}
+	};
+	create(setup.allies, state.getPlayer());
+	create(setup.enemies, state.getAliens());
+	const std::map<StateRef<AgentType>, int> noAliens;
+	const int noGuards = 0;
+	beginBattle(state, false, state.getAliens(), agents, &noAliens, &noGuards, &setup.spectators,
+	            {}, {&state, STAGED_BUILDING_ID});
+	auto &b = state.current_battle;
+	if (!b)
+	{
+		for (const auto &[id, items] : equipment)
+		{
+			returnEquipment(state, {&state, id}, items);
+		}
+		state.buildings.erase(STAGED_BUILDING_ID);
+		return;
+	}
+	b->staged = true;
+	b->stagedEquipment = equipment;
+	b->setMode(Mode::RealTime);
+	// Aliens on the player's side are in no squad yet
+	for (auto &u : b->units)
+	{
+		if (u.second->owner == state.getPlayer() && u.second->squadNumber == -1)
+		{
+			u.second->assignToSquad(*b);
+		}
+	}
+}
+
 // To be called when battle must be started, after the player has assigned agents to squads
 void Battle::enterBattle(GameState &state)
 {
@@ -2998,6 +3075,11 @@ void Battle::enterBattle(GameState &state)
 	// Clear selected units in case they die
 	state.current_city->cityViewSelectedSoldiers.clear();
 	state.current_city->cityViewSelectedCivilians.clear();
+
+	if (state.scripts)
+	{
+		state.scripts->call("battle_start", {state.current_battle->staged});
+	}
 }
 
 // To be called when battle must be finished and before showing score screen
@@ -3006,6 +3088,16 @@ void Battle::finishBattle(GameState &state)
 	if (!state.current_battle)
 	{
 		LogError("Battle::FinishBattle called with no battle!");
+		return;
+	}
+	if (state.scripts)
+	{
+		state.scripts->call("battle_end",
+		                    {state.current_battle->staged, state.current_battle->playerWon});
+	}
+	if (state.current_battle->staged)
+	{
+		state.current_battle->unloadResources(state);
 		return;
 	}
 
@@ -3416,6 +3508,30 @@ void Battle::exitBattle(GameState &state)
 	}
 	// Load cityscape messages
 	state.current_battle->loadMessages(state);
+
+	if (state.current_battle->staged)
+	{
+		auto &equipment = state.current_battle->stagedEquipment;
+		for (auto &u : state.current_battle->units)
+		{
+			auto agent = u.second->agent;
+			const auto items = equipment.find(agent.id);
+			if (items != equipment.end() && !u.second->isDead())
+			{
+				returnEquipment(state, agent, items->second);
+				continue;
+			}
+			if (items != equipment.end())
+			{
+				agent->die(state, true);
+			}
+			agent->destroy();
+			state.agentsDeathNote.insert(agent.id);
+		}
+		state.current_battle = nullptr;
+		state.buildings.erase(STAGED_BUILDING_ID);
+		return;
+	}
 
 	// Fake battle, remove fake stuff, restore relationships
 	if (state.current_battle->skirmish)

@@ -1,0 +1,12 @@
+<?xml version="1.0"?>
+<openapoc_modinfo>
+	<name>Cage Match</name>
+	<author>khallmark</author>
+	<version>1</version>
+	<description>Press J next to an enemy to grab them, then throw them off a roof or through a table. Put captured aliens in unarmed cage matches from Alien Containment. Cage matches need a new campaign.</description>
+	<id>org.openapoc.cage_match</id>
+	<datapath>data</datapath>
+	<statepath>rules</statepath>
+	<script>scripts/main.lua</script>
+	<requires><entry>org.openapoc.base</entry></requires>
+</openapoc_modinfo>

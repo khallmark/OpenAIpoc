@@ -222,6 +222,13 @@ UString GameAgentEvent::message()
 	return "";
 }
 
+GameTextEvent::GameTextEvent(GameEventType type, UString text, Vec3<int> location)
+    : GameEvent(type), text(text), location(location)
+{
+}
+
+UString GameTextEvent::message() { return text; }
+
 UString GameBuildingEvent::message()
 {
 	switch (type)

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<battle_maps>
+	<entry><key>BATTLEMAP_CAGE</key>
+		<xi:include xmlns:xi="http://www.w3.org/2001/XInclude" href="BATTLEMAP_CAGE.xml"></xi:include>
+	</entry>
+</battle_maps>

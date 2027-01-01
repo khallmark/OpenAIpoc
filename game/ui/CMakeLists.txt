@@ -84,6 +84,7 @@ set (GAMEUI_SOURCE_FILES
 	general/mainmenu.cpp
 	general/modsscreen.cpp
 	general/messagebox.cpp
+	general/scriptmenu.cpp
 	general/optionsmenu.cpp
 	general/savemenu.cpp
 	general/startingbasescreen.cpp
@@ -170,6 +171,7 @@ set (GAMEUI_HEADER_FILES
 	general/mainmenu.h
 	general/modsscreen.h
 	general/messagebox.h
+	general/scriptmenu.h
 	general/optionsmenu.h
 	general/savemenu.h
 	general/startingbasescreen.h
