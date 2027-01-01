@@ -7,6 +7,7 @@
 #include "library/voxel.h"
 #include "tools/extractors/common/battlemap.h"
 #include "tools/extractors/extractors.h"
+#include <algorithm>
 
 namespace OpenApoc
 {
@@ -39,13 +40,33 @@ void InitialGameStateExtractor::readBattleMapParts(
 	}
 	size_t strategySpriteCount = strategySpriteTabFile.size() / 4;
 
+	// 15ACPOSH lists right wall heap 70, one past its last record. The original does not check
+	// (TACP.EXE file 0xE31A8): it uses the zeroed record there, which draws nothing.
+	RubbleDatStructure rubble;
+	auto rubbleFile = fw().data->fs.open(dirName + "/rubble.dat");
+	if (!rubbleFile || !rubbleFile.read((char *)&rubble, sizeof(rubble)))
+	{
+		LogError("Failed to read \"{0}/rubble.dat\"", dirName);
+		return;
+	}
+	size_t partCount = objectCount;
+	if (type != BattleMapPartType::Type::Ground)
+	{
+		const auto &heaps = type == BattleMapPartType::Type::LeftWall    ? rubble.left_wall
+		                    : type == BattleMapPartType::Type::RightWall ? rubble.right_wall
+		                                                                 : rubble.feature;
+		for (size_t heap : heaps)
+			partCount = std::max(partCount, heap + 1);
+	}
+
 	LogInfo("Loading {0} entries from \"{1}\"", objectCount, datFileName);
 
-	for (size_t i = 0; i < objectCount; i++)
+	for (size_t i = 0; i < partCount; i++)
 	{
 
-		struct BattleMapPartEntry entry;
-		inFile.read((char *)&entry, sizeof(entry));
+		struct BattleMapPartEntry entry = {};
+		if (i < objectCount)
+			inFile.read((char *)&entry, sizeof(entry));
 		if (!inFile)
 		{
 			LogError("Failed to read entry {0} in \"{1}\"", i, datFileName);
@@ -125,7 +146,8 @@ void InitialGameStateExtractor::readBattleMapParts(
 		}
 
 		auto imageString = format("PCK:{0}{1}.pck:{0}{1}.tab:{2}", dirName, pckName, i);
-		object->sprite = fw().data->loadImage(imageString);
+		if (i < objectCount)
+			object->sprite = fw().data->loadImage(imageString);
 		if (i < strategySpriteCount)
 		{
 			auto stratImageString =

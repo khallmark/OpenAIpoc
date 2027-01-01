@@ -19,6 +19,7 @@
 #include "game/state/gamestate.h"
 #include "game/state/rules/battle/battlemap.h"
 #include "game/state/rules/battle/battlemapparttype.h"
+#include "game/state/rules/battle/battlemaptileset.h"
 #include "game/state/rules/battle/damage.h"
 #include "game/state/rules/city/scenerytiletype.h"
 #include "game/state/shared/doodad.h"
@@ -603,6 +604,30 @@ bool test_city_rubble_is_repaired()
 	return true;
 }
 
+// The battle crashes when a wall lands on a heap that no tileset defines.
+bool test_every_rubble_heap_exists()
+{
+	int heaps = 0;
+	for (auto &[id, map] : g_state->battle_maps)
+	{
+		BattleMapTileset parts;
+		for (auto &name : map->tilesets)
+			TEST_REQUIRE(
+			    parts.loadTileset(*g_state, BattleMapTileset::getTilesetPath() + "/" + name),
+			    "Failed to load tileset {0}", name);
+		for (const auto &list :
+		     {map->rubble_left_wall, map->rubble_right_wall, map->rubble_feature})
+			for (const auto &heap : list)
+			{
+				heaps++;
+				TEST_CHECK(parts.map_part_types.count(heap.id), "{0} lists missing heap {1}", id,
+				           heap.id);
+			}
+	}
+	TEST_REQUIRE(heaps, "No map lists any rubble");
+	return true;
+}
+
 bool test_city_collapse_ignores_memory_layout()
 {
 	// Whichever arms the hub leans on, one of these cuts takes it down.
@@ -653,6 +678,7 @@ int main(int argc, char **argv)
 	    {"city_original_rules", test_city_original_rules},
 	    {"city_rubble_is_repaired", test_city_rubble_is_repaired},
 	    {"city_collapse_ignores_memory_layout", test_city_collapse_ignores_memory_layout},
+	    {"every_rubble_heap_exists", test_every_rubble_heap_exists},
 	});
 	g_state.reset();
 	return rc;
