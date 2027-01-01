@@ -1,36 +1,24 @@
-# Apple builds for the OpenAIpoc fork
+# Apple releases
 
-The **Apple builds** workflow builds an Apple silicon Mac app and an arm64 iPhone and iPad device app. Both packages contain the generated tables and require a player-supplied disc image. The standard build produces two ZIPs for later signing. It runs on pushes to `develop` and `khallmark/apple-builds` and on manual dispatch. No Apple credentials are available to the build job.
+[Download the latest notarized Mac app](https://github.com/khallmark/OpenAIpoc/releases/latest/download/OpenApoc-macOS.zip). Unzip it and move OpenApoc to Applications. The Mac build runs on Apple silicon.
 
-## Sign a release candidate
+## TestFlight on iPhone and iPad
 
-In Actions, select **Apple builds → Run workflow**, choose `develop` and enable **Sign both apps and notarize macOS**. Review the commit and the signing scripts before approving the `apple-signing` deployment. The signing job uses a separate hosted Mac. Only the macOS app goes to Apple's notary service.
+Install TestFlight and open the public invitation link when it appears in the [release notes](https://github.com/khallmark/OpenAIpoc/releases/latest). The app needs iOS or iPadOS 16 or later. Keep a copy of your own X-COM: Apocalypse disc image in Files. At first launch tap **Choose File** and select `cd.iso`, or select the CUE and BIN together. The game checks the files and imports a local copy. The next launch reuses it.
 
-The job uploads **Apple-signed-encrypted** for seven days. Download and unpack the artifact. Decrypt the files with GnuPG and enter the artifact passphrase at its prompt.
+## Release automation
 
-```sh
-gpg --output OpenApoc-macOS.zip --decrypt OpenApoc-macOS.zip.gpg
-gpg --output OpenApoc-iOS.ipa --decrypt OpenApoc-iOS.ipa.gpg
-```
+Each push to `develop` on this fork starts a separate Apple builds run. Manual dispatch on `develop` can also produce a release. Pull requests only build and test. The workflow writes the same UTC run creation time into both final Info.plists before signing. For example, 2027-01-01 22:20:42 UTC becomes build `20270101.2220.42`. The marketing version stays separate. Retries retain the build number and release tag.
 
-The Mac ZIP includes the stapled ticket. The IPA uses Apple Development provisioning for registered devices. Keep it private because it includes their identifiers. Install through Xcode's Devices and Simulators window with Developer Mode enabled on the device. This workflow does not publish a release or submit to TestFlight.
+The Mac job signs with Developer ID and checks the notarization ticket and Gatekeeper result after unzipping. Only the publishing job gets repository write access. It publishes a plain ZIP in a GitHub Release targeting the exact commit. An iOS failure does not block a verified Mac download.
 
-## Environment setup
+Use the **apple-signing** environment with a branch rule allowing only `develop`. Signing runs automatically, so anyone able to push to that branch can change the signing workflow. Protect write access accordingly. The Mac job uses `MACOS_P12_BASE64`, `P12_PASSWORD`, `APPLE_ID` and `APPLE_APP_PASSWORD`.
 
-Restrict the GitHub environment **apple-signing** to the `develop` branch, require owner review, and store these values as environment secrets. Ordinary pushes and pull requests must never receive them. Export only the two specified identities with their private keys, using the same strong export password. A certificate alone cannot sign.
+## One-time TestFlight setup
 
-| Environment secret | Value |
-| --- | --- |
-| `MACOS_P12_BASE64` | Base64 of the Developer ID Application PKCS#12 export |
-| `IOS_P12_BASE64` | Base64 of the Apple Development PKCS#12 export |
-| `P12_PASSWORD` | Shared password for the two exports |
-| `IOS_PROFILE_BASE64` | Base64 of the matching development profile for `org.openapoc.OpenApoc` or the team's wildcard |
-| `APPLE_ID` | Apple Account email for the Developer ID team |
-| `APPLE_APP_PASSWORD` | App-specific password for notarization |
-| `ARTIFACT_PASSWORD` | Separate high-entropy, single-line passphrase for the two encrypted downloads |
+1. Register the explicit iOS App ID `com.khallmark.OpenAIpoc` in [Apple Developer](https://developer.apple.com/account/resources/identifiers/list). Create the corresponding iOS app record in [App Store Connect](https://appstoreconnect.apple.com/apps) with the name OpenAIpoc and SKU `openai-poc-ios`.
+2. Use an Apple Distribution identity and create an App Store Connect provisioning profile for this exact App ID and certificate. Export the identity with its private key as a password-protected PKCS#12 file. Store the base64 export in `APPSTORE_P12_BASE64`, its password in `APPSTORE_P12_PASSWORD`, and the base64 profile in `APPSTORE_PROFILE_BASE64` in the signing environment. The uploader uses the existing Apple Account and app-specific password. That account needs permission to upload the app.
+3. Run Apple builds on `develop`. Missing distribution credentials produce a setup warning. A partial configuration, wildcard, enterprise or device profile fails validation. The signed IPA goes directly to Apple. GitHub never publishes an IPA.
+4. After processing, complete Apple's compliance questions and TestFlight beta information. Provide review instructions and an authorized way to test with the required disc data. Create an external tester group and add the build for Beta App Review. Enable a public link once Apple allows distribution. Set the GitHub Actions repository variable `TESTFLIGHT_URL` to the resulting https://testflight.apple.com/join/ link for future release notes.
 
-The developer identities must be on the same team. The script derives the team ID from the signed Mac app and checks it against the profile. Renew the profile when the device list changes or the profile expires. To upload a binary value directly from a Mac without printing it, use this pattern with the matching file and secret name.
-
-```sh
-base64 -i /path/to/profile.mobileprovision | gh secret set IOS_PROFILE_BASE64 --env apple-signing --repo khallmark/OpenAIpoc
-```
+Upload and external beta approval are separate. Check App Store Connect for build processing, review status and group access. TestFlight does not require registered device IDs or Developer Mode.

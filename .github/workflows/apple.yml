@@ -2,27 +2,31 @@ name: Apple builds
 
 on:
   workflow_dispatch:
-    inputs:
-      sign:
-        description: Sign both apps and notarize macOS (develop only)
-        type: boolean
-        default: false
   push:
-    branches: [develop, khallmark/apple-builds]
+    branches: [develop]
+  pull_request:
+    paths: ['.github/workflows/apple.yml', 'cmake/apple/**', 'cmake/ios/**']
 
 permissions:
   contents: read
-
-concurrency:
-  group: apple-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  actions: read
 
 jobs:
   apple:
     if: github.repository == 'khallmark/OpenAIpoc'
     runs-on: macos-26
     timeout-minutes: 90
+    outputs:
+      build: ${{ steps.mac.outputs.build }}
+      mac: ${{ steps.mac_upload.outputs.artifact-id }}
     steps:
+      - name: Get a stable UTC timestamp for this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          utc=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          echo "BUILD_UTC=$utc" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: recursive
@@ -33,6 +37,8 @@ jobs:
           ref: f63372ebe21062fdd046de6ef1ccf601ba8ee3e2
           path: .vcpkg
           persist-credentials: false
+      - name: Test release metadata and provisioning checks
+        run: python3 cmake/apple/test_release.py
       - name: Set up the Apple toolchain
         run: |
           brew install ninja pkg-config
@@ -49,15 +55,19 @@ jobs:
           test -x build-signed/bin/OpenApoc_GamestateSerializeGen
           test -e data/mods/base/base_gamestate
       - name: Build the Apple silicon app
+        id: mac
         run: |
           cmake --build build-signed --target OpenApoc
           app=build-signed/bin/OpenApoc.app
+          version=$(bash cmake/apple/stamp.sh "$BUILD_UTC" "$app/Contents/Info.plist")
+          echo "build=$version" >> "$GITHUB_OUTPUT"
           otool -L "$app/Contents/MacOS/OpenApoc"
           if otool -L "$app/Contents/MacOS/OpenApoc" | grep -E '(/opt/homebrew|/usr/local|/Users/)'; then
             exit 1
           fi
           ditto -c -k --keepParent "$app" macOS.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: mac_upload
         with:
           name: macOS-arm64
           path: macOS.zip
@@ -65,9 +75,10 @@ jobs:
           compression-level: 0
       - name: Build for iPhone and iPad without provisioning
         run: |
-          cmake --preset ios-device -DOPENAPOC_SERIALIZE_GEN="$PWD/build-signed/bin/OpenApoc_GamestateSerializeGen"
+          cmake --preset ios-device -DAPPLE_BUNDLE_ID=com.khallmark.OpenAIpoc -DAPPLE_REQUIRE_APP_ICON=ON -DOPENAPOC_SERIALIZE_GEN="$PWD/build-signed/bin/OpenApoc_GamestateSerializeGen"
           cmake --build build-ios --target OpenApoc --config Release -- -quiet CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
           app=build-ios/bin/Release/OpenApoc.app
+          bash cmake/apple/stamp.sh "$BUILD_UTC" "$app/Info.plist"
           test -x "$app/OpenApoc"
           test ! -e "$app/embedded.mobileprovision"
           ditto -c -k --keepParent "$app" iOS.zip
@@ -78,11 +89,12 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  sign:
+  notarize:
     needs: apple
+    # A later iOS build failure must not suppress an already uploaded Mac app.
     if: >-
-      github.repository == 'khallmark/OpenAIpoc' &&
-      github.event_name == 'workflow_dispatch' && inputs.sign &&
+      !cancelled() && needs.apple.outputs.mac != '' &&
+      github.repository == 'khallmark/OpenAIpoc' && github.event_name != 'pull_request' &&
       github.ref == 'refs/heads/develop'
     runs-on: macos-26
     environment: apple-signing
@@ -95,32 +107,70 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: macOS-arm64
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: iOS-arm64
-      - name: Prepare signing tools
-        run: |
-          command -v gpg || brew install gnupg
-          curl -fsS --retry 3 https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o DeveloperIDG2CA.cer
-          echo "f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a  DeveloperIDG2CA.cer" | shasum -a 256 -c -
-          curl -fsS --retry 3 https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o AppleWWDRCAG3.cer
-          echo "dcf21878c77f4198e4b4614f03d696d89c66c66008d4244e1b99161aac91601f  AppleWWDRCAG3.cer" | shasum -a 256 -c -
-      - name: Sign, notarize and encrypt downloads
+      - name: Sign and verify the stapled Mac app
         env:
-          MACOS_P12_BASE64: ${{ secrets.MACOS_P12_BASE64 }}
-          IOS_P12_BASE64: ${{ secrets.IOS_P12_BASE64 }}
-          IOS_PROFILE_BASE64: ${{ secrets.IOS_PROFILE_BASE64 }}
+          IDENTITY_BASE64: ${{ secrets.MACOS_P12_BASE64 }}
           P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-          ARTIFACT_PASSWORD: ${{ secrets.ARTIFACT_PASSWORD }}
-        run: bash cmake/apple/sign-ci.sh
+        run: bash cmake/apple/sign-ci.sh macOS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Apple-signed-encrypted
-          path: |
-            OpenApoc-macOS.zip.gpg
-            OpenApoc-iOS.ipa.gpg
+          name: notarized-mac
+          path: OpenApoc-macOS.zip
           if-no-files-found: error
-          retention-days: 7
           compression-level: 0
+
+  release:
+    needs: [apple, notarize]
+    if: >-
+      !cancelled() && needs.notarize.result == 'success' &&
+      github.repository == 'khallmark/OpenAIpoc' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: cmake/apple
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: notarized-mac
+      - name: Publish the public Mac download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_NUMBER: ${{ needs.apple.outputs.build }}
+          TESTFLIGHT_URL: ${{ vars.TESTFLIGHT_URL }}
+        run: bash cmake/apple/release.sh
+
+  testflight:
+    needs: apple
+    if: >-
+      github.repository == 'khallmark/OpenAIpoc' && github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/develop'
+    runs-on: macos-26
+    environment: apple-signing
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: cmake/apple
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: iOS-arm64
+      - name: Upload directly to App Store Connect
+        env:
+          IDENTITY_BASE64: ${{ secrets.APPSTORE_P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.APPSTORE_P12_PASSWORD }}
+          PROFILE_BASE64: ${{ secrets.APPSTORE_PROFILE_BASE64 }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [[ -z "$IDENTITY_BASE64$P12_PASSWORD$PROFILE_BASE64" ]]; then
+            echo "::warning::TestFlight pending App Store distribution credentials. See docs/apple-builds.md"
+            echo 'TestFlight upload skipped. App Store distribution credentials are missing.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          bash cmake/apple/sign-ci.sh iOS
