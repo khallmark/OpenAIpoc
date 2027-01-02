@@ -27,7 +27,7 @@ curl -fsS --retry 3 "https://www.apple.com/certificateauthority/$ca" -o "$ca"
 echo "$checksum  $ca" | shasum -a 256 -c -
 
 # Keep the certificate imports, temporary keychain and distribution profile in RAM.
-disk=$(hdiutil attach -nomount ram://2097152 | awk 'NR == 1 {print $1}')
+disk=$(hdiutil attach -nomount ram://4194304 | awk 'NR == 1 {print $1}')
 [[ $disk =~ ^/dev/disk[0-9]+$ ]] || exit 1
 volume="OpenApoc-$GITHUB_RUN_ID"
 work="/Volumes/$volume"
@@ -75,21 +75,25 @@ if [[ $1 == iOS ]]; then
 fi
 
 [[ $(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist") == org.openapoc.OpenApoc ]]
+module=("$app"/Contents/Resources/data/mods/live3d/tiles.*)
+[[ ${#module[@]} == 1 && -f ${module[0]} ]]
+codesign -f -s "$cert" --options runtime --timestamp "${module[0]}"
+codesign --verify --strict "${module[0]}"
 codesign -f -s "$cert" --options runtime --timestamp "$app"
 codesign --verify --strict "$app"
 team=$(codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')
 [[ $team =~ ^[A-Z0-9]{10}$ ]]
 
-ditto -c -k --norsrc --keepParent "$app" "$work/submit.zip"
-xcrun notarytool submit "$work/submit.zip" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" \
+ditto -c -k --norsrc --keepParent "$app" "$RUNNER_TEMP/submit.zip"
+xcrun notarytool submit "$RUNNER_TEMP/submit.zip" --apple-id "$APPLE_ID" --password "$APPLE_APP_PASSWORD" \
     --team-id "$team" --wait --output-format json > "$work/result.json"
 [[ $(plutil -extract status raw "$work/result.json") == Accepted ]] || { echo 'Apple did not accept the app'; exit 1; }
 xcrun stapler staple "$app"
-ditto -c -k --norsrc --keepParent "$app" "$work/OpenApoc-macOS.zip"
-ditto -x -k "$work/OpenApoc-macOS.zip" "$work/check-mac"
-final="$work/check-mac/OpenApoc.app"
+ditto -c -k --norsrc --keepParent "$app" "$RUNNER_TEMP/OpenApoc-macOS.zip"
+ditto -x -k "$RUNNER_TEMP/OpenApoc-macOS.zip" "$RUNNER_TEMP/check-mac"
+final="$RUNNER_TEMP/check-mac/OpenApoc.app"
 codesign --verify --strict "$final"
 xcrun stapler validate "$final"
 spctl --assess --type execute "$final"
 
-mv "$work/OpenApoc-macOS.zip" .
+mv "$RUNNER_TEMP/OpenApoc-macOS.zip" .

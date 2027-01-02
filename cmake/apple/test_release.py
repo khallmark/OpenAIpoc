@@ -28,6 +28,34 @@ class AppleRelease(unittest.TestCase):
             "DeveloperCertificates": [b"certificate"],
         }
 
+    @unittest.skipUnless(sys.platform == "darwin", "uses Apple nm")
+    def test_live3d_bundles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            build = Path(tmp)
+            mod = build / "mods/live3d"
+            (mod / "battle").mkdir(parents=True)
+            public = {"modinfo.xml", "city-alien.bin", "toronto.bin", "models.dat",
+                      "battle/models.dat", "battle/debris.dat"}
+            for name in public | {"battle/01.bin", "battle/props.dat", "cd.iso"}:
+                (mod / name).write_bytes(b"test")
+            symbols = ["metal_frame_v1", "tile_renderer_v5", "battle_renderer_v4",
+                       "model_preview_v1", "tile_fire_v1"]
+            code = "".join("void openapoc_" + name + "(void) {}" for name in symbols)
+            subprocess.run(["clang", "-x", "c", "-bundle", "-", "-o", mod / "tiles.so"],
+                           input=code, text=True, check=True)
+            for platform in ("macOS", "iOS"):
+                app = build / (platform + ".app")
+                home = app if platform == "iOS" else app / "Contents/Resources"
+                dest = home / "data/mods/live3d"
+                dest.parent.mkdir(parents=True)
+                if platform == "iOS":
+                    (app / "OpenApoc").write_bytes((mod / "tiles.so").read_bytes())
+                cmd = ["bash", ROOT / "live3d.sh", platform, build, app, mod]
+                subprocess.run(cmd, check=True)
+                files = {str(f.relative_to(dest)) for f in dest.rglob("*") if f.is_file()}
+                self.assertEqual(files, public if platform == "iOS" else public | {"tiles.so"})
+                self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
+
     def test_ios_export_compliance(self):
         info = plistlib.loads((ROOT.parent / "ios/Info.plist.in").read_bytes())
         self.assertIs(info.get("ITSAppUsesNonExemptEncryption"), False)
