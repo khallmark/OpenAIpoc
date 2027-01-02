@@ -29,8 +29,14 @@ Both apps include the city, unit, equipment and debris packs from the same check
 
 ### Preparing battles
 
-Select your own `cd.iso` in Files on iPhone or iPad, or in the Mac file picker. The game also checks an existing disc on startup after an update. The signed app includes the prop models and the generator. No extra downloads, computer, or developer tools are needed to play.
+Select your own `cd.iso` in Files on iPhone or iPad, or in the Mac file picker. On Mac, selecting an ISO copies it to `~/Library/Application Support/OpenApoc/cd.iso` if that location is free. You can also put it there before first launch. Existing custom disc paths, CUE files and extracted directories stay in place. The game checks an existing disc on startup after an update. The signed app includes the prop models and the generator. No extra downloads, computer, or developer tools are needed to play.
 
 Leave the app open while the main menu shows **Preparing 3D battles**. Allow about 3 GB of additional free space for the generated data. You can play while it works. Battles that start before their terrain is ready use Classic. A later launch reuses completed maps and resumes interrupted work. If preparation fails, check the disc and available storage and restart the app.
 
 The city builds its mesh from live city tiles, lots and layout. Battles also need reusable tactical tilesets. The app reads the original sprites, occupancy masks and animation data, fits the bundled props, and saves the results in the player's private settings folder under `live3d-battle/generated`. Keep this folder out of releases. Older manually installed packs remain supported.
+
+### Cache lifetime
+
+The battle cache follows the renderer's data format, generation code, input models and disc metadata. Ordinary build numbers do not invalidate it. The game replaces outdated generated data and leaves manual packs alone. On Mac the cache lives under `~/Library/Application Support/OpenApoc/OpenApoc/live3d-battle/generated`.
+
+The city stores reusable surface patches in `city-patches.bin` beside `live3d-battle`. It checks the patch algorithm version and the solid masks from the current tile library. Each combination of tile, direction and neighbour is generated on first use. Positions, paint, visible damage and moving objects still come from the current game.

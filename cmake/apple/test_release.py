@@ -28,6 +28,15 @@ class AppleRelease(unittest.TestCase):
             "DeveloperCertificates": [b"certificate"],
         }
 
+    @unittest.skipUnless(sys.platform == "darwin", "uses Apple CommonCrypto")
+    def test_city_cache(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = ROOT.parents[1]
+            exe = Path(tmp) / "city-cache"
+            subprocess.run(["clang++", "-std=c++17", "-I", root, "-I", root / "dependencies/glm",
+                            "-I", root / "dependencies/fmt/include", ROOT / "test_city_cache.cpp", "-o", exe], check=True)
+            subprocess.run([exe, Path(tmp) / "patches.bin"], check=True)
+
     @unittest.skipUnless(sys.platform == "darwin", "uses Apple nm")
     def test_live3d_bundles(self):
         with tempfile.TemporaryDirectory() as tmp:

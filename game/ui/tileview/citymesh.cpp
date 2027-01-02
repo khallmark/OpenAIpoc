@@ -1,5 +1,6 @@
 #include "game/ui/tileview/citymesh.h"
 #include "game/ui/tileview/cityinput.h"
+#include "game/ui/tileview/citypatchcache.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
@@ -77,10 +78,7 @@ void paintTile(CityMesh::Tile &tile, const CityMesh::Tile &below, const CityMesh
 	}
 }
 
-struct Patch
-{
-	int plane, u, v, width, height;
-};
+using CityPatches::Patch;
 
 // The interior of each tile is reusable. Its boundary depends on the actual neighbouring tile.
 std::vector<Patch> patches(const CityMesh::Tile &tile, int direction,
@@ -230,6 +228,15 @@ void CityMesh::build()
 	colours.clear();
 	City3D::Builder builder(*this);
 	std::vector<bool> used(tiles.size());
+#ifdef __APPLE__
+	CityPatches::Digest cacheKey{};
+	if (!patchCache.empty())
+	{
+		cacheKey = CityPatches::fingerprint(tiles);
+		cache = CityPatches::load(patchCache, cacheKey, static_cast<int>(tiles.size()));
+	}
+	const auto known = cache.size();
+#endif
 	for (int p = 0; p < (int)layout.size(); p++)
 	{
 		const int id = layout[p];
@@ -320,6 +327,10 @@ void CityMesh::build()
 	}
 	for (int i = 0; i < 256; i++)
 		scene.atlas[(City3D::atlasHeight - 1) * City3D::atlasWidth + i] = i;
+#ifdef __APPLE__
+	if (!patchCache.empty() && cache.size() != known)
+		CityPatches::save(patchCache, cacheKey, cache);
+#endif
 	scene.skyline(*this);
 }
 
