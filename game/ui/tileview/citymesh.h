@@ -6,6 +6,7 @@
 #include <array>
 #include <bitset>
 #include <map>
+#include <string>
 #include <vector>
 
 namespace OpenApoc
@@ -77,6 +78,8 @@ class CityMesh
 		};
 		Surface surface() const;
 	};
+	// Optional, provided by the native Live3D renderer.
+	std::string patchCache;
 	std::vector<Rect<int>> lots;
 	City3D::Scene scene;
 	std::vector<Tile> tiles{1}; // Zero is empty space.

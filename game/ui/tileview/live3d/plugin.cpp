@@ -7,6 +7,10 @@
 #include "game/ui/tileview/live3d/fleet.h"
 #include "game/ui/tileview/live3d/retry.h"
 #include "game/ui/tileview/live3d/toronto.h"
+#ifdef __APPLE__
+#include <SDL_filesystem.h>
+#include <SDL_stdinc.h>
+#endif
 #include <algorithm>
 #include <chrono>
 #include <climits>
@@ -316,6 +320,13 @@ struct View
 					               return next;
 				               }
 				               loadCityTiles(mesh, tiles.data(), lots.data(), int(lots.size() / 4));
+#ifdef __APPLE__
+				               if (auto *folder = SDL_GetPrefPath("OpenApoc", "OpenApoc"))
+				               {
+					               mesh.patchCache = std::string(folder) + "city-patches.bin";
+					               SDL_free(folder);
+				               }
+#endif
 				               mesh.layout = layout;
 				               mesh.build(untouched);
 				               for (const auto &item : mesh.scene.instances)

@@ -249,6 +249,8 @@ bool prepare(NSString *root, NSString *cache, NSString *disc)
 	NSDictionary *attrs = [fm attributesOfItemAtPath:disc error:nil];
 	if (!attrs || versions.count < 100)
 		return false;
+	// The schema number changes for incompatible native disk layouts. The renderer
+	// stamps cover mesh recipes, models and scene inputs, independent of CFBundleVersion.
 	NSString *key = [NSString
 	    stringWithFormat:@"2-%@-%@-%@-%@", disc.lastPathComponent, attrs[NSFileSize],
 	                     @([attrs[NSFileModificationDate] timeIntervalSince1970]), stamps];
