@@ -28,6 +28,10 @@ class AppleRelease(unittest.TestCase):
             "DeveloperCertificates": [b"certificate"],
         }
 
+    def test_ios_export_compliance(self):
+        info = plistlib.loads((ROOT.parent / "ios/Info.plist.in").read_bytes())
+        self.assertIs(info.get("ITSAppUsesNonExemptEncryption"), False)
+
     def test_landscape_ipad_requires_full_screen(self):
         info = plistlib.loads((ROOT.parent / "ios/Info.plist.in").read_bytes())
         orientations = info["UISupportedInterfaceOrientations~ipad"]
