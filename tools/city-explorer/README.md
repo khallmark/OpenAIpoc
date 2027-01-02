@@ -122,11 +122,13 @@ uv run --with numpy --with pillow --with pycdlib models/sprites.py /path/to/refe
 With Node.js 24 and Python 3, run these commands from `tools/city-explorer`. Use a new output directory on each build.
 
 ```sh
-FULL_VIEWER=1 node pages.mjs scenes _site
+node pages.mjs scenes _site
 python3 -m http.server --directory _site --bind 127.0.0.1 8000
 ```
 
-The first build downloads [city and character artwork](https://github.com/khallmark/OpenAIpoc/releases/tag/viewer-assets-v1), the [original Alien Dimension picture](https://github.com/khallmark/OpenAIpoc/releases/tag/viewer-alien-v1), the [original sprites, UFOpaedia pictures and old vehicle hulls](https://github.com/khallmark/OpenAIpoc/releases/tag/viewer-originals-v1) and [Ground renders](https://github.com/khallmark/OpenAIpoc/releases/tag/viewer-ground-v4). It verifies each archive's SHA-256 before extraction. To reuse the extracted files, copy `build/viewer-alien-v1-alien-sprites/sprites-alien.bin` into `build/viewer-assets-v1-city-sprites`, then run `node pages.mjs scenes build/site build/viewer-ground-v4-ground-full build/viewer-assets-v1-city-sprites build/viewer-assets-v1-characters build/viewer-originals-v1-originals` and serve `build/site`. For an offline preview without sprite comparisons or characters, omit `FULL_VIEWER=1` and use the reduced scenes in Git.
+The fork builds Pages from the scenes in Git by default. This includes all 48 ground tilesets. Sprite comparisons, the character roster and original artwork require separate releases. Once all five archives are hosted, set the Actions repository variable `FULL_VIEWER` to `1` or run `FULL_VIEWER=1 node pages.mjs scenes _site` locally. A missing or changed archive fails that build.
+
+The full build downloads [city and character artwork](https://github.com/khallmark/OpenAIpoc/releases/tag/viewer-assets-v1), the [original Alien Dimension picture](https://github.com/khallmark/OpenAIpoc/releases/tag/viewer-alien-v1), the [original sprites, UFOpaedia pictures and old vehicle hulls](https://github.com/khallmark/OpenAIpoc/releases/tag/viewer-originals-v1) and [Ground renders](https://github.com/khallmark/OpenAIpoc/releases/tag/viewer-ground-v4). It verifies each archive's SHA-256 before extraction. To reuse the extracted files, copy `build/viewer-alien-v1-alien-sprites/sprites-alien.bin` into `build/viewer-assets-v1-city-sprites`, then run `node pages.mjs scenes build/site build/viewer-ground-v4-ground-full build/viewer-assets-v1-city-sprites build/viewer-assets-v1-characters build/viewer-originals-v1-originals` and serve `build/site`. For an offline preview without sprite comparisons or characters, omit `FULL_VIEWER=1` and use the reduced scenes in Git.
 
 ## Lighting lab
 
