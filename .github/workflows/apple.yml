@@ -14,7 +14,7 @@ permissions:
 jobs:
   apple:
     if: github.repository == 'khallmark/OpenAIpoc'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
     outputs:
       build: ${{ steps.mac.outputs.build }}
@@ -56,6 +56,8 @@ jobs:
           .vcpkg/bootstrap-vcpkg.sh -disableMetrics
           echo "VCPKG_ROOT=$PWD/.vcpkg" >> "$GITHUB_ENV"
           xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          [[ ${sdk%%.*} -ge 27 ]] || { echo "::error::iOS SDK 27 or newer required, found $sdk"; exit 1; }
       - name: Generate tables and the host serializer
         run: |
           curl -fsS --retry 3 http://s2.jonnyh.net/pub/cd_minimal.iso.xz -o "$RUNNER_TEMP/cd.iso.xz"
@@ -98,6 +100,10 @@ jobs:
           bash cmake/apple/live3d.sh iOS build-ios "$app" "$RUNNER_TEMP/live3d"
           bash cmake/apple/stamp.sh "$BUILD_UTC" "$app/Info.plist"
           test -x "$app/OpenApoc"
+          sdk=$(plutil -extract DTSDKName raw "$app/Info.plist")
+          [[ $sdk =~ ^iphoneos([0-9]+) && ${BASH_REMATCH[1]} -ge 27 ]] || { echo "::error::Unexpected SDK $sdk"; exit 1; }
+          plutil -extract NSBluetoothAlwaysUsageDescription raw "$app/Info.plist" | grep -i controller
+          [[ $(plutil -extract ITSAppUsesNonExemptEncryption raw "$app/Info.plist") == false ]]
           test ! -e "$app/embedded.mobileprovision"
           ditto -c -k --keepParent "$app" iOS.zip
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -167,7 +173,7 @@ jobs:
     if: >-
       github.repository == 'khallmark/OpenAIpoc' && github.event_name != 'pull_request' &&
       github.ref == 'refs/heads/develop'
-    runs-on: macos-26
+    runs-on: xcode-27
     environment: apple-signing
     timeout-minutes: 45
     steps:
