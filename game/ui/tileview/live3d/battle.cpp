@@ -15,6 +15,9 @@
 #include <fstream>
 #include <iostream>
 #include <iterator>
+#ifdef __APPLE__
+#include "framework/os/file_picker.h"
+#endif
 
 namespace OpenApoc
 {
@@ -38,6 +41,16 @@ std::string tilesetPacks(const std::string &beside, const std::string &tileset)
 {
 	if (std::ifstream(beside + tileset + ".bin"))
 		return beside;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+	// TestFlight players can copy their own prepared tilesets through Files.
+	const auto docs = iosDocumentsPath();
+	if (!docs.empty())
+	{
+		const auto packs = docs + "/live3d-battle/";
+		if (std::ifstream(packs + tileset + ".bin") && std::ifstream(packs + "props.dat"))
+			return packs;
+	}
+#endif
 	auto *folder = SDL_GetPrefPath("OpenApoc", "OpenApoc");
 	const auto own = folder ? folder + std::string("live3d-battle/") : beside;
 	SDL_free(folder);

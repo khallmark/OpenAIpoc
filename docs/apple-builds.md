@@ -28,3 +28,13 @@ Upload and external beta approval are separate. Check App Store Connect for buil
 Merge the [Metal renderer](https://github.com/khallmark/OpenAIpoc/pull/632) before enabling these releases. Both apps include the city, unit, equipment and debris packs from the same checkout. The Mac app signs its renderer separately. The iOS executable links it directly. Select **Mods → 3D view** after importing your own game disc.
 
 The model packs add about 675 MB before compression. The battle terrain and props need private files generated from the player's disc. Importing the disc alone does not generate them. Battles use the classic view without these files. Never add a prepared battle folder to release data.
+
+### Using a private battle pack on iPhone or iPad
+
+On a computer with Node and uv, use the same source revision as the app. From the checkout, prepare the folder from your own disc image.
+
+```sh
+uv run tools/bake_battle3d.py /path/to/cd.iso "$HOME/live3d-battle"
+```
+
+In Files, copy the entire `live3d-battle` folder to **On My iPad → OpenApoc** or **On My iPhone → OpenApoc**. Put it beside `cd.iso`. Its immediate contents should include `props.dat` and the tileset `.bin` files. Wait for the copy to finish before starting the game. Keep this folder private. The app checks it when loading a battle, so no developer account or device registration is needed.
