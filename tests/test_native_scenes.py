@@ -69,7 +69,8 @@ int main()
 	};
 '''
         for name, var in [("brainsucker", "b"), ("hyperworm", "h"), ("multiworm", "m"),
-                          ("multiworm-egg", "e"), ("multiworm-egg-turned", "t")]:
+                          ("multiworm-egg", "e"), ("multiworm-egg-turned", "t"),
+                          ("queenspawn", "queen")]:
             data = (ART / "glb" / (name + ".glb")).read_bytes()
             size = struct.unpack_from("<I", data, 12)[0]
             doc = json.loads(data[20:20 + size])
@@ -123,6 +124,30 @@ int main()
 			assert(std::abs(north[1][i].y + east[1][i].x) < .001);
 		}
 	}
+	// The five facings of extractAnimationPackQ() and the pose of the same sprites in the GLB.
+	const std::pair<int, const char *> facings[] = {
+	    {2, "swing_7"}, {3, "swing_0"}, {4, "swing_1"}, {5, "swing_2"}, {6, "swing_3"}};
+	for (int hand : {OA_AT_EASE, OA_FIRING})
+		for (auto [eighth, name] : facings)
+		{
+			OABattleUnit unit{};
+			unit.facing = float(eighth * M_PI / 4);
+			unit.hand = unit.nextHand = hand;
+			auto steps = people.steps(unit, queen, 0, .1);
+			if (steps.size() != 1 || steps[0].clip != name || steps[0].share)
+				std::cout << "queenspawn facing " << eighth << " got " << steps[0].clip << '\n';
+			// Her body never turns.
+			assert(queen.yaw(unit.facing) == queen.yaw(0));
+		}
+	add(queen, "swing_7", "hips", {0, 0, 0, 1}, {0, 0, 0, 1, 0, 0, 0, 1});
+	add(queen, "swing_3", "hips", {0, 0, 0, 1}, {0, 1, 0, 0, 0, 1, 0, 0});
+	auto turned = [&](int eighth)
+	{
+		OABattleUnit unit{};
+		unit.facing = float(eighth * M_PI / 4);
+		return people.pose(queen, people.steps(unit, queen, 0, .1), 0, nullptr);
+	};
+	assert(turned(2) != turned(6));
 	OABattleUnit u{};
 	u.handDone = u.bodyDone = .5f;
 	auto check = [&](const Model &model, int body, int next, const char *name, float time = -1)

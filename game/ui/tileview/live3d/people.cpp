@@ -389,17 +389,19 @@ People::Pose People::pose(const Model &model, const std::vector<Step> &steps, fl
 			continue;
 		// The egg's held pose turns only the root of the tube. Keep the breathing
 		// or recoil underneath it, removing the bind rotation from the held pose below.
+		// The Queenspawn has no tube: her swings are whole loops and play like any clip.
 		if (step.clip.compare(0, 6, "swing_") == 0)
 		{
-			for (const auto &track : source->tracks)
-				if (track.path == 1 && names.at(track.name) == "tube_1")
-				{
-					const auto *q = &floats[track.values];
-					tubeTurn = glm::quat(q[3], q[0], q[1], q[2]);
-					swinging = true;
-					break;
-				}
-			continue;
+			auto tube =
+			    std::find_if(source->tracks.begin(), source->tracks.end(), [&](const Track &track)
+			                 { return track.path == 1 && names.at(track.name) == "tube_1"; });
+			if (tube != source->tracks.end())
+			{
+				const auto *q = &floats[tube->values];
+				tubeTurn = glm::quat(q[3], q[0], q[1], q[2]);
+				swinging = true;
+				continue;
+			}
 		}
 		const float end = std::max(source->duration, 1e-4f);
 		const float time = step.clip == "down" && step.share ? end
@@ -736,8 +738,12 @@ std::vector<People::Step> People::steps(const OABattleUnit &u, const Model &mode
 	};
 	if (clip(model, "swing_0"))
 	{
-		auto motion = u.nextHand == OA_FIRING ? first({"fire"}, u.handDone, true) : rest;
 		const int direction = (int(std::round(u.facing * 4 / M_PI)) + 8) % 8;
+		// The Queenspawn's swings keep the order of her sprites, which starts at south-east.
+		// She has the five facings that the game allows her, from east through south to west.
+		if (!clip(model, "swing_4"))
+			return first({"swing_" + std::to_string((direction + 5) % 8)}, idle);
+		auto motion = u.nextHand == OA_FIRING ? first({"fire"}, u.handDone, true) : rest;
 		motion.push_back({"swing_" + std::to_string(direction), 0, 1});
 		return motion;
 	}
@@ -764,8 +770,11 @@ std::vector<People::Step> People::steps(const OABattleUnit &u, const Model &mode
 
 float People::Model::yaw(float facing) const
 {
-	// Swing zero points halfway between +X and -Z. Align it with map north.
-	return clips.count("swing_0") ? float(M_PI / 4) : facing - float(M_PI_2);
+	if (!clips.count("swing_0"))
+		return facing - float(M_PI_2);
+	// The egg's swing zero points halfway between +X and -Z. Align it with map north. The
+	// Queenspawn's body always lies towards the south.
+	return float(clips.count("swing_4") ? M_PI / 4 : M_PI_2);
 }
 
 People::Outfit People::outfit(const OABattleUnit &u)
