@@ -70,9 +70,8 @@ inline Table load(const std::string &path, const Digest &key, int tileCount)
 	return table;
 }
 
-inline void save(const std::string &path, const Digest &key, const Table &table)
+template <typename Write> inline void replaceFile(const std::string &path, Write write)
 {
-	static_assert(std::is_trivially_copyable_v<Patch>);
 	// Atomic replacement keeps a cancelled write from breaking the previous cache.
 	std::string tmp = path + ".XXXXXX";
 	int fd = mkstemp(tmp.data());
@@ -85,21 +84,32 @@ inline void save(const std::string &path, const Digest &key, const Table &table)
 		std::remove(tmp.c_str());
 		return;
 	}
-	bool ok = fwrite(key.data(), 1, key.size(), out) == key.size();
-	for (const auto &[entry, parts] : table)
-	{
-		const auto [id, dir, other] = entry;
-		int row[] = {id, dir, other, static_cast<int>(parts.size())};
-		if (!ok || fwrite(row, sizeof(row), 1, out) != 1 ||
-		    (!parts.empty() &&
-		     fwrite(parts.data(), sizeof(Patch), parts.size(), out) != parts.size()))
-		{
-			ok = false;
-			break;
-		}
-	}
+	const bool ok = write(out);
 	if (fclose(out) != 0 || !ok || std::rename(tmp.c_str(), path.c_str()) != 0)
 		std::remove(tmp.c_str());
+}
+
+inline void save(const std::string &path, const Digest &key, const Table &table)
+{
+	static_assert(std::is_trivially_copyable_v<Patch>);
+	replaceFile(path,
+	            [&](FILE *out)
+	            {
+		            bool ok = fwrite(key.data(), 1, key.size(), out) == key.size();
+		            for (const auto &[entry, parts] : table)
+		            {
+			            const auto [id, dir, other] = entry;
+			            int row[] = {id, dir, other, static_cast<int>(parts.size())};
+			            if (!ok || fwrite(row, sizeof(row), 1, out) != 1 ||
+			                (!parts.empty() && fwrite(parts.data(), sizeof(Patch), parts.size(),
+			                                          out) != parts.size()))
+			            {
+				            ok = false;
+				            break;
+			            }
+		            }
+		            return ok;
+	            });
 }
 #endif
 } // namespace OpenApoc::CityPatches
