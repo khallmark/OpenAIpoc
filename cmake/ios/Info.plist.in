@@ -36,6 +36,8 @@
 	<string>${MACOSX_BUNDLE_SHORT_VERSION_STRING}</string>
 	<key>CFBundleVersion</key>
 	<string>${MACOSX_BUNDLE_BUNDLE_VERSION}</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>OpenApoc’s input library uses Bluetooth to discover compatible game controllers. You can play with touch controls without allowing Bluetooth access.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>

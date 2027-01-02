@@ -56,6 +56,10 @@ class AppleRelease(unittest.TestCase):
                 self.assertEqual(files, public if platform == "iOS" else public | {"tiles.so"})
                 self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
 
+    def test_ios_bluetooth_purpose(self):
+        info = plistlib.loads((ROOT.parent / "ios/Info.plist.in").read_bytes())
+        self.assertIn("controller", info.get("NSBluetoothAlwaysUsageDescription", "").lower())
+
     def test_ios_export_compliance(self):
         info = plistlib.loads((ROOT.parent / "ios/Info.plist.in").read_bytes())
         self.assertIs(info.get("ITSAppUsesNonExemptEncryption"), False)
