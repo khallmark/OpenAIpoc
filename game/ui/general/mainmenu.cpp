@@ -182,7 +182,8 @@ void MainMenu::update()
 				break;
 		}
 		// Some sets take a minute. Keep activity visible between completed sets.
-		if (progress.phase == BattlePreparation::Reading || progress.phase == BattlePreparation::Maps)
+		if (progress.phase == BattlePreparation::Reading ||
+		    progress.phase == BattlePreparation::Maps)
 		{
 			using namespace std::chrono;
 			const auto ms = duration_cast<milliseconds>(steady_clock::now().time_since_epoch());
