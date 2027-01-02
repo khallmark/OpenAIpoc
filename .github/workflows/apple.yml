@@ -37,20 +37,10 @@ jobs:
           ref: f63372ebe21062fdd046de6ef1ccf601ba8ee3e2
           path: .vcpkg
           persist-credentials: false
-      # Exercise the pending Metal dependency only in this unsigned PR.
-      # Release builds always use the exact develop checkout.
-      - name: Preview Metal from PR 632 before it lands
-        if: github.event_name == 'pull_request' && github.event.number == 635
-        run: |
-          if [[ ! -f tools/bake_live3d_metal.py ]]; then
-            git fetch --no-tags --depth=8 origin b085e439b5dd0d3d3c0d82c353b9ab11d7350a8a
-            git diff --binary FETCH_HEAD~7 FETCH_HEAD -- CMakeLists.txt game framework tools | git apply
-          fi
       - name: Test release metadata and provisioning checks
         run: python3 cmake/apple/test_release.py
       - name: Set up the Apple toolchain
         run: |
-          test -f tools/bake_live3d_metal.py || { echo "::error::Metal renderer missing. Merge #632 first."; exit 1; }
           brew install ninja pkg-config glslang spirv-cross uv
           node --version
           .vcpkg/bootstrap-vcpkg.sh -disableMetrics

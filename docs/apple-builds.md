@@ -25,7 +25,7 @@ Upload and external beta approval are separate. Check App Store Connect for buil
 
 ## Live3D
 
-Merge the [Metal renderer](https://github.com/khallmark/OpenAIpoc/pull/632) before enabling these releases. Both apps include the city, unit, equipment and debris packs from the same checkout. The Mac app signs its renderer separately. The iOS executable links it directly. Select **Mods → 3D view** after importing your own game disc.
+Both apps include the city, unit, equipment and debris packs from the same checkout. The Mac app signs its renderer separately. The iOS executable links it directly. Select **Mods → 3D view** after importing your own game disc.
 
 The model packs add about 675 MB before compression. The battle terrain and props need private files generated from the player's disc. Importing the disc alone does not generate them. Battles use the classic view without these files. Never add a prepared battle folder to release data.
 
