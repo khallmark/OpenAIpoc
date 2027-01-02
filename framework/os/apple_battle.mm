@@ -8,7 +8,7 @@
 
 namespace OpenApoc
 {
-std::atomic<int> battleProgress{-1};
+std::atomic<BattlePreparation> battleProgress{BattlePreparation{}};
 std::atomic<bool> stopBattlePreparation{false};
 
 std::string battleResources()
@@ -228,7 +228,8 @@ bool pictures(NSString *root, NSString *out)
 			stream.write(reinterpret_cast<char *>(normal.data()), normal.size());
 			if (!stream)
 				return false;
-			battleProgress = 20 * (++count) / names.count;
+			battleProgress.store({BattlePreparation::Textures, static_cast<uint16_t>(++count),
+			                      static_cast<uint16_t>(names.count)});
 		}
 	}
 	stream.close();
@@ -292,7 +293,7 @@ bool prepare(NSString *root, NSString *cache, NSString *disc)
 		if (present)
 			return true;
 	}
-	battleProgress = 0;
+	battleProgress.store({BattlePreparation::Reading, 0, 0});
 	auto ctx = context(script);
 	NSArray *names = indexDisc(ctx, patches);
 	if (!names.count)
@@ -309,7 +310,8 @@ bool prepare(NSString *root, NSString *cache, NSString *disc)
 		{
 			if (stopBattlePreparation)
 				return false;
-			battleProgress = 20 + 80 * i / names.count;
+			battleProgress.store({BattlePreparation::Maps, static_cast<uint16_t>(i),
+			                      static_cast<uint16_t>(names.count)});
 			NSString *name = names[i];
 			NSString *file = [name.lowercaseString stringByAppendingString:@".bin"];
 			[files addObject:file];
@@ -342,7 +344,11 @@ bool prepareAppleBattles(const std::string &resources, const std::string &cache,
 	@autoreleasepool
 	{
 		bool ok = prepare(@(resources.c_str()), @(cache.c_str()), @(disc.c_str()));
-		battleProgress = ok ? -1 : -2;
+		// A warm launch stays silent. Only announce a completed generation.
+		if (!ok)
+			battleProgress.store({BattlePreparation::Failed, 0, 0});
+		else if (battleProgress.load().phase == BattlePreparation::Maps)
+			battleProgress.store({BattlePreparation::Ready, 0, 0});
 		return ok;
 	}
 }

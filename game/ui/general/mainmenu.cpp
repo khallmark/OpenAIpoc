@@ -10,6 +10,7 @@
 #ifdef __APPLE__
 #include "framework/os/apple_battle.h"
 #include "library/strings_format.h"
+#include <chrono>
 #endif
 #include "framework/keycodes.h"
 #include "game/state/gamestate.h"
@@ -151,15 +152,56 @@ void MainMenu::eventOccurred(Event *e)
 void MainMenu::update()
 {
 #ifdef __APPLE__
-	const int progress = battleProgress.load();
-	auto label = mainmenuform->findControlTyped<Label>("VERSION_LABEL");
-	UString status = OPENAPOC_VERSION;
-	if (progress >= 0)
-		status = format(tr("Preparing 3D battles {0}%"), progress);
-	else if (progress == -2)
-		status = tr("3D battles unavailable");
-	if (label->getText() != status)
-		label->setText(status);
+	const auto progress = battleProgress.load();
+	auto panel = mainmenuform->findControl("BATTLE_PREPARATION");
+	panel->setVisible(progress.phase != BattlePreparation::Idle);
+	if (panel->isVisible())
+	{
+		const auto percent = progress.percent();
+		UString status;
+		switch (progress.phase)
+		{
+			case BattlePreparation::Reading:
+				status = tr("Reading battle maps from disc");
+				break;
+			case BattlePreparation::Textures:
+				status = format(tr("Preparing textures {0} of {1}  ({2}%)"), progress.completed,
+				                progress.total, percent);
+				break;
+			case BattlePreparation::Maps:
+				status = format(tr("Building 3D battle set {0} of {1}  ({2}%)"),
+				                progress.completed + 1, progress.total, percent);
+				break;
+			case BattlePreparation::Ready:
+				status = tr("3D battles ready");
+				break;
+			case BattlePreparation::Failed:
+				status = tr("3D battles unavailable. Check disc and free space.");
+				break;
+			case BattlePreparation::Idle:
+				break;
+		}
+		// Some sets take a minute. Keep activity visible between completed sets.
+		if (progress.phase == BattlePreparation::Reading || progress.phase == BattlePreparation::Maps)
+		{
+			using namespace std::chrono;
+			const auto ms = duration_cast<milliseconds>(steady_clock::now().time_since_epoch());
+			status += UString(1 + ms.count() / 500 % 3, '.');
+		}
+		auto label = panel->findControlTyped<Label>("BATTLE_STATUS");
+		if (label->getText() != status)
+			label->setText(status);
+		auto track = panel->findControl("BATTLE_TRACK");
+		track->setVisible(progress.phase != BattlePreparation::Failed);
+		auto fill = track->findControl("BATTLE_FILL");
+		fill->setVisible(percent > 0);
+		const int width = track->Size.x * percent / 100;
+		if (width && width != fill->Size.x)
+		{
+			fill->Size.x = width;
+			fill->setDirty();
+		}
+	}
 #endif
 	mainmenuform->update();
 }

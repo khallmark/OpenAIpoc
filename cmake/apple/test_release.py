@@ -28,6 +28,13 @@ class AppleRelease(unittest.TestCase):
             "DeveloperCertificates": [b"certificate"],
         }
 
+    def test_battle_progress(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "progress"
+            subprocess.run(["c++", "-std=c++17", "-I", ROOT.parents[1],
+                            ROOT / "test_progress.cpp", "-o", exe], check=True)
+            subprocess.run([exe], check=True)
+
     @unittest.skipUnless(sys.platform == "darwin", "uses Apple CommonCrypto")
     def test_city_cache(self):
         with tempfile.TemporaryDirectory() as tmp:
