@@ -27,7 +27,7 @@ curl -fsS --retry 3 "https://www.apple.com/certificateauthority/$ca" -o "$ca"
 echo "$checksum  $ca" | shasum -a 256 -c -
 
 # Keep the certificate imports, temporary keychain and distribution profile in RAM.
-disk=$(hdiutil attach -nomount ram://4194304 | awk 'NR == 1 {print $1}')
+disk=$(hdiutil attach -nomount ram://6291456 | awk 'NR == 1 {print $1}')
 [[ $disk =~ ^/dev/disk[0-9]+$ ]] || exit 1
 volume="OpenApoc-$GITHUB_RUN_ID"
 work="/Volumes/$volume"

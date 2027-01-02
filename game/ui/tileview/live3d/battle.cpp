@@ -54,6 +54,11 @@ std::string tilesetPacks(const std::string &beside, const std::string &tileset)
 	auto *folder = SDL_GetPrefPath("OpenApoc", "OpenApoc");
 	const auto own = folder ? folder + std::string("live3d-battle/") : beside;
 	SDL_free(folder);
+#ifdef __APPLE__
+	const auto generated = own + "generated/";
+	if (std::ifstream(generated + tileset + ".bin") && std::ifstream(generated + "props.dat"))
+		return generated;
+#endif
 	return own;
 }
 } // namespace

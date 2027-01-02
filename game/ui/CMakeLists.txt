@@ -382,7 +382,7 @@ if(CITY_RENDERER_JS)
 			add_custom_command(OUTPUT "${battle_out}/battlestamps.h"
 				COMMAND ${CITY_NODE} "${city_dir}/ground/stamps.mjs" header
 					"${battle_out}/battlestamps.h"
-				DEPENDS "${city_dir}/ground/stamps.mjs" "${city_dir}/models/effects.glb" "${city_dir}/ground/live.mjs"
+				DEPENDS "${city_dir}/ground/stamps.mjs" "${city_dir}/models/effects.glb" "${city_dir}/ground/live.mjs" "${city_dir}/ground/livepack.js"
 					"${city_dir}/ground/assemble.py" "${city_dir}/models/checklist.json"
 					"${CMAKE_SOURCE_DIR}/tools/bake_battle3d.py"
 					"${CMAKE_SOURCE_DIR}/tools/bake_battle_models.py"
