@@ -37,11 +37,22 @@ jobs:
           ref: f63372ebe21062fdd046de6ef1ccf601ba8ee3e2
           path: .vcpkg
           persist-credentials: false
+      # Exercise the pending Metal dependency only in this unsigned PR.
+      # Release builds always use the exact develop checkout.
+      - name: Preview Metal from PR 632 before it lands
+        if: github.event_name == 'pull_request' && github.event.number == 635
+        run: |
+          if [[ ! -f tools/bake_live3d_metal.py ]]; then
+            git fetch --no-tags --depth=8 origin b085e439b5dd0d3d3c0d82c353b9ab11d7350a8a
+            git diff --binary FETCH_HEAD~7 FETCH_HEAD -- CMakeLists.txt game framework tools | git apply
+          fi
       - name: Test release metadata and provisioning checks
         run: python3 cmake/apple/test_release.py
       - name: Set up the Apple toolchain
         run: |
-          brew install ninja pkg-config
+          test -f tools/bake_live3d_metal.py || { echo "::error::Metal renderer missing. Merge #632 first."; exit 1; }
+          brew install ninja pkg-config glslang spirv-cross uv
+          node --version
           .vcpkg/bootstrap-vcpkg.sh -disableMetrics
           echo "VCPKG_ROOT=$PWD/.vcpkg" >> "$GITHUB_ENV"
           xcodebuild -version
@@ -54,11 +65,17 @@ jobs:
           cmake --build build-signed --target extract-data mod-crashing-vehicles mod-offroad_vehicles
           test -x build-signed/bin/OpenApoc_GamestateSerializeGen
           test -e data/mods/base/base_gamestate
+      - name: Bake the shared Live3D model packs
+        run: |
+          mkdir -p "$RUNNER_TEMP/live3d/battle"
+          uv run tools/bake_live3d.py "$RUNNER_TEMP/live3d/models.dat"
+          uv run tools/bake_battle_models.py "$RUNNER_TEMP/live3d/battle/models.dat"
       - name: Build the Apple silicon app
         id: mac
         run: |
-          cmake --build build-signed --target OpenApoc
+          cmake --build build-signed --target OpenApoc OpenApoc_Live3d
           app=build-signed/bin/OpenApoc.app
+          bash cmake/apple/live3d.sh macOS build-signed "$app" "$RUNNER_TEMP/live3d"
           version=$(bash cmake/apple/stamp.sh "$BUILD_UTC" "$app/Contents/Info.plist")
           echo "build=$version" >> "$GITHUB_OUTPUT"
           otool -L "$app/Contents/MacOS/OpenApoc"
@@ -75,9 +92,10 @@ jobs:
           compression-level: 0
       - name: Build for iPhone and iPad without provisioning
         run: |
-          cmake --preset ios-device -DAPPLE_BUNDLE_ID=com.khallmark.openaipoc -DAPPLE_REQUIRE_APP_ICON=ON -DOPENAPOC_SERIALIZE_GEN="$PWD/build-signed/bin/OpenApoc_GamestateSerializeGen"
+          cmake --preset ios-device -DIOS_LIVE3D=ON -DAPPLE_BUNDLE_ID=com.khallmark.openaipoc -DAPPLE_REQUIRE_APP_ICON=ON -DOPENAPOC_SERIALIZE_GEN="$PWD/build-signed/bin/OpenApoc_GamestateSerializeGen"
           cmake --build build-ios --target OpenApoc --config Release -- -quiet CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
           app=build-ios/bin/Release/OpenApoc.app
+          bash cmake/apple/live3d.sh iOS build-ios "$app" "$RUNNER_TEMP/live3d"
           bash cmake/apple/stamp.sh "$BUILD_UTC" "$app/Info.plist"
           test -x "$app/OpenApoc"
           test ! -e "$app/embedded.mobileprovision"
