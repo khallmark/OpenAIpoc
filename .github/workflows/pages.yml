@@ -32,8 +32,11 @@ jobs:
       - name: Check the model library
         working-directory: tools/city-explorer/models
         run: node validate.mjs && node --test validate.test.mjs && node --test ../trace.test.mjs ../pathtrace.test.mjs ../citytrace.test.mjs
-      - name: Verify runtime artwork and build all three viewers
+      - name: Build viewers from checked scenes or verified release artwork
         working-directory: tools/city-explorer
+        # This fork ships the checked scenes. Full artwork requires all five release archives.
+        env:
+          FULL_VIEWER: ${{ vars.FULL_VIEWER || '0' }}
         run: node pages.mjs scenes _site
       - name: Test settings and ruins across maps
         # These load every map. Give each the software renderer to itself.
@@ -42,13 +45,13 @@ jobs:
           CHROMIUM: /usr/bin/google-chrome
         run: node --test settings.test.mjs && node --test ruins.test.mjs
       - name: Test the viewers
-        # After the build, which downloads the full ground maps for the slope tests.
+        # Test the built site. Full builds also exercise the release maps in the slope tests.
         working-directory: tools/city-explorer
         env:
           CHROMIUM: /usr/bin/google-chrome
         run: >-
           node --test compact.test.mjs cityparts.test.mjs flight.test.mjs playground/endpoints.test.mjs scene-light.test.mjs portals.test.mjs alien.test.mjs battle.test.mjs tour/city.test.mjs tour/ground.test.mjs tour/repeat.test.mjs playground/shot.test.mjs playground/controls.test.mjs
-          ground/backs.test.mjs ground/cards.test.mjs ground/collapse.test.mjs ground/debris.test.mjs ground/lamps.test.mjs ground/levels.test.mjs ground/library.test.mjs ground/lifts.test.mjs ground/linings.test.mjs ground/live.test.mjs ground/slopes.test.mjs ground/stairs.test.mjs ground/surfaces.test.mjs ground/units.test.mjs ground/blast.test.mjs ground/decode-model.test.mjs ground/viewer.test.mjs
+          ground/backs.test.mjs ground/cards.test.mjs ground/collapse.test.mjs ground/debris.test.mjs ground/lamps.test.mjs ground/levels.test.mjs ground/library.test.mjs ground/lifts.test.mjs ground/linings.test.mjs ground/disc.test.mjs ground/live.test.mjs ground/slopes.test.mjs ground/stairs.test.mjs ground/surfaces.test.mjs ground/units.test.mjs ground/blast.test.mjs ground/decode-model.test.mjs ground/viewer.test.mjs
           audit/perf.test.mjs audit/surfaces.test.mjs audit/models.test.mjs models/effects.test.mjs
       - name: Check Pages availability
         # Another branch deploys only when someone starts this workflow for it

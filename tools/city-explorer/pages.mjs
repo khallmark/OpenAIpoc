@@ -16,9 +16,12 @@ import {compact} from './compact.mjs';
 const [, , scenes,output,fullDirectory,spriteDirectory,characterDirectory,originalDirectory]=process.argv;
 if(!scenes||!output)throw Error('Usage: node pages.mjs scenes output [full-ground-directory] [city-sprites-directory] [characters-directory] [originals-directory]');
 
+const artwork=process.env.FULL_VIEWER ?? (process.env.GITHUB_ACTIONS==='true'?'1':'0');
+if(!['0','1'].includes(artwork))throw Error('FULL_VIEWER must be 0 or 1');
+console.log(artwork==='1'?'Verifying release artwork':'Using checked scenes without release downloads');
 // A missing or changed archive must never silently publish the reduced viewer.
 async function releaseScenes(tag,name,digest){
- if(process.env.GITHUB_ACTIONS!=='true' && process.env.FULL_VIEWER!=='1')return;
+ if(artwork==='0')return;
  const url=`https://github.com/khallmark/OpenAIpoc/releases/download/${tag}/${name}.tar`;
  // GitHub can close an idle connection while we pack the models between downloads.
  const download=async()=>{
