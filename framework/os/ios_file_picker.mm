@@ -27,18 +27,25 @@
 
 namespace OpenApoc
 {
+static NSString *documentsDirectory()
+{
+	NSArray<NSURL *> *dirs = [[NSFileManager defaultManager] URLsForDirectory:NSDocumentDirectory
+	                                                                inDomains:NSUserDomainMask];
+	return dirs.firstObject.path;
+}
+
+UString iosDocumentsPath()
+{
+	const char *path = documentsDirectory().UTF8String;
+	return path ? path : "";
+}
+
 namespace
 {
 
 UString firstDocumentCdPath()
 {
-	NSArray<NSURL *> *dirs = [[NSFileManager defaultManager] URLsForDirectory:NSDocumentDirectory
-	                                                                inDomains:NSUserDomainMask];
-	if (dirs.count == 0)
-	{
-		return "";
-	}
-	NSString *docs = dirs.firstObject.path;
+	NSString *docs = documentsDirectory();
 	if (!docs)
 	{
 		return "";
