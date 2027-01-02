@@ -209,7 +209,9 @@ add_library(OpenApoc_Framework STATIC
 	${FILESYSTEM_SOURCE_FILES} ${FILESYSTEM_HEADER_FILES})
 
 if(APPLE)
-	set_source_files_properties(render/metal/metal_renderer.mm PROPERTIES
+	target_sources(OpenApoc_Framework PRIVATE os/apple_battle.mm)
+	target_link_libraries(OpenApoc_Framework PRIVATE "-framework JavaScriptCore" "-framework ImageIO" "-framework CoreGraphics")
+	set_source_files_properties(render/metal/metal_renderer.mm os/apple_battle.mm PROPERTIES
 		LANGUAGE OBJCXX
 		COMPILE_FLAGS "-fobjc-arc")
 	target_compile_definitions(OpenApoc_Framework PUBLIC "-DOPENAPOC_METAL")

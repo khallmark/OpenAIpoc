@@ -7,6 +7,10 @@
 #include "framework/event.h"
 #include "framework/framework.h"
 #include "framework/jukebox.h"
+#ifdef __APPLE__
+#include "framework/os/apple_battle.h"
+#include "library/strings_format.h"
+#endif
 #include "framework/keycodes.h"
 #include "game/state/gamestate.h"
 #include "game/ui/debugtools/debugmenu.h"
@@ -144,7 +148,21 @@ void MainMenu::eventOccurred(Event *e)
 	}
 }
 
-void MainMenu::update() { mainmenuform->update(); }
+void MainMenu::update()
+{
+#ifdef __APPLE__
+	const int progress = battleProgress.load();
+	auto label = mainmenuform->findControlTyped<Label>("VERSION_LABEL");
+	UString status = OPENAPOC_VERSION;
+	if (progress >= 0)
+		status = format(tr("Preparing 3D battles {0}%"), progress);
+	else if (progress == -2)
+		status = tr("3D battles unavailable");
+	if (label->getText() != status)
+		label->setText(status);
+#endif
+	mainmenuform->update();
+}
 
 void MainMenu::render() { mainmenuform->render(); }
 

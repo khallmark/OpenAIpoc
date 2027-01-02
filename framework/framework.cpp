@@ -14,6 +14,9 @@
 #include "framework/mods.h"
 #include "framework/options.h"
 #include "framework/os/app_paths.h"
+#ifdef __APPLE__
+#include "framework/os/apple_battle.h"
+#endif
 #include "framework/os/display_size.h"
 #include "framework/os/file_picker.h"
 #include "framework/renderer.h"
@@ -366,6 +369,26 @@ Framework::Framework(const UString programName, bool createWindow)
 		}
 	}
 	audioInitialise(!createWindow);
+#ifdef __APPLE__
+	// The disc is now mounted. Do not stall the UI while generating tactical terrain.
+	if (createWindow && !Options::harnessEnable.get())
+	{
+		auto *pref = SDL_GetPrefPath("OpenApoc", "OpenApoc");
+		const auto resources = battleResources();
+		if (pref && !resources.empty())
+		{
+			stopBattlePreparation = false;
+			threadPoolTaskEnqueue(
+			    [resources, cache = UString(pref) + "live3d-battle/generated", disc = getCDPath()]
+			    {
+				    if (!prepareAppleBattles(resources, cache, disc) && !stopBattlePreparation)
+					    reportProblem(tr("Could not prepare 3D battles. Check your disc and free "
+					                     "space, then restart. Classic battles remain available."));
+			    });
+		}
+		SDL_free(pref);
+	}
+#endif
 
 // Kept off on a real device, where a listening socket is a privacy and App Store review
 // surface and nothing is there to connect to it. The simulator is a development target sharing
@@ -395,6 +418,9 @@ Framework::~Framework()
 	// framework for the threadpool/data read/all kinda of stuff it shouldn't do on a
 	// half-destroyed framework
 	audioShutdown();
+#ifdef __APPLE__
+	stopBattlePreparation = true;
+#endif
 	LogInfo("Stopping threadpool");
 	p->threadPool.reset();
 	LogInfo("Clearing stages");

@@ -141,11 +141,12 @@ async function decode(pictures) {
 }
 
 const models=new Map();
+let blankCoat;
 export const modelOf=id=>models.get(id);
 
 /** Fetch the models a tileset needs, and forget the others. Tells whether one was
  *  new, and which could not be loaded. The next call tries those again. */
-export async function loadModels(ids, inks, {get, pictures=true, spins=true}={}) {
+export async function loadModels(ids, inks, {get, pictures=true, spins=true, measureOnly=false}={}) {
     get??=async id=>{
         const response=await fetch(new URL(`../models/glb/${id}.glb`,import.meta.url));
         if (!response.ok) throw Error(`${id}: ${response.status}`);
@@ -155,7 +156,14 @@ export async function loadModels(ids, inks, {get, pictures=true, spins=true}={})
     const found=await Promise.all(missing.map(async id=>{
         try {
             const model=readModel(await get(id),spins);
-            model.coat=pictures && model.pictures ? await decode(model.pictures) : null;
+            if (measureOnly && model.pictures) {
+                // The native renderer supplies actual texture planes. Only their size matters here.
+                const image=await createImageBitmap(model.pictures[0]);
+                blankCoat ??= new Uint8Array(4*1024*1024);
+                model.coat={size:image.width, color:blankCoat};
+                model.pictures=null;
+                image.close();
+            } else model.coat=pictures && model.pictures ? await decode(model.pictures) : null;
             for (const {faces} of [model,...model.levels]) inkFaces({...model,faces},inks);
             return [id,model];
         } catch (error) {

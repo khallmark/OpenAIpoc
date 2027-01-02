@@ -34,7 +34,9 @@ class AppleRelease(unittest.TestCase):
             build = Path(tmp)
             mod = build / "mods/live3d"
             (mod / "battle").mkdir(parents=True)
-            public = {"modinfo.xml", "city-alien.bin", "toronto.bin", "models.dat",
+            (mod / "baker/models").mkdir(parents=True)
+            public = {"baker/models/example.glb", "baker/battle.js", "baker/pictures.json",
+                      "baker/patches.json", "baker/stamps.txt", "modinfo.xml", "city-alien.bin", "toronto.bin", "models.dat",
                       "battle/models.dat", "battle/debris.dat"}
             for name in public | {"battle/01.bin", "battle/props.dat", "cd.iso"}:
                 (mod / name).write_bytes(b"test")

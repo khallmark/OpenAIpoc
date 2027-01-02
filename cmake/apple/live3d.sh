@@ -31,6 +31,12 @@ for file in models.dat battle/models.dat battle/debris.dat; do
     test -s "$packs/$file"
     cp "$packs/$file" "$dest/$file"
 done
+mkdir "$dest/baker" "$dest/baker/models"
+for file in battle.js pictures.json patches.json stamps.txt; do
+    test -s "$packs/baker/$file"
+    cp "$packs/baker/$file" "$dest/baker/"
+done
+cp "$packs"/baker/models/*.glb "$dest/baker/models/"
 if [[ $platform == macOS ]]; then
     cp "$renderer" "$dest/"
 fi
